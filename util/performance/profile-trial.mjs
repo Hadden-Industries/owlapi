@@ -115,7 +115,10 @@ export async function runProfileTrial(
   } else {
     try {
       assert.equal(sample.status, "completed");
-      reading = completed(definition, binding, sample.files, admitted);
+      reading = completed(definition, binding, sample.files, {
+        ...admitted,
+        plan,
+      });
     } catch {
       reading = consumption(binding);
     }

@@ -11,7 +11,7 @@ import {
 import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
 import { admitReleasedClasspath } from "../owlapi-reference/comparison-oracle.mjs";
 import { packedWitnesses } from "../owlapi-reference/profiling/profile-witness.mjs";
-import { profileRepetitions } from "../owlapi-reference/profiling/profile-load-worker.mjs";
+import { profileRepetitions } from "../owlapi-reference/profiling/results.mjs";
 import { canonicalAsset } from "../owlapi-reference/profiling/profile-inputs.mjs";
 import {
   applicationSources,

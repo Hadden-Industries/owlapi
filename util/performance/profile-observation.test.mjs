@@ -35,7 +35,7 @@ const jfr = {
     caseId: "c".repeat(64),
     executionId: "e".repeat(64),
     commit: "a".repeat(40),
-    warmMs: 65,
+    warmMs: 48,
     axioms: 3704,
   },
   comparisonMemory: await resolveComparisonMemory(
@@ -234,6 +234,66 @@ function stageFixture() {
   };
   return { definition, report, sample, iteration, document, closureSha256 };
 }
+
+test("rehashed profiles must match the admitted revision, source and repetition rule", () => {
+  const { definition, report, closureSha256 } = stageFixture();
+  const { moduleIdentity, countersUnavailable, iterations } = report;
+  const originals = {
+    stages: encode({
+      ...cpu,
+      moduleIdentity,
+      countersUnavailable,
+      iterations,
+      closureSha256,
+    }),
+    control: encode({ closureSha256 }),
+  };
+  const code = jfr.baseline.commit;
+  const signed = { source: "signed-source", commit: code };
+  const packed = { source: "archive" };
+  const native = { source: "java-release" };
+  const baseline = { ...jfr.baseline, axioms: report.axioms };
+  function rebind(subject, change) {
+    const isJava = subject === native;
+    const row = isJava ? java : definition;
+    const current = isJava ? jfr : report;
+    const { trace, ...sealed } = profileObservation(
+      row,
+      binding,
+      encode(current),
+    );
+    const files = {
+      ...(isJava ? { jfr: Buffer.from("private JFR") } : originals),
+      report: encode({ ...current, ...change }),
+    };
+    const manifest = profileManifest(row.method, false, files);
+    const receipt = profileTrace(binding, sealed, trace.purpose, manifest);
+    const worker = { binding, phases: [{ ...sealed, trace: receipt }] };
+    verifyProfileFiles(worker, files);
+    const record = {
+      plan: { code, packages: [subject] },
+      cases: [{ definition: row }],
+      workers: [worker],
+    };
+    return () => verifyProfileObservation(record, files);
+  }
+  rebind(native, {})();
+  rebind(packed, {})();
+  rebind(signed, { baseline })();
+  for (const [subject, change] of [
+    [signed, {}],
+    [signed, { baseline: { ...baseline, commit: "b".repeat(40) } }],
+    [signed, { baseline, repetitionPolicy: "historical-baseline" }],
+    [signed, { baseline, repetitionPolicy: "bounded-packed-default" }],
+    [{ ...signed, commit: "b".repeat(40) }, { baseline }],
+    [packed, { baseline }],
+    [packed, { repetitionPolicy: "bounded-packed-default" }],
+    [packed, { repetitionPolicy: "historical-baseline" }],
+    [native, { baseline: { ...jfr.baseline, warmMs: 65 } }],
+    [native, { repetitionPolicy: "bounded-packed-default" }],
+  ])
+    expect(rebind(subject, change)).toThrow("Invalid private profile evidence");
+});
 
 test("V8 keeps stage and control evidence private and preserves CPU units", () => {
   const { definition, report, sample, iteration, document, closureSha256 } =

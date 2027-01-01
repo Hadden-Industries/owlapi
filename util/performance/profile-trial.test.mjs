@@ -166,7 +166,7 @@ async function example(java = true, source = "webvowl-installed", ms = 10000) {
           caseId: "c".repeat(64),
           executionId: "e".repeat(64),
           commit: "a".repeat(40),
-          warmMs: 65,
+          warmMs: 48,
           axioms: 3704,
         },
         comparisonMemory: await resolveComparisonMemory(
@@ -298,6 +298,18 @@ test("a single application worker still has one deadline", async () => {
     reason: "timeout",
     phases: [],
   });
+});
+
+test("reject a foreign baseline before retaining a JFR report", async () => {
+  const { replay, sample, events } = await example();
+  const report = JSON.parse(sample.files.report);
+  report.baseline.commit = "b".repeat(40);
+  sample.files.report = Buffer.from(JSON.stringify(report));
+  expect(await replay()).toMatchObject({
+    status: "failed",
+    reason: "consumption",
+  });
+  expect(events).not.toContain("retain");
 });
 
 test("reject missing JFR without claiming an observation", async () => {

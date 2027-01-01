@@ -1,5 +1,22 @@
 import assert from "node:assert/strict";
 
+export function profileRepetitions(baselineMs, count) {
+  return (
+    count ??
+    (baselineMs === undefined
+      ? 4
+      : Math.min(96, Math.max(4, Math.ceil(800 / baselineMs))))
+  );
+}
+
+export function profileRepetitionPolicy(baselineMs, count) {
+  return count !== undefined
+    ? "explicit"
+    : baselineMs === undefined
+      ? "bounded-packed-default"
+      : "historical-baseline";
+}
+
 // Only exclusive phases partition the load. Raw stages can nest.
 export function exclusivePhasesAgree(phaseMs, totalMs) {
   const sum = Object.values(phaseMs).reduce((a, b) => a + b, 0);

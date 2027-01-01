@@ -516,7 +516,7 @@ test("profile manifest binds every private original without copying its contents
     baseline: {
       caseId: digest("case"),
       executionId: digest("execution"),
-      commit: tip,
+      commit: header.plan.code,
       warmMs: 65,
       axioms: 10,
     },
@@ -589,6 +589,10 @@ test("profile manifest binds every private original without copying its contents
   for (const original of [
     Buffer.from("C:/private/report"),
     json({ ...report, jvm: undefined }),
+    json({ ...report, baseline: { ...report.baseline, commit: tip } }),
+    json({ ...report, baseline: undefined }),
+    json({ ...report, repetitionPolicy: "bounded-packed-default" }),
+    json({ ...report, repetitionPolicy: "historical-baseline" }),
     json({ ...report, windowsMs: [13, 12] }),
   ]) {
     const changed = bind(original);

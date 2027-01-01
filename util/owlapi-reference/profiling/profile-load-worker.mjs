@@ -6,6 +6,8 @@ import { checkedDocumentLimits } from "../comparison-clock.mjs";
 import { executeComparisonProcess } from "../comparison-oracle.mjs";
 import { measureComparisonWorker } from "../comparison-performance.mjs";
 
+import { profileRepetitions, profileRepetitionPolicy } from "./results.mjs";
+
 const dir = dirname(fileURLToPath(import.meta.url));
 const recorder = `<?xml version="1.0" encoding="UTF-8"?>
 <configuration version="2.0" label="Ontology public load" description="Main-thread load windows and sampled stacks" provider="OwlAPI">
@@ -43,15 +45,6 @@ export function profileTimeout(req, repetitions) {
       Math.ceil(closureBytes / (8 * 1024 ** 2)) *
         (warmups + repetitions) *
         2_000,
-  );
-}
-
-export function profileRepetitions(baselineMs, count) {
-  return (
-    count ??
-    (baselineMs === undefined
-      ? 4
-      : Math.min(96, Math.max(4, Math.ceil(800 / baselineMs))))
   );
 }
 
@@ -184,12 +177,7 @@ export async function profileLoad(
     warmups,
     repetitions,
     timeoutMs,
-    repetitionPolicy:
-      count !== undefined
-        ? "explicit"
-        : baselineMs === undefined
-          ? "bounded-packed-default"
-          : "historical-baseline",
+    repetitionPolicy: profileRepetitionPolicy(baselineMs, count),
     axioms: sample.axioms,
     ...report,
   };

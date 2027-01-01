@@ -25,8 +25,11 @@ import {
   sourceIdentity,
 } from "../owlapi-reference/profiling/profile-inputs.mjs";
 import {
-  profileLoad,
   profileRepetitions,
+  profileRepetitionPolicy,
+} from "../owlapi-reference/profiling/results.mjs";
+import {
+  profileLoad,
   profileTimeout,
 } from "../owlapi-reference/profiling/profile-load-worker.mjs";
 import { assertWitnessBudget } from "../owlapi-reference/profiling/profile-witness.mjs";
@@ -519,12 +522,14 @@ export async function reopenProfile(
       options.baseline,
       "Changed profile baseline",
     );
-    if (options.baseline) {
-      assert.equal(report.axioms, options.baseline.axioms);
+    if (options.baseline) assert.equal(report.axioms, options.baseline.axioms);
+    if (
+      ["jfr-method-trace", "v8-stages"].includes(cases[0].definition.method)
+    ) {
       assert.equal(report.repetitions, options.runCount);
       assert.equal(
         report.repetitionPolicy,
-        options.samples === undefined ? "historical-baseline" : "explicit",
+        profileRepetitionPolicy(options.baseline?.warmMs, options.samples),
       );
     }
   }

@@ -7,7 +7,7 @@ import {
 import { performanceCommand } from "../performance.mjs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { profileRepetitions } from "../owlapi-reference/profiling/profile-load-worker.mjs";
+import { profileRepetitions } from "../owlapi-reference/profiling/results.mjs";
 import {
   applicationRequest,
   chooserRows,

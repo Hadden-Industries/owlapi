@@ -1,7 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
 import { checkedDocumentLimits } from "../owlapi-reference/comparison-clock.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
-import { exclusivePhasesAgree } from "../owlapi-reference/profiling/results.mjs";
+import {
+  exclusivePhasesAgree,
+  profileRepetitions,
+  profileRepetitionPolicy,
+} from "../owlapi-reference/profiling/results.mjs";
 import { profileTrace } from "./records.mjs";
 import { validateJavaSettings } from "../owlapi-reference/comparison-java-observation.mjs";
 import { assertComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
@@ -95,7 +99,7 @@ function stageSample(iteration, transport) {
   return { totalMs, gcOverlapMs, cpuMicros, rssBytesAtLoadEnd, rootTransport };
 }
 
-function loadObservation(definition, report, files) {
+function loadObservation(definition, report, files, plan) {
   const { warmupCount, runCount, timeoutMs, method } = definition;
   const shared = [
     "warmups",
@@ -127,6 +131,28 @@ function loadObservation(definition, report, files) {
         baseline.axioms === report.axioms,
     );
     shared.push("baseline");
+  }
+  // A raw worker report cannot establish the subject or measured revision.
+  // Both admission and replay supply the independently bound run plan.
+  if (plan) {
+    const [subject] = plan.packages;
+    const packed = subject.source === "archive";
+    const java = method === "jfr-method-trace";
+    const explicit =
+      report.repetitionPolicy === "explicit" ? runCount : undefined;
+    const warmMs = report.baseline?.warmMs;
+    requireEvidence(
+      (java
+        ? subject.source === "java-release"
+        : packed ||
+          (subject.source === "signed-source" &&
+            subject.commit === plan.code)) &&
+        (packed
+          ? !Object.hasOwn(report, "baseline")
+          : report.baseline && report.baseline.commit === plan.code) &&
+        report.repetitionPolicy === profileRepetitionPolicy(warmMs, explicit) &&
+        runCount === profileRepetitions(warmMs, explicit),
+    );
   }
   checkAttribution(report);
   const { totalSamples, windowsMs, gcPauseMs, iterations, control } = report;
@@ -367,7 +393,7 @@ export function profileObservation(
       definition.method === "webvowl-open" ||
       definition.method === "webvowl-reopen"
         ? applicationObservation(definition, report, admitted)
-        : loadObservation(definition, report, files);
+        : loadObservation(definition, report, files, admitted?.plan);
     const phase = { id: "load-profile", ...observation };
     phase.trace = profileTrace(binding, phase, definition.method, bytes);
     return phase;
@@ -389,6 +415,7 @@ export function verifyProfileObservation({ plan, cases, workers }, files) {
     binding,
     files.report,
     {
+      plan,
       operation: definition.operation,
       compareView: definition.compareView,
       inputBytes: sealed.inputBytes,
