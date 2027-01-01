@@ -1,7 +1,16 @@
 import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 import { readFileSync } from "node:fs";
-import { profileObservation } from "./profile-observation.mjs";
-import { verifyProfileTrace } from "./records.mjs";
+import { cpuSummary } from "../owlapi-reference/profiling/results.mjs";
+import {
+  profileObservation,
+  verifyProfileObservation,
+} from "./profile-observation.mjs";
+import {
+  profileManifest,
+  profileTrace,
+  verifyProfileFiles,
+  verifyProfileTrace,
+} from "./records.mjs";
 
 // H1 is an independent shape and numeric oracle only. Do not write a run or
 // give historical observations new subject, control or comparison credit.
@@ -180,7 +189,7 @@ test("reopen retains ordered pairs and one checked view", () => {
   expect(project).toThrow();
 });
 
-test("V8 keeps stage and control evidence private and preserves CPU units", () => {
+function stageFixture() {
   const definition = { ...load, method: "v8-stages", runCount: 1 };
   const sample = {
     totalMs: 5,
@@ -222,6 +231,12 @@ test("V8 keeps stage and control evidence private and preserves CPU units", () =
       closureWindow: "after-worker-measurement",
     },
   };
+  return { definition, report, sample, iteration, document, closureSha256 };
+}
+
+test("V8 keeps stage and control evidence private and preserves CPU units", () => {
+  const { definition, report, sample, iteration, document, closureSha256 } =
+    stageFixture();
   const project = () => profileObservation(definition, binding, encode(report));
   const phase = project();
   expect(phase.axioms).toBe(10);
@@ -262,6 +277,66 @@ test("V8 keeps stage and control evidence private and preserves CPU units", () =
   iteration.stages[0].durationMs = 4;
   report.control.closureSha256 = ["b".repeat(64)];
   expect(project).toThrow();
+});
+
+test.each([
+  [1, true],
+  [0.901, true],
+  [1.099, true],
+  [0.899, false],
+  [1.101, false],
+  [0, false],
+])("V8 exclusive phases with %s ms of manager time", (manager, valid) => {
+  const { definition, report, iteration, document, closureSha256 } =
+    stageFixture();
+  // A two-ms nested span splits the four-ms syntax span. The raw spans
+  // therefore cover six ms in a five-ms load with one ms of manager time.
+  iteration.stages.push({
+    phase: "parse",
+    document,
+    offsetMs: 2,
+    durationMs: 2,
+  });
+  iteration.phaseCalls.parse = 1;
+  iteration.phaseMs = { rdfxmlSyntax: 2, parse: 2, "manager/other": 1 };
+  const { trace, ...sealed } = profileObservation(
+    definition,
+    binding,
+    encode(report),
+  );
+  iteration.phaseMs["manager/other"] = manager;
+  const { moduleIdentity, countersUnavailable, iterations } = report;
+  const stages = {
+    ...cpu,
+    moduleIdentity,
+    countersUnavailable,
+    iterations,
+    closureSha256,
+  };
+  const files = {
+    report: encode(report),
+    stages: encode(stages),
+    control: encode({ closureSha256 }),
+  };
+  // Rebind both originals. Integrity alone cannot prove their phase totals.
+  const manifest = profileManifest(definition.method, false, files);
+  const receipt = profileTrace(binding, sealed, trace.purpose, manifest);
+  const worker = { binding, phases: [{ ...sealed, trace: receipt }] };
+  verifyProfileFiles(worker, files);
+  const record = {
+    plan: { packages: [{ source: "archive" }] },
+    cases: [{ definition }],
+    workers: [worker],
+  };
+  const project = () => verifyProfileObservation(record, files);
+  const summarize = () => cpuSummary(JSON.parse(files.report));
+  if (valid) {
+    project();
+    expect(summarize().iterations[0].totalMs).toBe(5);
+  } else {
+    expect(project).toThrow("Invalid private profile evidence");
+    expect(summarize).toThrow();
+  }
 });
 
 test("malformed evidence cannot echo private text or override a reading", () => {

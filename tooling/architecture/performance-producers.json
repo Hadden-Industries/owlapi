@@ -1881,14 +1881,14 @@
         "util/performance/profile-reader.mjs",
         "util/owlapi-reference/profiling/results.mjs"
       ],
-      "callers": "performance profile --read",
-      "subject": "Sealed standalone v3 diagnostic and matching originals",
+      "callers": "V8 stage worker, profileObservation and performance profile --read",
+      "subject": "V8 exclusive phase totals and sealed standalone v3 diagnostic with matching originals",
       "operation": "Recheck the application receipt and native traces, then project the sealed worker and CPU observations",
       "metrics": "Sample counts and ms",
       "output": "Local JSON view",
       "readers": "Profile study maintainers",
       "replacement": "Common calculations and typed projection",
-      "parity": "profile-controller.test.mjs checks application receipt substitution and stage replay without launching another worker.",
+      "parity": "profile-observation.test.mjs checks nested spans and rehashed phase totals against CLI attribution. profile-controller.test.mjs checks application receipt substitution and stage replay without launching another worker.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {

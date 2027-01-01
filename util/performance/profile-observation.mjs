@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import { exclusivePhasesAgree } from "../owlapi-reference/profiling/results.mjs";
 import { profileTrace } from "./records.mjs";
 import { validateJavaSettings } from "../owlapi-reference/comparison-java-observation.mjs";
 import { assertComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
@@ -71,6 +72,7 @@ function stageSample(iteration, transport) {
   values(phaseCalls, count);
   requireEvidence(
     duration(totalMs) &&
+      exclusivePhasesAgree(phaseMs, totalMs) &&
       duration(gcOverlapMs) &&
       gcOverlapMs <= totalMs &&
       rootTransport === transport &&

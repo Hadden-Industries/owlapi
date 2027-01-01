@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 
+// Only exclusive phases partition the load. Raw stages can nest.
+export function exclusivePhasesAgree(phaseMs, totalMs) {
+  const sum = Object.values(phaseMs).reduce((a, b) => a + b, 0);
+  return Math.abs(sum - totalMs) < 0.1;
+}
+
 export function cpuSummary(profile) {
   const { iterations, ...stats } = profile;
   assert.equal(
@@ -13,13 +19,8 @@ export function cpuSummary(profile) {
   const documents = [
     ...new Set(iterations.flatMap((it) => Object.keys(it.documentMs))),
   ].sort();
-  for (const it of iterations) {
-    assert.ok(
-      Math.abs(
-        Object.values(it.phaseMs).reduce((a, b) => a + b, 0) - it.totalMs,
-      ) < 0.1,
-    );
-  }
+  for (const it of iterations)
+    assert.ok(exclusivePhasesAgree(it.phaseMs, it.totalMs));
   return {
     ...stats,
     phases,

@@ -6,6 +6,7 @@ import { PerformanceObserver } from "node:perf_hooks";
 import { assertWitnessBudget, closureWitness } from "./profile-witness.mjs";
 import { pathToFileURL } from "node:url";
 import { loadPublicApi } from "../comparison-subject.mjs";
+import { exclusivePhasesAgree } from "./results.mjs";
 import { createSampler } from "./v8-samples.mjs";
 
 // Import this harness before installing resolution hooks. Defer every subject
@@ -185,11 +186,7 @@ export async function installProfile(request, settings, resolveImport) {
       if (active)
         documents[active.document] = (documents[active.document] ?? 0) + ms;
     }
-    assert.ok(
-      Math.abs(
-        Object.values(phaseMs).reduce((a, b) => a + b, 0) - (end - start),
-      ) < 0.1,
-    );
+    assert.ok(exclusivePhasesAgree(phaseMs, end - start));
     return {
       totalMs: end - start,
       phaseMs,

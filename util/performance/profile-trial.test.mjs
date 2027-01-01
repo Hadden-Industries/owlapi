@@ -385,7 +385,7 @@ test("retain the packed control and report without leaking document names", asyn
         rootTransport: "stream",
         rssBytesAtLoadEnd: 8000000,
         cpuMicros: { user: 2091, system: 42 },
-        phaseMs: { rdfxmlSyntax: 4 },
+        phaseMs: { rdfxmlSyntax: 4, "manager/other": 1 },
         phaseCalls: { rdfxmlSyntax: 1 },
         documentMs: { "private path": 4 },
         stages: [{ phase: "rdfxmlSyntax", offsetMs: 1, durationMs: 4 }],

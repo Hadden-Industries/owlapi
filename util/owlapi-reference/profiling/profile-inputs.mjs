@@ -19,6 +19,7 @@ const sourceFiles = [
   "profile-load-worker.mjs",
   "profile-witness.mjs",
   "js-stages.mjs",
+  "results.mjs",
   "v8-samples.mjs",
   "webvowl-operations.mjs",
   "webvowl-profile.mjs",
