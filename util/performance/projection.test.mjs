@@ -1749,6 +1749,33 @@ test("standalone native load checks sparse private launches", async () => {
     expect(() => single(plan, bytes, extras)).toThrow(/attachments/);
   const result = single(plan, bytes, evidence());
   expect(result.records[0].workers[1].jvm).toEqual(jvm);
+  const refused = {
+    ...loaded,
+    status: "refused",
+    observations: [observation],
+    load: [10],
+    manager: [7],
+    refusalLoad: 4,
+    refusal: {
+      phase: "source-construction",
+      category: "IOException",
+      settings: sha,
+      requests: sha,
+      imports: 0,
+    },
+  };
+  const failed = seal(
+    header,
+    [admission, lost, programPoll, refused, { ...programPoll, n: 2 }],
+    1,
+  );
+  for (const extras of [[], evidence(1)])
+    expect(() => single(plan, failed, extras)).toThrow(/attachments/);
+  expect(single(plan, failed, evidence()).records[0].workers[1]).toMatchObject({
+    status: "refused",
+    refusalLoad: 4,
+    jvm,
+  });
   delete plan.jvmProof;
   expect(() =>
     single(

@@ -22,6 +22,18 @@ export function javaLoadReceipt(sample) {
     : "pin";
 }
 
+// Native streams wrap the terminal sample after any completed cold level.
+// Interrupted progress is not a terminal result, even if it contains clocks.
+export function needsStreamJvm(result) {
+  const last = result.levels?.at(-1);
+  return (
+    result.status === "completed" ||
+    (result.status === "failed" &&
+      last?.status === "failed" &&
+      javaLoadReceipt(last) === "settings")
+  );
+}
+
 function requireObservation(ok) {
   if (!ok) throw Error("Invalid comparison JVM observation");
 }

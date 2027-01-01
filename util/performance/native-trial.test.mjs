@@ -452,6 +452,25 @@ function retryFixture(fault) {
         2048,
         512,
       );
+      if (fault === "refusal")
+        return {
+          status: "failed",
+          checkpoints,
+          levels: [
+            first,
+            {
+              ...first,
+              kind: "sample",
+              attempt: 2,
+              status: "failed",
+              phase: "source-construction",
+              category: "IOException",
+              sourceToLoadNanos: [],
+              wallNanos: [],
+              sourceToLoadRefusalNanos: [4],
+            },
+          ],
+        };
       return {
         status: "completed",
         checkpoints,
@@ -464,6 +483,30 @@ function retryFixture(fault) {
   );
   return { attempts, compile };
 }
+
+test("native timed refusal retains and reopens its own launch", async () => {
+  const { execute, request } = await trial();
+  const { compile } = retryFixture("refusal");
+  const result = await readRun(await execute(compile));
+  const [worker] = result.workers;
+  expect(worker).toMatchObject({
+    status: "refused",
+    load: [13],
+    refusalLoad: 4,
+    jvm: { collector: "G1" },
+  });
+  const path = join(directory, request.run + ".java-");
+  const launch = JSON.parse(await readFile(path + "launch", "utf8"));
+  const pin = JSON.parse(await readFile(path + "1.pin", "utf8"));
+  expect(pin).toMatchObject({ pid: 918273, sampleId: worker.sampleId });
+  expect(launch.javaSha256).toBe(comparisonIdentity([pin]));
+  const { reopenBatchJava } = await import("./batch-java.mjs");
+  const reopen = () =>
+    reopenBatchJava(directory, result, { jdk, javaVmName }, launch.javaSha256);
+  await reopen();
+  await writeFile(path + "1.918273.jvm.json", "{}");
+  await expect(reopen()).rejects.toThrow(/Invalid comparison JVM/);
+}, 60_000);
 
 test("one compilation, distinct attempts and retained progress after retry", async () => {
   const { execute, request } = await trial("2");

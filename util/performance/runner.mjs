@@ -29,6 +29,7 @@ import {
   runWindowsComparisonJob,
   snapshotCampaign,
 } from "../owlapi-reference/comparison-job.mjs";
+import { needsStreamJvm } from "../owlapi-reference/comparison-java-observation.mjs";
 import { measureComparisonWorker } from "../owlapi-reference/comparison-performance.mjs";
 import {
   comparisonIdentity,
@@ -1564,7 +1565,7 @@ async function nativeLauncher(request, run, prepareSampler, pins) {
     );
     const { levels, checkpoints, reason } = sample;
     let jvm;
-    if (sample.status === "completed")
+    if (needsStreamJvm(sample))
       jvm = await takeJava(async (path, pin) => {
         pins.push(
           await retainBatchJava(request.directory, run.run, n, path, pin),

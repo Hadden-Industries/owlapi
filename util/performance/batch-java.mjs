@@ -8,6 +8,7 @@ import { readPinnedJavaSettings } from "../owlapi-reference/comparison-java-hand
 import {
   batchMemoryDispatch,
   nativeDispatch,
+  needsNativeJvm,
   programWorkerIdentity,
   workerJvmLimits,
 } from "./records.mjs";
@@ -66,10 +67,8 @@ export async function reopenBatchJava(
   const timed = plan.protocol === "api-batch/1";
   const native = plan.protocol === "ontology-load/1";
   assert.ok(native || timed || plan.protocol === "api-memory/1");
-  // A failed native attempt may precede a later successful launch.
-  const rows = native
-    ? workers.filter((worker) => worker.status === "loaded")
-    : workers;
+  // Interrupted attempts can leave gaps between authenticated launches.
+  const rows = native ? workers.filter(needsNativeJvm) : workers;
   if (
     (native && !rows.length) ||
     (timed && workers[0].status !== "completed")

@@ -485,6 +485,15 @@ export function checkBatchMemorySize(plan, workloadIds, profiles, coldSamples) {
     throw Error("Invalid API memory roster or size");
 }
 
+// Only a clean native return owns a receipt. A killed worker can leave
+// the same timing prefix but carries a controller reason.
+export function needsNativeJvm(row) {
+  return (
+    row.status === "loaded" ||
+    (row.status === "refused" && !row.reason && row.refusalLoad !== undefined)
+  );
+}
+
 // A portable row can establish consistency with requested flags only. The
 // owner still has to authenticate the native receipt for this exact launch.
 function checkWorkerJvm(row, plan, engine) {
@@ -492,7 +501,9 @@ function checkWorkerJvm(row, plan, engine) {
   const sample = observation?.sample ?? row.sample;
   const needsSettings = observation
     ? javaLoadReceipt(sample) === "settings"
-    : row.status === (nativeProtocol(plan) ? "loaded" : "completed");
+    : nativeProtocol(plan)
+      ? needsNativeJvm(row)
+      : row.status === "completed";
   const limits = workerJvmLimits(plan);
   const required = !!limits && engine === "java" && needsSettings;
   if (Object.hasOwn(row, "jvm") !== required)

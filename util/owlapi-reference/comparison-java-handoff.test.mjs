@@ -122,6 +122,30 @@ test("timed refusal hands off the actual PID only after a normal exit", async ()
   expect(seen).toEqual([Number(await readFile(path, "utf8"))]);
 }, 30000);
 
+test("native stream hands off a timed terminal refusal only on clean exit", async () => {
+  const seen = [];
+  const run = (code, timings) =>
+    launch(
+      (pid) => seen.push(pid),
+      "failed",
+      code,
+      "warm",
+      {
+        accept: (message) => ({
+          status: "failed",
+          levels: [{ kind: "level", status: "completed" }, message],
+        }),
+      },
+      { networkAttempts: 0, ...timings },
+    );
+  await run(0, {});
+  const timed = { sourceToLoadRefusalNanos: [4] };
+  await expect(run(1, timed)).rejects.toThrow(/incomplete/);
+  expect(seen).toEqual([]);
+  await run(0, timed);
+  expect(seen).toEqual([Number(await readFile(path, "utf8"))]);
+}, 30000);
+
 test("no PID for untimed failures, nonzero exits or incomplete checkpoints", async () => {
   const seen = [];
   const save = (pid) => seen.push(pid);

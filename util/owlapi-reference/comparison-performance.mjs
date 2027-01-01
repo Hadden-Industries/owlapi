@@ -11,7 +11,10 @@ import {
 } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { javaLoadReceipt } from "./comparison-java-observation.mjs";
+import {
+  javaLoadReceipt,
+  needsStreamJvm,
+} from "./comparison-java-observation.mjs";
 import { median } from "./comparison-statistics.mjs";
 import { executeComparisonProcess } from "./comparison-oracle.mjs";
 import {
@@ -291,7 +294,7 @@ export async function measureComparisonWorker(
     throw error;
   }
   // Keep the PID private. The caller reads any receipt after its window ends.
-  if (stream ? result.status === "completed" : javaLoadReceipt(result))
+  if (stream ? needsStreamJvm(result) : javaLoadReceipt(result))
     worker.onWorkerClose?.(child.pid);
   return { ...result, checkpoints };
 }

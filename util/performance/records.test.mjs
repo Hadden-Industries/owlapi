@@ -1066,7 +1066,11 @@ test("native save both clocks for manager refusal", async () => {
     sourceToLoadRefusalNanos: [4],
     refusalNanos: [3],
   });
-  const row = nativeWorker(header.run, selected, sample);
+  await expect(
+    file.append(nativeWorker(header.run, selected, sample)),
+  ).rejects.toThrow(/worker JVM/);
+  const jvm = { ...observedJvm, initialHeapBytes: 512 * 1024 ** 2 };
+  const row = nativeWorker(header.run, selected, { ...sample, jvm });
   await expect(file.append({ ...row, refusalManager: 5 })).rejects.toThrow();
   await file.append(row);
   await file.append(programPoll);
@@ -1092,7 +1096,11 @@ test("native separate source refusal from the first completed clock pair", async
     wallNanos: [],
     sourceToLoadRefusalNanos: [4],
   });
-  const row = nativeWorker(header.run, selected, sample);
+  await expect(
+    file.append(nativeWorker(header.run, selected, sample)),
+  ).rejects.toThrow(/worker JVM/);
+  const jvm = { ...observedJvm, initialHeapBytes: 512 * 1024 ** 2 };
+  const row = nativeWorker(header.run, selected, { ...sample, jvm });
   await expect(file.append({ ...row, refusalManager: 1 })).rejects.toThrow();
   await file.append(row);
   await file.append({ t: "activity", n: 1, outside: null });
