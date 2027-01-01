@@ -1440,6 +1440,8 @@ describe("native dependency graph contract", () => {
       readFileSync(path.join(REPOSITORY_ROOT, file), "utf8");
     const data = JSON.parse(read(catalogue));
     (data.fixtures[0].aliases ??= []).push(
+      "root",
+      "subpaths",
       "stream",
       "turtle",
       "rdfxml",
@@ -1455,7 +1457,51 @@ describe("native dependency graph contract", () => {
       "linux",
       "win32",
     );
+    // Exercise the two inputs separately. Both reach the same predicate,
+    // so a combined mutation could hide a broken edge.
+    const api = "util/owlapi-reference/comparison-public-api.mjs";
+    const probe = "util/performance/binding-probe.mjs";
+    const table = JSON.parse(read(producerTable));
+    table.rows = table.rows.filter(({ id }) =>
+      ["js-public-api", "binding-probe"].includes(id),
+    );
+    const tree = new Map([
+      [producerTable, JSON.stringify(table)],
+      ["package.json", "{}"],
+      [catalogue, JSON.stringify(data)],
+      [api, read(api)],
+      [probe, read(probe)],
+    ]);
+    const scan = () =>
+      checkProducerInventory(
+        new Set(tree.keys()),
+        [api, probe],
+        (file) => tree.get(file),
+        (file) => tree.has(file),
+      );
+    expect(scan).not.toThrow();
+    const line = read(api).split('entry === "root"')[0].split("\n").length;
+    for (const [file, mutation] of [
+      [
+        api,
+        read(api) +
+          "\nfunction forward(mode) { loadPublicApi({ entry: mode }); } const renamed = row.id; forward(renamed);",
+      ],
+      [probe, read(probe).replace("process.argv[2]", "row.aliases[0]")],
+    ]) {
+      tree.set(file, mutation);
+      expect(scan).toThrow("Ontology identity branch:" + line + " via " + api);
+      tree.set(file, read(file));
+    }
     const changes = new Map([
+      [
+        "util/owlapi-reference/comparison-cases.mjs",
+        ['all.get(id)?.role === "root"', 'all.get(id)?.id === "root"'],
+      ],
+      [
+        "util/owlapi-reference/profiling/profile-witness.mjs",
+        ['fixture.role === "root"', 'fixture.id === "root"'],
+      ],
       [
         "util/performance/measurement-host.mjs",
         ['process.platform === "linux"', 'row.aliases[0] === "linux"'],

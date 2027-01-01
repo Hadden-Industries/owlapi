@@ -604,6 +604,48 @@ function fixtureFlow(scopeKey) {
     return registry(loop.right);
   }
 
+  // A catalogue row's role is metadata even when an ID selected the row.
+  function catalogueRole(value, definition, imported) {
+    if (value?.type === "ChainExpression") value = value.expression;
+    if (
+      value?.type !== "MemberExpression" ||
+      value.computed ||
+      value.property.name !== "role"
+    )
+      return false;
+    const fromCatalogue = (node, name) => {
+      const binding = imported(node);
+      return (
+        binding?.module === "util/owlapi-reference/comparison-fixtures.mjs" &&
+        binding.name === name
+      );
+    };
+    const row = value.object;
+    if (row.type === "CallExpression" && property(row.callee) === "get") {
+      const index = definition(row.callee.object);
+      const init = index?.node.init;
+      return (
+        index?.parent?.kind === "const" &&
+        init?.type === "CallExpression" &&
+        fromCatalogue(init.callee, "comparisonFixtureIndex")
+      );
+    }
+    const binding = definition(row);
+    if (
+      binding?.type !== "Parameter" ||
+      binding.node.params[0] !== binding.name ||
+      definition.references(row).some((ref) => ref.isWrite())
+    )
+      return false;
+    const call = binding.node.parent;
+    return (
+      call.type === "CallExpression" &&
+      property(call.callee) === "filter" &&
+      property(call.callee.object) === "fixtures" &&
+      fromCatalogue(call.callee.object.object, "comparisonCatalogue")
+    );
+  }
+
   function origins(source, value, definition, seen = new Set()) {
     // Shared initializers have already contributed all their origins.
     if (seen.has(value)) return [];
@@ -760,7 +802,8 @@ function fixtureFlow(scopeKey) {
         }
       });
     },
-    guard(source, selector, definition, line) {
+    guard(source, selector, definition, line, imported) {
+      if (catalogueRole(selector, definition, imported)) return false;
       const keys = origins(source, selector, definition);
       // An explicit fixture origin still wins over a capability field,
       // e.g. a local object initialized with { platform: row.id }.
@@ -1356,7 +1399,15 @@ function decisionChecks(files, read, owners, rows, scopeKey) {
         report(source, "Direct package load", node);
     }
   }
-  function observe(source, node, name, specifier, evaluate, definition) {
+  function observe(
+    source,
+    node,
+    name,
+    specifier,
+    evaluate,
+    definition,
+    imported,
+  ) {
     const owns = (decision) => owners.get(decision) === source;
     const decision = implementation(node);
     if (decision && measurementDecisions.includes(decision)) {
@@ -1391,7 +1442,13 @@ function decisionChecks(files, read, owners, rows, scopeKey) {
         xmlGate?.role === "gate" && xmlGate.paths.includes(source),
         evaluate,
         (selector) =>
-          flow.guard(source, selector, definition, node.loc.start.line),
+          flow.guard(
+            source,
+            selector,
+            definition,
+            node.loc.start.line,
+            imported,
+          ),
       ) &&
       !(
         inRole(source, "architecture") &&
@@ -2654,6 +2711,7 @@ export function checkProducerInventory(
             : specifier,
           evaluate,
           definition,
+          imported,
         );
         if (typeof specifier === "string" && specifier.startsWith("."))
           edge(

@@ -3,17 +3,17 @@
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  resolvePublicRoot,
+  usesPublicRoot,
+} from "../owlapi-reference/comparison-public-api.mjs";
 
 export async function run(resolveImport) {
-  const entry = process.argv[2] ?? "subpaths";
-  if (entry !== "subpaths" && entry !== "root")
-    throw Error("Unknown public entry");
+  const root = usesPublicRoot(process.argv[2]);
   let path = null;
   try {
     let file;
-    if (entry === "root") {
-      const { resolvePublicRoot } =
-        await import("../owlapi-reference/comparison-public-api.mjs");
+    if (root) {
       const consumerDirectory = process.cwd();
       file = resolvePublicRoot({
         consumerDirectory,

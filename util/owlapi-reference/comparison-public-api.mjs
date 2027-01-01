@@ -6,6 +6,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isStrictDescendantPath } from "../../scripts/release-file-utils.mjs";
 import { PACKAGE_NAME } from "../../scripts/release-identity.mjs";
 
+export function usesPublicRoot(entry = "subpaths") {
+  if (entry === "root") return true;
+  if (entry === "subpaths") return false;
+  throw Error("Unknown public entry");
+}
+
 /** Only the isolated consumer may select the preset's public root. Package
  * identity and contents are admitted separately, before the worker starts. */
 export function resolvePublicRoot({
@@ -45,7 +51,7 @@ export const loadPublicApi = async ({
   consumerDirectory,
   resolveImport,
   onResolve,
-  entry = "subpaths",
+  entry,
   includeManchesterRenderer = false,
   includeProfiles = false,
   includeSearch = false,
@@ -53,7 +59,7 @@ export const loadPublicApi = async ({
   includeNodeTransport = false,
   includeParameters = false,
 }) => {
-  if (entry === "root") {
+  if (usesPublicRoot(entry)) {
     if (
       includeManchesterRenderer ||
       includeProfiles ||
@@ -71,7 +77,6 @@ export const loadPublicApi = async ({
     onResolve?.(".", path);
     return import(url);
   }
-  if (entry !== "subpaths") throw Error("Unknown public entry");
   const require = createRequire(
     join(consumerDirectory ?? packageDirectory, "package.json"),
   );
