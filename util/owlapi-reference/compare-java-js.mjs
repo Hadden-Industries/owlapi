@@ -39,6 +39,7 @@ import {
   usesJavaRdfLoad,
   selectComparisonEnvelope,
   comparisonLoadSettings,
+  recordedPeakBudget,
   replayComparisonMemory,
   resolveComparisonMemory,
 } from "./comparison-envelopes.mjs";
@@ -1937,10 +1938,27 @@ function balancedLoadView({
  * Local comparison labels have their historical scope. They never convey
  * campaign qualification, permission to confirm a pilot or host assurance.
  * Call before releasing the private handoff. No historical report is written. */
-export async function readLegacyBlockView(
+export function readLegacyBlockView(
+  paths,
+  retained,
+  previousPaths,
+  verifiedWorkers,
+) {
+  // A direct handoff cannot establish independent host evidence.
+  return replayBlockView(
+    paths,
+    retained,
+    previousPaths,
+    undefined,
+    verifiedWorkers,
+  );
+}
+
+async function replayBlockView(
   paths,
   retained,
   previousPaths = [],
+  host,
   verifiedWorkers,
 ) {
   const { blockAdmission } =
@@ -2027,6 +2045,36 @@ export async function readLegacyBlockView(
     blockLaunchReceipt,
   );
 
+  // collect matched the entire native stream, reserve and affinity to this
+  // seal. readBlock checked each completed Java request, PID, effective heap
+  // and collector against its private pin and the corresponding public row.
+  const admission = host?.original.observations[1];
+  const budget = recordedPeakBudget(
+    plan.comparisonMemory,
+    retained.requestedEnvelope,
+  );
+  const { envelope } = start;
+  const machine = replay.run.environment;
+  const matchedHost =
+    budget &&
+    start.protectedJob === true &&
+    start.platform === "win32" &&
+    start.measurementScope === "manager-and-source-through-load" &&
+    plan.engine === "mixed" &&
+    plan.sourceTiming?.clock === "source-through-load" &&
+    machine.clock === plan.sourceTiming.clock &&
+    machine.sampler === "peak-working-set" &&
+    machine.jobMiB === envelope.windowsJobMiB &&
+    machine.heapMiB === envelope.nodeHeapMiB &&
+    replay.receipt.reserve === "passed" &&
+    host?.sha256 === replay.receipt.telemetry &&
+    admission?.budgetMiB === envelope.windowsJobMiB &&
+    admission.processor.appliedMask === machine.affinity &&
+    replay.control.status === "pass" &&
+    replay.issues.length === 0;
+  if (matchedHost)
+    assert.deepEqual(retained.javaEvidence.jdk, attempt.oracle.jdk);
+
   const views = [];
   for (const [i, row] of replay.cases.entries()) {
     const {
@@ -2099,7 +2147,17 @@ export async function readLegacyBlockView(
     };
     views.push({
       ...identity,
-      ...(plan.comparisonMemory && { budget: { status: "unassessed" } }),
+      ...(plan.comparisonMemory && {
+        budget: peakWorkingSetVerdict({
+          js: sourceSamples?.js,
+          java: sourceSamples?.java,
+          comparable:
+            matchedHost &&
+            performance.sourceThroughLoad?.comparison.coldComplete,
+          budget,
+          envelope,
+        }),
+      }),
       ...(javaOwner && { javaOwner }),
       performance,
       verdict: caseVerdict(definition, measurements, js, native, performance),
@@ -5127,7 +5185,7 @@ async function inspectBalancedBlock(output, paths, pin, previousPaths) {
     output,
     pin,
     (...args) =>
-      readLegacyBlockView(...args, (ordered) => {
+      replayBlockView(...args, (ordered) => {
         verifiedSamples = new Map(
           ordered.map((sample) => [
             sample.caseId + "/" + sample.sampleId,
@@ -5185,7 +5243,7 @@ async function inspectBalancedBlock(output, paths, pin, previousPaths) {
   assert.equal(balanced.mode, plan.balanced.mode);
   assert.notEqual(balanced.analysis.status, "incomplete");
   assert.equal(view.receipt.telemetry, host.sha256);
-  // readLegacyBlockView already matched every native receipt to the exact
+  // replayBlockView already matched every native receipt to the exact
   // restored sample. Assess those same worker windows against the host seal.
   const measurement = await verifyMeasuredWorkers(
     output,
@@ -5530,7 +5588,7 @@ export async function reopenProtectedBlock(
     paths,
     output,
     pin,
-    readLegacyBlockView,
+    replayBlockView,
     previousPaths,
   );
   return view;
@@ -5656,6 +5714,9 @@ async function measureProtectedBlock(request, environment, output, owner) {
           javaEvidence,
         );
         evidence = {
+          // Preserve explicit intent from the independent invocation checked
+          // by verifyBlockLaunch. Never infer it from normalized Job limits.
+          requestedEnvelope: invocation.environment.envelopeName,
           javaEvidence,
           output,
           start,
@@ -5680,7 +5741,7 @@ async function measureProtectedBlock(request, environment, output, owner) {
     keepScratch = true;
     const pin = await archiveBlock(paths, evidence, {
       readBlock,
-      readLegacyBlockView,
+      readLegacyBlockView: replayBlockView,
     });
     const mode = selection.environment.balanced?.plan.mode;
     const completion = ["pilot", "confirmation"].includes(mode)

@@ -301,7 +301,15 @@ async function collect(paths, previousPaths, output, physicalBytes) {
   };
 }
 
-function metadata({ pins, entries, manifestSha256, javaEvidence }) {
+function metadata({
+  pins,
+  entries,
+  manifestSha256,
+  javaEvidence,
+  requestedEnvelope,
+}) {
+  if (requestedEnvelope !== undefined)
+    assert.equal(typeof requestedEnvelope, "string");
   assert.match(manifestSha256, hex);
   const witnesses = entries.map(({ functionalWitnessLimit: limit }) => {
     assert.ok(
@@ -315,6 +323,7 @@ function metadata({ pins, entries, manifestSha256, javaEvidence }) {
     manifestSha256,
     witnesses,
     pins: typed,
+    ...(requestedEnvelope !== undefined && { requestedEnvelope }),
     ...(javaEvidence && { javaEvidence }),
   };
 }
@@ -412,6 +421,7 @@ export async function reopenBlock(
     entries,
     manifestSha256,
     javaEvidence: data.javaEvidence,
+    requestedEnvelope: data.requestedEnvelope,
     attachments,
   };
   same(data, { schemaVersion: 1, link, ...metadata(retained), attachments });
@@ -429,7 +439,7 @@ export async function reopenBlock(
       captureUnpairedModel: protocols.captureUnpairedModel,
     }),
   };
-  const view = await readLegacyBlockView(paths, retained, previousPaths);
+  const view = await readLegacyBlockView(paths, retained, previousPaths, host);
   same(view.attachments, attachments);
   return { retained, host, view };
 }

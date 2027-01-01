@@ -3,6 +3,7 @@ import * as files from "node:fs/promises";
 import {
   assertComparisonMemory,
   readComparisonBudgets,
+  recordedPeakBudget,
   replayComparisonMemory,
   resolveComparisonMemory,
   selectComparisonEnvelope,
@@ -384,6 +385,18 @@ test("matching numbers and automatic balance never imply named selection", async
       ...budget.envelopes[envelopeName],
     });
     expect(named.mode).toBe("named");
+    expect(recordedPeakBudget(named, envelopeName)).toEqual({
+      maximumJsToJavaRatio:
+        budget.javaPeakWorkingSetComparison.maximumJsToJavaRatio,
+    });
+    expect(recordedPeakBudget(named)).toBeUndefined();
+    expect(recordedPeakBudget(manual, envelopeName)).toBeUndefined();
+    const isolated = await resolveComparisonMemory(
+      { loadOnly: true },
+      { envelopeName },
+      [],
+    );
+    expect(recordedPeakBudget(isolated, envelopeName)).toBeUndefined();
     expect(named.limits.javaCollector).toBe("G1");
     expect(named.limits.javaHeapMiB).toBe(heap);
     expect(assertComparisonMemory(named)).toEqual(named);
@@ -398,6 +411,7 @@ test("matching numbers and automatic balance never imply named selection", async
       { envelopeName },
       [],
     );
+    expect(recordedPeakBudget(grouped, envelopeName)).toBeUndefined();
     expect(assertComparisonMemory(grouped)).toEqual(grouped);
     expect(grouped.limits).toEqual({
       ...manual.limits,
@@ -416,6 +430,7 @@ test("matching numbers and automatic balance never imply named selection", async
     { balancedKind: "js-java" },
     ["example"],
   );
+  expect(recordedPeakBudget(balanced, "standard")).toBeUndefined();
   expect(balanced.mode).toBe("balanced");
   expect(balanced.envelope.name).toBe("standard");
   expect(balanced.envelopeName).toBeNull();

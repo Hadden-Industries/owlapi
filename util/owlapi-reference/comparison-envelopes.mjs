@@ -322,6 +322,7 @@ function comparisonMemory(
 const replayPolicy = {
   sha256: "8ade9fc0753a22465f824b9f865cb327505fb65d45006dcc1bf23f6c67065c21",
   budget: {
+    javaPeakWorkingSetComparison: Object.freeze({ maximumJsToJavaRatio: 2 }),
     fixtureEnvelopes: { default: "standard", extraLarge: {} },
     envelopes: {
       standard: replayEnvelope(4096, 2048, 512, 2048),
@@ -336,6 +337,18 @@ const replayPolicy = {
     },
   },
 };
+
+/** The archived threshold belongs to the same epoch as the launch limits. */
+export function recordedPeakBudget(memory, requestedEnvelope) {
+  if (
+    memory?.protocol === "ontology" &&
+    memory.mode === "named" &&
+    requestedEnvelope === memory.envelopeName &&
+    requestedEnvelope === memory.envelope?.name &&
+    memory.envelope?.budgetSha256 === replayPolicy.sha256
+  )
+    return replayPolicy.budget.javaPeakWorkingSetComparison;
+}
 
 function replayEnvelope(
   windowsJobMiB,

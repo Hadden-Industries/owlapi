@@ -419,7 +419,9 @@ jest.unstable_mockModule("./comparison-oracle.mjs", () => ({
         oracleVersion: oracle.oracleVersion,
         importRequests: {},
         networkAttempts: 0,
-        structure: { status: "match" },
+        structure: {
+          status: fault === "different-model" ? "mismatch" : "match",
+        },
         javaLoad: {
           status: "completed",
           ontology: { closure: [{}], counts: { axioms: 6 }, unparsedRdf: [] },
@@ -503,7 +505,7 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
     }
     events.push(sampleId);
     const request = await read(command.args.at(-2));
-    const java = sampleId.startsWith("java-");
+    const java = /^(?:source-)?java-/u.test(sampleId);
     if (java) {
       expect(request.javaObservation).toBe(true);
       await completeJvm(
@@ -525,7 +527,10 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
         ),
       );
     expect(request.performance.sampleId).toBe(sampleId);
-    if (fault === "worker-error" && mode === "cold")
+    if (
+      (fault === "worker-error" && mode === "cold") ||
+      (fault === "incomplete" && sampleId === "source-js-cold-1")
+    )
       throw Error("private diagnostic");
     return {
       caseId,
@@ -538,6 +543,16 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
       ...(!java && {
         sourceTransport:
           request.sourceTransport === "stream" ? "stream" : "string",
+      }),
+      ...(sampleId.startsWith("source-") && {
+        clock: "source-through-load",
+        clockSource: java ? "System.nanoTime" : "process.hrtime.bigint",
+        sourceTransport: {
+          root: java ? "file-stream" : "eager-string",
+          imports: [],
+        },
+        sourceToLoadNanos: [20],
+        sourceToLoadRefusalNanos: [],
       }),
       wallNanos: Array.from(
         { length: mode === "cold" ? 1 : request.performance.repetitions },
@@ -571,7 +586,9 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
                   heapTotalBytes,
                 }),
               )
-            : checkpoints,
+            : fault === "above" && sampleId.startsWith("source-")
+              ? checkpoints.map((point) => ({ ...point, peakRssBytes: 600 }))
+              : checkpoints,
     };
   },
 }));
@@ -816,6 +833,79 @@ windows.each([
         expect(events.filter((event) => event === "metadata")).toHaveLength(
           packed ? 0 : 1,
         );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  60000,
+);
+
+windows.each(["named", "unnamed", "different-model", "above", "incomplete"])(
+  "only matched explicit source loads get local peak credit: %s",
+  async (kind) => {
+    root = await mkdtemp(join(await realpath(tmpdir()), "block-peak-"));
+    events = [];
+    phase = "job";
+    fault = kind;
+    try {
+      fixtureConsumer(root);
+      const reply = await runBlockCampaign(
+        {
+          action: "run",
+          suite: "paired-corpus",
+          scenario: "direct-load",
+          input: "goodrelations",
+          profile: "normative-v1",
+          parsingMode: "compatible",
+          measurements: ["performance"],
+        },
+        {
+          campaignDirectory: root,
+          campaignAttempt: "peak",
+          campaignPacked: true,
+          offline: true,
+          ...(kind !== "unnamed" && { envelopeName: "standard" }),
+          loadClock: "source-through-load",
+          performanceProtocol: { coldSamples: 2, warmups: 0, repetitions: 1 },
+        },
+        join(root, "records"),
+      );
+      const output = join(root, "runs", "peak");
+      const view = await reopenProtectedBlock(reply.runs, output, reply.pin);
+      expect(view.eligible).toBe(false);
+      expect(view.control.status).toBe("pass");
+      const [row] = view.cases;
+      expect(row.eligible).toBe(false);
+      expect(row.performance.sourceThroughLoad.comparison.coldComplete).toBe(
+        kind !== "different-model" && kind !== "incomplete",
+      );
+      if (kind !== "named" && kind !== "above") {
+        expect(row.budget).toEqual({ status: "unassessed" });
+        return;
+      }
+      expect(row.budget).toEqual({
+        status: kind === "above" ? "above-budget" : "within-budget",
+        envelope: "standard",
+        budgetSha256:
+          "8ade9fc0753a22465f824b9f865cb327505fb65d45006dcc1bf23f6c67065c21",
+        maximumRatio: 2,
+        ratio: kind === "above" ? 3 : 1,
+        javaPeakBytes: 200,
+        jsPeakBytes: kind === "above" ? 600 : 200,
+      });
+      const archive = join(output, reply.pin.name);
+      const data = await read(archive);
+      expect(data.requestedEnvelope).toBe("standard");
+      if (kind === "above") data.requestedEnvelope = "constrainedHost";
+      else delete data.requestedEnvelope;
+      await save(archive, data);
+      const bytes = await readFile(archive);
+      const earlier = await reopenProtectedBlock(reply.runs, output, {
+        name: reply.pin.name,
+        byteLength: bytes.length,
+        sha256: sha256(bytes),
+      });
+      expect(earlier.cases[0].budget).toEqual({ status: "unassessed" });
     } finally {
       await rm(root, { recursive: true, force: true });
     }
