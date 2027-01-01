@@ -32,7 +32,6 @@ import { batchTimeoutMs, planBatchTrial } from "./batch-plan.mjs";
 import { readBatchSuite } from "./batch-reader.mjs";
 import { releasedJavaIdentity } from "./plan.mjs";
 import { planDigest } from "./records.mjs";
-import { measureRun } from "./runner.mjs";
 
 async function optional(path) {
   try {
@@ -378,6 +377,7 @@ export async function prepareBaseline(
     });
     const digest = planDigest(trial.plan, trial.cases);
     await trial.subject.verify();
+    const { measureRun } = await import("./runner.mjs");
     const {
       run,
       sha256: seal,

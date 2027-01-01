@@ -450,6 +450,104 @@ async function standaloneBatchExample(engine) {
   return { header, receipt };
 }
 
+test("frozen batch admission precedes recovery and acquisition", async () => {
+  const { header, receipt } = await standaloneBatchExample("java");
+  const file = await createRun(directory, header);
+  await file.append(receipt);
+  await file.append(programPoll);
+  const sealed = await file.seal();
+  const record = await readRun(sealed);
+  const pending = newRunId();
+  await createRun(directory, { plan, cases, run: { ...run, run: pending } });
+  const partial = join(directory, pending + ".partial.jsonl");
+  const baseline = join(directory, "java.json");
+  const pointer = baseline + ".runs.json";
+  const schema = "java-batch-links/1";
+  const {
+    syntaxCount,
+    importClosureCount,
+    warmupCount,
+    runCount,
+    fixtureSha256,
+  } = header.cases[0].definition;
+  const selection = JSON.stringify({
+    schema,
+    runtime: {
+      parameters: { syntaxCount, importClosureCount, warmupCount, runCount },
+      provenance: { jdk },
+      javaVmName,
+    },
+    subject: header.plan.packages[0],
+    fixtureSha256,
+    seed: null,
+    links: [
+      {
+        run: record.run.run,
+        digest: record.run.plan,
+        sha256: record.end.sha256,
+        javaSha256: digest("missing JVM originals"),
+      },
+    ],
+  });
+  const body = baseline + ".runs." + digest(selection) + ".json";
+  const lock = join(directory, "host.sqlite");
+  const acquire = jest.fn(async () => "admitted");
+  jest.unstable_mockModule("./batch-suite.mjs", () => ({
+    runSealedBenchmarkComparison: acquire,
+  }));
+  try {
+    await jest.isolateModulesAsync(async () => {
+      const { performanceCommand } = await import("./cli.mjs");
+      const select = (path) =>
+        performanceCommand(
+          [
+            "measure",
+            "--test",
+            "api.batch",
+            "--benchmark-mode",
+            "frozen",
+            "--source",
+            "npm",
+            "--version",
+            "0.1.0",
+            "--java-baseline",
+            path,
+            "--directory",
+            directory,
+          ],
+          lock,
+        );
+      async function refuse(reason) {
+        const originals = [pointer, body, sealed, partial];
+        const before = originals.map((path) => readFileSync(path));
+        await expect(select(baseline)).rejects.toThrow(reason);
+        expect(acquire).not.toHaveBeenCalled();
+        expect(originals.map((path) => readFileSync(path))).toEqual(before);
+        expect(readdirSync(directory)).not.toContain(pending + ".jsonl");
+      }
+      writeFileSync(pointer, "{");
+      writeFileSync(body, "changed");
+      await refuse(/JSON|property name/u);
+      writeFileSync(
+        pointer,
+        JSON.stringify({ schema, digest: digest(selection) }),
+      );
+      await refuse(/Changed Java baseline links/u);
+      writeFileSync(body, selection);
+      await refuse(/java-1\.pin/u);
+
+      const seed = join(directory, "seed.json");
+      writeFileSync(seed, JSON.stringify({ results: receipt.phases }));
+      await expect(select(seed)).resolves.toBe("admitted");
+      expect(acquire).toHaveBeenCalledTimes(1);
+      const recovered = await readRun(join(directory, pending + ".jsonl"));
+      expect(recovered.end.state).toBe("interrupted");
+    });
+  } finally {
+    jest.unstable_unmockModule("./batch-suite.mjs");
+  }
+}, 30000);
+
 function javaCheckpoints() {
   return checkpoints.map((point) => {
     const copy = { ...point };

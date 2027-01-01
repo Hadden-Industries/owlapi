@@ -667,24 +667,38 @@ export async function batchSuiteCommand(
   const directory = runDirectory({ directory: requested });
   const { batchMode, checkBatchSelection } = await import("./batch-plan.mjs");
   const comparison = javascript?.source === "comparison";
-  if (batchMode(environment, comparison) === "live")
+  const mode = batchMode(environment, comparison);
+  if (mode === "live")
     await checkBatchSelection(request, environment, comparison);
   const { measurementMethod } = await import("./plan.mjs");
   const method = await measurementMethod();
-  return withRunDirectory(directory, lockPath, () =>
-    withMeasurementScratch(async (scratch) => {
-      const { runSealedBenchmarkComparison } =
-        await import("./batch-suite.mjs");
-      return runSealedBenchmarkComparison(request, environment, {
-        method,
-        scratch,
-        directory,
-        lockPath,
-        javascript,
-        owners,
-        prompt,
-      });
-    }),
+  return withRunDirectory(
+    directory,
+    lockPath,
+    () =>
+      withMeasurementScratch(async (scratch) => {
+        const { runSealedBenchmarkComparison } =
+          await import("./batch-suite.mjs");
+        return runSealedBenchmarkComparison(request, environment, {
+          method,
+          scratch,
+          directory,
+          lockPath,
+          javascript,
+          owners,
+          prompt,
+        });
+      }),
+    {
+      async preflight() {
+        if (mode !== "frozen") return;
+        const { readFrozenBaseline } = await import("./batch-baseline.mjs");
+        await readFrozenBaseline({
+          path: environment.javaBaselinePath,
+          directory,
+        });
+      },
+    },
   );
 }
 
