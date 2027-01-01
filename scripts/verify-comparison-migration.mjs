@@ -103,10 +103,12 @@ function verifyPerformanceWitnesses(report) {
   requirePassed(
     "scripts/dependency-graph.test.js",
     [
+      "reconciles documented measurement invocations per guide and command",
       "binds npm dispatch, lazy loads and the release-only corpus reader",
       "binds transitive measured helpers without admitting unrelated or historical callers",
       "rejects retired run dependencies and dispatch across renamed helpers",
       "reconciles the maintained producer inventory with the checkout",
+      "binds live dispatch dispositions to producer calls and keeps active gates distinct",
       "distinguishes timed work, launch chains and mixed roles from semantic checks",
       "traces independent decisions through a registered delegate and its helpers",
     ].map((title) => "native dependency graph contract " + title),
