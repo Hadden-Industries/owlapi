@@ -407,35 +407,35 @@
     },
     {
       "id": "group-java-launch",
-      "role": "producer",
+      "role": "shared",
       "paths": [
-        "util/benchmark-owlapi-java-parity.mjs"
+        "util/performance/batch-launch.mjs"
       ],
-      "callers": "comparison-benchmarks via resolveJavaBaselineSuite",
+      "callers": "Guarded program trial controller via prepareBatch",
       "subject": "Released Java classpath",
-      "operation": "Request refresh or missing groups from the admitted timing callback. Frozen reads never request Java.",
+      "operation": "Launch admitted Java groups for standalone, live, refresh and missing selections. Frozen reads never request Java.",
       "metrics": "nanoTime to group ms",
-      "output": "Parsed JVM suite",
-      "readers": "Baseline resolver",
+      "output": "Ordered native phases and private Java pins for comparison runs",
+      "readers": "Sealed program writer and batch-reader.mjs",
       "replacement": "admitBenchmarkReference in comparison-oracle.mjs",
       "parity": "Compare selected IDs and reject wrong classpath.",
       "retirement": "Independent source launcher removed. Retain the baseline reader while referenced."
     },
     {
       "id": "group-baseline-update",
-      "role": "producer",
+      "role": "shared",
       "paths": [
-        "util/benchmark-owlapi-java-parity.mjs"
+        "util/performance/batch-baseline.mjs"
       ],
-      "callers": "resolveJavaBaselineSuite and writeJavaBaseline",
+      "callers": "batch-suite.mjs via prepareBaseline under withBaselineLock",
       "subject": "Pinned or fresh Java suite",
-      "operation": "Merge missing groups and replace baseline",
+      "operation": "Select sealed missing groups or a complete refresh without rewriting the original seed",
       "metrics": "Grouped wall ms",
-      "output": "Java baseline JSON",
-      "readers": "Parity baseline readers",
+      "output": "Private java-batch-links/1 index with immutable selection digests",
+      "readers": "readSelectedBaseline and readFrozenBaseline",
       "replacement": "Current record writer with provenance",
       "parity": "Reject missing IDs and conflicting baseline inputs.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Independent merge and baseline writer removed. Keep selection replay while referenced."
     },
     {
       "id": "group-baseline-read",
@@ -456,19 +456,19 @@
     },
     {
       "id": "group-controller",
-      "role": "producer",
+      "role": "shared",
       "paths": [
         "util/owlapi-reference/comparison-benchmarks.mjs"
       ],
-      "callers": "compare-java-js api-benchmarks",
-      "subject": "Verified JS package or explicit source candidate and Released Java classpath or separate pinned source oracle",
+      "callers": "compare-java-js api-benchmarks and performance measure api.batch via batch-suite.mjs",
+      "subject": "Verified JS package or signed source and released Java classpath or frozen baseline",
       "operation": "Select and judge equivalent groups across 70 definitions and both profiles. Use admitBenchmarkReference for Java and prepareBenchmarkMemory for cold workers in benchmarkMemoryTrials order.",
       "metrics": "First-use and batch ms, memory bytes",
-      "output": "Comparison rows",
+      "output": "Diagnostic views over sealed standalone records and read-only legacy schema 4 replay",
       "readers": "Controller and report API rows",
       "replacement": "Common group schedule and calculations",
       "parity": "Check roster, consumption, exclusions and verdict against retained groups. Verify locked jars, rotating profile order, sampler timeout ownership and refusal on request drift, invalid checkpoints or interruption.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Independent suite writer removed. Keep historical schema 4 verification while referenced."
     },
     {
       "id": "group-java",
@@ -962,16 +962,17 @@
         "util/performance/batch-baseline.mjs",
         "util/performance/batch-java.mjs",
         "util/performance/batch-launch.mjs",
+        "util/performance/batch-links.mjs",
         "util/performance/batch-memory.mjs",
         "util/performance/batch-progress.mjs",
         "util/performance/batch-worker.mjs"
       ],
-      "callers": "Internal batchSuiteCommand and protected runner.mjs stages before cutover (offline tests only)",
+      "callers": "performance measure --test api.batch and compare-java-js api-benchmarks via batchSuiteCommand and protected runner.mjs stages",
       "subject": "Installed JavaScript consumer or admitted release JVM",
       "operation": "Admit a single Java suite and independent JS profile suites. Check fresh semantics and cold rotation or bind historical Java as context. Validate native prefixes and sealed handoffs.",
       "metrics": "First use and measured wall ms, JS sampled or Java retained heap delta bytes, separate rotating cold process checkpoints in bytes",
       "output": "Worker progress for the shared standalone writer and private launch pins with original JVM bytes for grouped comparison replay",
-      "readers": "Program trial controller and v3 run reader",
+      "readers": "Program trial controller, v3 run reader, comparison verification and readApiReportWorkloads via api-batch-links/1",
       "replacement": "Shared program lifecycle with native batch workers",
       "parity": "batch-suite.test.mjs checks refusal. batch-baseline.test.mjs checks locked updates, immutable seeds and replay by digest. batch-plan.test.mjs crosses the guarded command and replays all native receipts without comparison credit. batch-trial.test.mjs checks binding, ordering, interruption and native units. batch-memory.test.mjs and records.test.mjs check cold rotation, partial failures, witness and sealed batch links without comparison credit.",
       "retirement": "Keep the shared path when retiring independent timing producers."

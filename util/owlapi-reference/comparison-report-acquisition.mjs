@@ -401,18 +401,28 @@ export async function readOntologyReportObservation(
 
 /** Join actual API timing, memory and semantic observations by their independently verified identity. */
 export async function readApiReportWorkloads(directory, subject) {
-  const [report, verified, semantic] = await Promise.all(
-    [
-      "benchmarks.json",
-      "independent-verification.json",
-      "semantic-witness/api-semantics.json",
-    ].map((name) => readReportFile(directory, name)),
-  );
-  const { action: verifiedAction, ...verifiedFacts } = verified;
-  const { action: reportAction, ...reportedFacts } = report;
-  assert.equal(verifiedAction, "verify");
-  assert.equal(reportAction, "run");
-  assert.deepEqual(verifiedFacts, reportedFacts, "API verification differs");
+  const { readLinkedHeader, reopenLinkedComparison } =
+    await import("../performance/batch-links.mjs");
+  const header = await readLinkedHeader(directory);
+  const [verified, semantic] = await Promise.all([
+    readReportFile(directory, "independent-verification.json"),
+    readReportFile(directory, "semantic-witness/api-semantics.json"),
+  ]);
+  let report, raw;
+  if (header) {
+    ({ report, raw } = await reopenLinkedComparison(header, semantic));
+    assert.deepEqual(verified, {
+      action: "verify",
+      viewSha256: comparisonIdentity({ ...report, action: "verify" }),
+    });
+  } else {
+    report = await readReportFile(directory, "benchmarks.json");
+    const { action: verifiedAction, ...verifiedFacts } = verified;
+    const { action: reportAction, ...reportedFacts } = report;
+    assert.equal(verifiedAction, "verify");
+    assert.equal(reportAction, "run");
+    assert.deepEqual(verifiedFacts, reportedFacts, "API verification differs");
+  }
   assert.equal(report.mode, "live");
   assert.equal(report.javaBasis.kind, "fresh-observation");
   assert.deepEqual(report.subject.candidate, semantic.subject.candidate);
@@ -435,7 +445,9 @@ export async function readApiReportWorkloads(directory, subject) {
       c.caseId,
       "API witness definition changed",
     );
-  const pins = new Map(report.memoryReceipts.map((p) => [p.name, p])),
+  const pins = new Map(
+      (header ? [] : report.memoryReceipts).map((p) => [p.name, p]),
+    ),
     workloads = [];
   assert.equal(typeof report.memoryProtocol.supported, "boolean");
   if (!report.memoryProtocol.supported)
@@ -448,10 +460,16 @@ export async function readApiReportWorkloads(directory, subject) {
     const name = group + ".json",
       pin = pins.get(name);
     if (report.memoryProtocol.supported)
-      assert.ok(pin, "Missing API memory receipt");
-    const memory = pin
-      ? await readPinnedReportJson(join(directory, "memory"), pin, name)
-      : null;
+      assert.ok(header ? raw.has(group) : pin, "Missing API memory receipt");
+    const memory = raw?.has(group)
+      ? {
+          input: group,
+          executionId: report.memoryProtocol.executionId,
+          samples: raw.get(group),
+        }
+      : pin
+        ? await readPinnedReportJson(join(directory, "memory"), pin, name)
+        : null;
     if (memory)
       assert.equal(memory.executionId, report.memoryProtocol.executionId);
     workloads.push(
@@ -465,6 +483,10 @@ export async function readApiReportWorkloads(directory, subject) {
     semanticSink: semantic.evidence.sinkSha256,
     memoryProtocol: report.memoryProtocol,
     limits: report.limits,
+    ...(header && {
+      comparisonMemory: report.comparisonMemory,
+      budget: report.budget,
+    }),
     javaBasis: report.javaBasis.kind,
     jdk: comparisonIdentity(report.javaBasis.jdk),
     javascript: report.javascript,

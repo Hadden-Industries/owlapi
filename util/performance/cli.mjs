@@ -2,6 +2,7 @@
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createInterface } from "node:readline";
 import {
@@ -38,7 +39,14 @@ const selection = {
   "expect-series": scalar,
 };
 
+const suiteOptions = {
+  "benchmark-mode": scalar,
+  "java-baseline": scalar,
+  "cold-samples": scalar,
+  output: scalar,
+};
 const batchOptions = {
+  ...suiteOptions,
   "syntax-count": scalar,
   "import-closure-count": scalar,
   warmups: scalar,
@@ -301,6 +309,17 @@ export async function performanceCommand(
   const parsed = argumentsFor(command, args);
   const { values } = parsed;
   const directory = runDirectory(values);
+  if (Object.keys(suiteOptions).some((key) => Object.hasOwn(values, key))) {
+    const { request, environment, javascript } = await suiteSelection(
+      values,
+      directory,
+    );
+    return batchSuiteCommand(request, environment, {
+      directory,
+      lockPath,
+      javascript,
+    });
+  }
   if (command === "compare") return savedComparison(parsed, directory);
   if (command === "schedule")
     return runSchedule(
@@ -343,13 +362,24 @@ export async function performanceCommand(
     if (values.test === "api.batch") {
       const { "dry-run": dryRun, ...options } = values;
       delete options.directory;
-      if (!dryRun)
-        throw Error("Batch trials require --dry-run until writer cutover");
+      const runner = dryRun ? undefined : await import("./runner.mjs");
+      runner?.requireMeasurementHost();
       if (!options.source) throw Error("Batch trials require --source");
       const { planBatchTrial } = await import("./batch-plan.mjs");
       return withMeasurementScratch(async (scratch) => {
-        const { plan, cases } = await planBatchTrial(options, scratch, method);
-        return { plan, cases, digest: planDigest(plan, cases) };
+        const trial = await planBatchTrial(options, scratch, method);
+        const { plan, cases, requests, subject } = trial;
+        if (dryRun) return { plan, cases, digest: planDigest(plan, cases) };
+        return runner.measureRun({
+          plan,
+          cases,
+          requests,
+          subject,
+          directory,
+          lockPath,
+          scratch: requests[0].scratch,
+          prompt: retryPrompt(),
+        });
       });
     }
     if (values.source === "checkout" || values.test === "parser.program") {
@@ -417,7 +447,80 @@ function withRunDirectory(directory, lockPath, operation) {
   }, lockPath);
 }
 
-// Internal cutover adapter only. No public selector starts a batch.
+// A suite collects independent observations. Only the scheduled path creates pairs.
+async function suiteSelection(values, directory) {
+  const mode = values["benchmark-mode"];
+  if (!["live", "frozen"].includes(mode))
+    throw Error("Expected --benchmark-mode live or frozen");
+  const live = mode === "live";
+  const { source, profile, fixture, output } = values;
+  if (!["npm", "archive"].includes(source))
+    throw Error("Select an explicit npm or archive subject for the API suite");
+  const coordinate = source === "npm" ? "version" : "archive";
+  if (!values[coordinate]) throw Error("Missing --" + coordinate);
+  if (profile && profile.length !== 1)
+    throw Error("Select one --profile or omit for all profiles");
+  const allowed = new Set([
+    "test",
+    "directory",
+    "fixture",
+    "profile",
+    "source",
+    "package",
+    coordinate,
+    "benchmark-mode",
+    "syntax-count",
+    "import-closure-count",
+    "warmups",
+    "repetitions",
+    ...(live
+      ? ["output", "java-home", "maven-directory", "cold-samples"]
+      : ["java-baseline"]),
+  ]);
+  for (const key of Object.keys(values))
+    if (!allowed.has(key)) throw Error("Unexpected API suite option --" + key);
+  if (live) {
+    for (const key of ["java-home", "maven-directory", "output"])
+      if (!isAbsolute(values[key] ?? ""))
+        throw Error("Expected absolute --" + key);
+    const { assertSourceQualificationOutputDirectory } =
+      await import("../owlapi-reference/comparison-subject.mjs");
+    assertSourceQualificationOutputDirectory(
+      fileURLToPath(new URL("../../", import.meta.url)),
+      output,
+    );
+  } else if (values["java-baseline"] && !isAbsolute(values["java-baseline"]))
+    throw Error("Expected absolute --java-baseline");
+  const { count } = await import("./plan.mjs");
+  const { batchParameters } = await import("./batch-plan.mjs");
+  return {
+    request: {
+      action: "run",
+      suite: "api-benchmarks",
+      input: fixture,
+      profile: profile?.[0],
+    },
+    environment: {
+      benchmarkMode: mode,
+      benchmarkParameters: batchParameters(values),
+      outputDirectory: output ?? directory,
+      javaBaselinePath: values["java-baseline"],
+      javaHome: values["java-home"],
+      mavenDirectory: values["maven-directory"],
+      ...(values["cold-samples"] && {
+        performanceProtocol: {
+          coldSamples: count("cold-samples", values["cold-samples"]),
+        },
+      }),
+    },
+    javascript: {
+      source,
+      [coordinate]: values[coordinate],
+      ...(values.package && { package: values.package }),
+    },
+  };
+}
+
 export async function batchSuiteCommand(
   request,
   environment,

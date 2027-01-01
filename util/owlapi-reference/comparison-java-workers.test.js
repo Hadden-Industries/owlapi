@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sha256 } from "./comparison-evidence.mjs";
+import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 import * as clock from "./comparison-clock.mjs";
 
 const jdk = {
@@ -18,7 +18,7 @@ const sample = jest.fn(async () => {
   throw Error("interrupted sample");
 });
 const verifyPinnedFile = jest.fn(async () => true);
-let root, fixtures, environment;
+let root, fixtures, environment, timedWorker;
 jest.unstable_mockModule("node:child_process", () => ({
   ...jest.requireActual("node:child_process"),
   execFile: compiler,
@@ -47,6 +47,7 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
   summarizeBenchmarkMemory: jest.fn(),
 }));
 const {
+  admitBenchmarkReference,
   admitReleasedClasspath,
   compileComparisonOracle,
   oracleLockPath,
@@ -71,21 +72,33 @@ const timing = () => ({
     },
   ],
 });
-compiler.mockImplementation((file, args, options, done) =>
-  done(null, file === jdk.javaPath ? JSON.stringify(timing()) : "", ""),
-);
-const resolveJavaBaselineSuite = jest.fn();
+compiler.mockImplementation((file, args, options, done) => done(null, "", ""));
+const readRun = jest.fn();
+jest.unstable_mockModule("../performance/records.mjs", () => ({
+  readRun,
+  batchMemoryDispatch: jest.fn(),
+  programWorkerIdentity: jest.fn(),
+}));
+jest.unstable_mockModule("../performance/batch-plan.mjs", () => ({
+  batchJavaEnvironment: () => environment,
+  batchFixtures: () => fixtures,
+}));
+jest.unstable_mockModule("./comparison-job.mjs", () => ({
+  comparisonNodeHeapFlag: jest.fn(),
+}));
+jest.unstable_mockModule("../performance/runtime-index.mjs", () => ({
+  verifiedRuntimeFiles: jest.fn(),
+  writeRuntimeIndex: jest.fn(),
+}));
 jest.unstable_mockModule("../benchmark-owlapi-java-parity.mjs", () => ({
   BEHAVIOR_PROFILES: [profile],
-  BENCHMARK_DEFINITIONS: [{ id: input }],
+  BENCHMARK_DEFINITIONS: [{ id: input, category: "Other" }],
   DEFAULT_JAVA_BASELINE_OUTPUT: "",
   benchmarkFixtureSpec: () => ({}),
   loadJavaBaseline: jest.fn(),
   readJavaBaselineBytes: jest.fn(),
-  resolveJavaBaselineSuite,
   loadBenchmarkApi: () => ({}),
   prepareSharedFixtureDirectory: () => fixtures,
-  runJsProfileBenchmarks: () => ({}),
 }));
 jest.unstable_mockModule("../verify-benchmark-io-semantics.mjs", () => ({
   verifyBenchmarkIoSemantics: jest.fn(),
@@ -98,7 +111,15 @@ jest.unstable_mockModule("../verify-benchmark-api-semantics.mjs", () => ({
     rows: [{ groupId: input, behaviorProfileId: profile }],
   }),
 }));
-const { runBenchmarkComparison } = await import("./comparison-benchmarks.mjs");
+const {
+  benchmarkBinding,
+  memoryProtocol,
+  prepareBenchmarkMemory,
+  runBenchmarkApiSemanticsComparison,
+  runBenchmarkComparison,
+} = await import("./comparison-benchmarks.mjs");
+const { prepareBatch } = await import("../performance/batch-launch.mjs");
+const { readBatchSuite } = await import("../performance/batch-reader.mjs");
 const { profileLoad } = await import("./profiling/profile-load-worker.mjs");
 beforeEach(async () => {
   jest.clearAllMocks();
@@ -215,57 +236,197 @@ test("profile recording is limited to fixed files and flags on the selected JVM"
 const memoryTest = ["linux", "win32"].includes(process.platform)
   ? test
   : test.skip;
-const runGroup = () =>
-  runBenchmarkComparison({ action: "run", input, profile }, environment);
+const ids = {
+  executionId: "20261231T000000Z-aaaaaaaa",
+  caseId: sha256("case"),
+  sampleId: "timing",
+};
+const ready = {
+  kind: "ready",
+  javaVersion: jdk.identity.version,
+  owlapiVersion: oracleVersion,
+  maxHeapMiB: 512,
+};
+const completed = { kind: "sample", status: "completed" };
+function observation(phase, index, measurement) {
+  return {
+    kind: "observation",
+    observation: {
+      id: input,
+      phase,
+      index,
+      consumed: { unit: "verification-count", count: 42 },
+      measurement,
+    },
+  };
+}
+
+async function prepareTiming() {
+  const reference = await admitBenchmarkReference(
+    environment,
+    fixtures.rootDir,
+  );
+  const subject = {
+    version: oracleVersion,
+    orderedIdentity: comparisonIdentity(reference.oracle),
+    jdkSha256: comparisonIdentity(jdk.identity),
+    maxHeapMiB: 512,
+  };
+  const definition = {
+    engine: "java",
+    warmupCount: 2,
+    runCount: 5,
+    workloadIds: [input],
+    timeoutMs: 120000,
+  };
+  const payload = { ...ids, subject, row: { definition } };
+  const launch = jest.fn();
+  const sampler = ({ batch }) => {
+    timedWorker = batch;
+    return launch;
+  };
+  const trial = await prepareBatch(
+    { scratch: root, plan: { engine: "java", protocol: "api-batch/1" } },
+    payload,
+    undefined,
+    sampler,
+  );
+  await trial.check();
+  await trial.launch();
+  expect(launch).toHaveBeenCalledWith(payload, "warm", 120000, trial.stream);
+  return { ...trial, subject, definition };
+}
+
+function observeTiming(stream) {
+  stream.accept(ready);
+  stream.accept(observation("first-use", 0, { wallMs: 9 }));
+  for (let i = 0; i < 2; i++) stream.accept(observation("warmup", i, null));
+  timing().results[0].measurements.forEach((value, i) =>
+    stream.accept(observation("measured", i, value)),
+  );
+  return stream.accept(completed);
+}
+
 test.each(["refresh", "missing"])(
-  "%s receives a Java summary from native readings before writing",
+  "%s derives the Java summary from native phases before selecting a baseline",
   async (benchmarkMode) => {
     const stop = Error("stop before updating baseline");
-    resolveJavaBaselineSuite.mockImplementationOnce(async (options) => {
-      const suite = await options.runJava({
-        warmupCount: options.warmupCount,
-        runCount: options.runCount,
-        filterIds: benchmarkMode === "refresh" ? null : [input],
-      });
-      expect(suite.results).toEqual([
-        {
-          ...timing().results[0],
-          category: "Other",
-          median: { wallMs: 3, retainedHeapDeltaBytes: 7 },
-        },
-      ]);
-      throw stop;
-    });
     await expect(
       runBenchmarkComparison(
         { action: "run", profile },
         { ...environment, benchmarkMode, javaBaselinePath: join(root, "base") },
+        async ({ entries, mode, baselinePath }) => {
+          expect(mode).toBe(benchmarkMode);
+          expect(baselinePath).toBe(join(root, "base"));
+          expect(entries.map(({ workload }) => workload.id)).toEqual([input]);
+          const { stream, subject, definition } = await prepareTiming();
+          const run = ids.executionId;
+          const digest = sha256("plan");
+          const seal = sha256("seal");
+          readRun.mockResolvedValueOnce({
+            plan: {
+              schema: 3,
+              mode: "standalone",
+              protocol: "api-batch/1",
+              engine: "java",
+              packages: [subject],
+            },
+            run: { run, plan: digest },
+            cases: [{ definition }],
+            end: { state: "complete", sha256: seal },
+            workers: [observeTiming(stream)],
+          });
+          const suite = await readBatchSuite(join(root, run + ".jsonl"), {
+            run,
+            digest,
+            sha256: seal,
+            jdk: jdk.identity,
+          });
+          expect(suite.results).toEqual([
+            {
+              ...timing().results[0],
+              category: "Other",
+              median: { wallMs: 3, retainedHeapDeltaBytes: 7 },
+            },
+          ]);
+          throw stop;
+        },
       ),
     ).rejects.toBe(stop);
     expect(sample).not.toHaveBeenCalled();
   },
 );
+
 test.each([
-  [{ javaVersion: "other" }, "Wrong live Java benchmark oracle"],
-  [{ results: [] }, "Incomplete live Java benchmark run"],
-  [
-    { results: [{ ...timing().results[0], measurements: [] }] },
-    "Invalid timing samples",
-  ],
-  [
-    { results: [{ ...timing().results[0], median: {} }] },
-    "Unexpected Java worker summary",
-  ],
+  [{ ...ready, javaVersion: "other" }],
+  [{ ...ready, owlapiVersion: "other" }],
+  [ready, completed],
+  [ready, observation("first-use", 0, { wallMs: 9 }), completed],
+  [ready, { ...timing().results[0], median: {} }],
 ])(
-  "refuses a mismatched timing observation %j before sampling",
-  async (changes, reason) => {
-    compiler.mockImplementationOnce((file, args, options, done) =>
-      done(null, JSON.stringify({ ...timing(), ...changes }), ""),
+  "refuses bad Java progress starting with %j before cold sampling",
+  async (...messages) => {
+    const { stream } = await prepareTiming();
+    for (const message of messages.slice(0, -1)) stream.accept(message);
+    expect(() => stream.accept(messages.at(-1))).toThrow(
+      expect.objectContaining({
+        code: "ERR_ASSERTION",
+      }),
     );
-    await expect(runGroup()).rejects.toThrow(reason);
     expect(sample).not.toHaveBeenCalled();
   },
 );
+
+const runGroup = () =>
+  runBenchmarkComparison(
+    { action: "run", input, profile },
+    environment,
+    async ({ entries, coldSamples }) => {
+      const { stream } = await prepareTiming();
+      observeTiming(stream);
+      const reference = await admitBenchmarkReference(
+        environment,
+        fixtures.rootDir,
+      );
+      const selected = environment.benchmarkSubject();
+      const witness = await runBenchmarkApiSemanticsComparison(
+        { action: "run", input, profile },
+        { ...environment, benchmarkFixtures: fixtures },
+      );
+      const definitions = entries.map(({ caseId, definition }) => ({
+        caseId,
+        ...definition,
+      }));
+      const binding = benchmarkBinding(
+        environment,
+        selected,
+        witness.fixtureSha256,
+        {
+          kind: "fresh-observation",
+          oracle: reference.oracle,
+          jdk: reference.jdk,
+        },
+        definitions,
+      );
+      const protocol = memoryProtocol(
+        coldSamples,
+        binding,
+        "12345678-1234-1234-1234-123456789abc",
+      );
+      for await (const trial of prepareBenchmarkMemory({
+        environment,
+        selected,
+        fixtures,
+        reference,
+        definitions,
+        witness,
+        protocol,
+      }))
+        await trial.launch();
+      throw Error("Expected interrupted worker");
+    },
+  );
+
 memoryTest(
   "an unverified released jar stops the group before compilation or sampling",
   async () => {
@@ -280,23 +441,21 @@ memoryTest(
 memoryTest(
   "group memory samples use the same locked jars and leave timeout to the sampler",
   async () => {
-    await expect(runGroup()).rejects.toThrow(
-      /API memory trial failed.*interrupted sample/u,
-    );
+    await expect(runGroup()).rejects.toThrow("interrupted sample");
     const dir = fixtures.rootDir;
-    const [file, args, options] = compiler.mock.calls[0];
+    const timed = join(root, ids.executionId + "-batch-" + ids.sampleId);
+    const { file, args, options, timeout: deadline, maxBuffer } = timedWorker;
+    expect([deadline, maxBuffer]).toEqual([120000, 8 * 1024 * 1024]);
     expect(file).toBe(jdk.javaPath);
-    expect(options).toMatchObject({
-      encoding: "utf8",
-      maxBuffer: 8 * 1024 * 1024,
-      timeout: 120000,
+    expect(options).toEqual({
+      killSignal: "SIGKILL",
       env: { PATH: join(environment.javaHome, "bin") + delimiter + "clean" },
     });
     expect(args).toHaveLength(1);
-    const spec = join(dir, "spec.json");
+    const spec = join(timed, "spec.json");
     expect(await argumentsFrom(args[0])).toEqual([
       "-Xmx512m",
-      "-XX:ErrorFile=" + join(dir, "hs_err_pid%p.log"),
+      "-XX:ErrorFile=" + join(timed, "hs_err_pid%p.log"),
       "-Duser.language=en",
       "-Duser.country=GB",
       "-Duser.timezone=UTC",
@@ -314,10 +473,12 @@ memoryTest(
       warmupCount: 2,
       runCount: 5,
       filterIds: [input],
+      timingProgress: ids,
     });
-    expect(compiler.mock.calls[1][0]).toBe(jdk.javacPath);
+    expect(compiler).toHaveBeenCalledTimes(1);
+    expect(compiler.mock.calls[0][0]).toBe(jdk.javacPath);
     expect(
-      (await argumentsFrom(compiler.mock.calls[1][1].at(-1))).slice(0, 6),
+      (await argumentsFrom(compiler.mock.calls[0][1].at(-1))).slice(0, 6),
     ).toEqual([
       "-encoding",
       "UTF-8",
@@ -351,6 +512,9 @@ memoryTest(
       join(dir, "classes") + delimiter + locked(),
       "BenchmarkPublicApiSurface",
     ]);
+    await expect(
+      readFile(join(environment.outputDirectory, "api-batch-links.json")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
     await expect(
       readFile(join(environment.outputDirectory, "benchmarks.json")),
     ).rejects.toMatchObject({ code: "ENOENT" });
@@ -394,9 +558,10 @@ memoryTest(
       return coldReading(worker, identity);
     });
     await expect(runGroup()).rejects.toThrow(
-      /API memory trial failed.*java-cold-0.*Changed API memory worker request/u,
+      "Changed API memory worker request",
     );
     expect(sample).toHaveBeenCalledTimes(1);
+    expect(sample.mock.calls[0][1].sampleId).toBe("java-cold-0");
     await expect(
       readFile(join(environment.outputDirectory, "memory", input + ".json")),
     ).rejects.toMatchObject({ code: "ENOENT" });
@@ -416,10 +581,9 @@ memoryTest(
     sample
       .mockImplementationOnce(coldReading)
       .mockImplementationOnce(coldReading);
-    await expect(runGroup()).rejects.toThrow(
-      /API memory trial failed.*normative-v1-cold-0.*Invalid API memory sample/u,
-    );
+    await expect(runGroup()).rejects.toThrow("Invalid API memory sample");
     expect(sample).toHaveBeenCalledTimes(2);
+    expect(sample.mock.calls[1][1].sampleId).toBe("normative-v1-cold-0");
     expect(
       checkpoints.mock.calls.map(([, phases, engine]) => [phases, engine]),
     ).toEqual([

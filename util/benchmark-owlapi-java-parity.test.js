@@ -14,9 +14,7 @@ import {
   loadBenchmarkApi,
   loadJavaBaseline,
   prepareSharedFixtureDirectory,
-  resolveJavaBaselineSuite,
   runJsProfileBenchmarks,
-  writeJavaBaseline,
 } from "./benchmark-owlapi-java-parity.mjs";
 
 const checkout = { packageDirectory: path.resolve(import.meta.dirname, "..") };
@@ -250,18 +248,15 @@ describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () =
     }
   });
 
-  test("updates only missing benchmark IDs in a retained Java baseline", async () => {
+  test("a frozen partial baseline stays historical and never fills a missing Java row", async () => {
+    const { readFrozenBaseline, readSelectedBaseline } =
+      await import("./performance/batch-baseline.mjs");
+    const { runBenchmarkComparison } =
+      await import("./owlapi-reference/comparison-benchmarks.mjs");
     const sampleIds = [
       "manager.createOWLOntologyManager",
       "formats.RDFXMLDocumentFormat.prefixes",
     ];
-    let javaCallCount = 0;
-    const neverCallJava = () => {
-      javaCallCount++;
-      throw new Error(
-        "Java should not run when a frozen baseline is incomplete",
-      );
-    };
     const tempDir = fs.mkdtempSync(
       path.join(os.tmpdir(), "owlapi-java-baseline-test-"),
     );
@@ -283,80 +278,57 @@ describe("Public API performance parity harness (JS vs Java OWLAPI 5.5.1)", () =
           (row) => row.id !== "formats.RDFXMLDocumentFormat.prefixes",
         ),
       };
-      await writeJavaBaseline(partialData, partialBaselinePath);
-
-      await expect(
-        resolveJavaBaselineSuite({
-          javaBaselinePath: partialBaselinePath,
-          filterIds: sampleIds,
-          updateMissingJavaBaseline: false,
-          runJava: neverCallJava,
-        }),
-      ).rejects.toThrow(
-        /missing 1 benchmark ID\(s\): formats\.RDFXMLDocumentFormat\.prefixes/,
-      );
-      expect(javaCallCount).toBe(0);
-
-      const incrementalCalls = [];
-      const incrementalJavaStub = async ({ filterIds }) => {
-        incrementalCalls.push(filterIds);
-        return {
-          javaVersion: fullBaseline.javaVersion,
-          javaVmName: fullBaseline.javaVmName,
-          owlapiVersion: fullBaseline.owlapiVersion,
-          results: [
-            {
-              id: "formats.RDFXMLDocumentFormat.prefixes",
-              verificationCount: 3200,
-              firstUseWallMs: 4.5,
-              median: {
-                wallMs: 0.75,
-                retainedHeapDeltaBytes: 512000,
-              },
-            },
-          ],
-        };
-      };
-
-      const refresh = {
-        javaBaselinePath: path.join(tempDir, "refresh.json"),
-        refreshJavaBaseline: true,
-      };
-      await expect(resolveJavaBaselineSuite(refresh)).rejects.toThrow(
-        "admitted Java",
-      );
-      const refreshed = await resolveJavaBaselineSuite({
-        ...refresh,
-        runJava: async () => fullBaseline,
-      });
-      expect(refreshed.results.map((row) => row.id)).toEqual(
-        fullBaseline.results.map((row) => row.id),
-      );
-      const updatedBaseline = await resolveJavaBaselineSuite({
-        javaBaselinePath: partialBaselinePath,
-        filterIds: sampleIds,
-        updateMissingJavaBaseline: true,
-        runJava: incrementalJavaStub,
-      });
-
-      expect(incrementalCalls).toEqual([
-        ["formats.RDFXMLDocumentFormat.prefixes"],
+      // json-identity-contract: bytes; owner: Java batch baseline; reason: Replay must preserve the exact seed including its final newline.
+      const seed = JSON.stringify(partialData);
+      fs.writeFileSync(partialBaselinePath, seed, { flag: "wx" });
+      const selection = { path: partialBaselinePath, directory: tempDir };
+      const { baseline, javaSuite } = await readFrozenBaseline(selection);
+      expect(findMissingJavaBaselineIds(javaSuite, sampleIds)).toEqual([
+        sampleIds[1],
       ]);
-      expect(updatedBaseline.results).toHaveLength(
-        BENCHMARK_DEFINITIONS.length,
-      );
-      expect(findMissingJavaBaselineIds(updatedBaseline)).toEqual([]);
-      const preservedRow = updatedBaseline.results.find(
-        (r) => r.id === "manager.createOWLOntologyManager",
-      );
-      const originalRow = fullBaseline.results.find(
-        (r) => r.id === "manager.createOWLOntologyManager",
-      );
-      expect(preservedRow.median.wallMs).toBe(originalRow.median.wallMs);
-      const appendedRow = updatedBaseline.results.find(
-        (r) => r.id === "formats.RDFXMLDocumentFormat.prefixes",
-      );
-      expect(appendedRow.median.wallMs).toBe(0.75);
+      await expect(
+        readSelectedBaseline({
+          ...selection,
+          implicit: false,
+          digest: baseline,
+        }),
+      ).resolves.toEqual(javaSuite);
+      const profile = "normative-v1";
+      const benchmarkSubject = jest.fn();
+      await expect(
+        runBenchmarkComparison(
+          { action: "run", input: sampleIds[1], profile },
+          {
+            outputDirectory: tempDir,
+            javaBaselinePath: partialBaselinePath,
+            benchmarkSubject,
+          },
+          async ({ mode, baselinePath, entries }) => {
+            expect(mode).toBe("frozen");
+            expect(baselinePath).toBe(partialBaselinePath);
+            return {
+              binding: {
+                definitions: entries.map(({ caseId, definition }) => ({
+                  caseId,
+                  ...definition,
+                })),
+                javaBasis: { kind: "historical-baseline", digest: baseline },
+              },
+              javaSuite,
+              jsSuites: new Map([
+                [profile, { results: [{ id: sampleIds[1] }] }],
+              ]),
+              memory: { raw: new Map() },
+            };
+          },
+        ),
+      ).rejects.toThrow("Missing worker observation for " + sampleIds[1]);
+      expect(benchmarkSubject).not.toHaveBeenCalled();
+      expect(fs.readFileSync(partialBaselinePath, "utf8")).toBe(seed);
+      fs.writeFileSync(partialBaselinePath, seed + "\n");
+      await expect(
+        readFrozenBaseline({ ...selection, digest: baseline }),
+      ).rejects.toThrow("Changed Java baseline seed");
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }

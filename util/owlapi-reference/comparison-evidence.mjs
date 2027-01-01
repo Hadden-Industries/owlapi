@@ -202,6 +202,7 @@ const measuredInputs = [
   "util/performance/batch-baseline.mjs",
   "util/performance/batch-java.mjs",
   "util/performance/batch-launch.mjs",
+  "util/performance/batch-links.mjs",
   "util/performance/batch-memory.mjs",
   "util/performance/batch-plan.mjs",
   "util/performance/batch-progress.mjs",

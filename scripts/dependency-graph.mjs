@@ -285,6 +285,7 @@ const commands = performanceModules(
   "campaign-cli",
   "batch-suite",
   "batch-baseline",
+  "batch-links",
 );
 const records = performanceModules(
   "records",

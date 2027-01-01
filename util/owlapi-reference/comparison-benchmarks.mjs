@@ -1,5 +1,4 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
 import { delimiter, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -11,8 +10,6 @@ import {
   readJavaBaselineBytes,
   loadBenchmarkApi,
   prepareSharedFixtureDirectory,
-  resolveJavaBaselineSuite,
-  runJsProfileBenchmarks,
 } from "../benchmark-owlapi-java-parity.mjs";
 import {
   comparisonIdentity,
@@ -728,36 +725,6 @@ export async function* prepareBenchmarkMemory({
   }
 }
 
-async function collectBenchmarkMemory(options) {
-  const directory = join(options.environment.outputDirectory, "memory");
-  await mkdir(directory);
-  const raw = new Map();
-  const receipts = [];
-  for await (const trial of prepareBenchmarkMemory(options)) {
-    const { input, engine, identity, lastForInput } = trial;
-    if (!raw.has(input)) raw.set(input, {});
-    const samples = raw.get(input);
-    samples[engine] ??= [];
-    try {
-      samples[engine].push(await trial.launch());
-    } catch (error) {
-      throw new Error(
-        `API memory trial failed for ${input} (${identity.sampleId}): ${error.message}`,
-        { cause: error },
-      );
-    }
-    if (lastForInput)
-      receipts.push(
-        await publishComparisonJson(directory, memoryFile(input), {
-          input,
-          executionId: identity.executionId,
-          samples,
-        }),
-      );
-  }
-  return { receipts, raw };
-}
-
 async function readBenchmarkMemory(output, definitions, protocol, receipts) {
   const roster = memoryRoster(definitions);
   if (
@@ -845,7 +812,13 @@ function standaloneRow({ memory, ...row }) {
 }
 
 /** Run or verify the public API workloads in the case registry. */
-export async function runBenchmarkComparison(request, environment, acquire) {
+export async function runBenchmarkComparison(
+  request,
+  environment,
+  acquire,
+  memoryOptions,
+  links,
+) {
   if (acquire && request.action !== "run")
     throw Error("Sealed acquisition requires a new run");
   const entries = benchmarkComparisonCases(
@@ -894,6 +867,20 @@ export async function runBenchmarkComparison(request, environment, acquire) {
       null,
       benchmarkFixtureDigest,
     );
+    const header = await links?.readLinkedHeader(output);
+    if (header)
+      return links.verifyLinkedComparison(header, {
+        output,
+        entries,
+        environment,
+        subject,
+        fixtureSha256,
+        mode,
+        coldSamples,
+        baselinePath,
+        memoryOptions,
+      });
+    // Schema 4 is historical evidence. Never convert it to sealed receipts.
     const report = JSON.parse(
       await readFile(join(output, "benchmarks.json"), "utf8"),
     );
@@ -1023,227 +1010,55 @@ export async function runBenchmarkComparison(request, environment, acquire) {
   ) {
     throw new Error("The API workload suite records performance observations");
   }
-  const { warmupCount, runCount, syntaxCount, importClosureCount } =
-    definitions[0];
-  // Only the lock-owning performance command supplies this private adapter.
-  // Never run legacy installation, baseline mutation or report publication.
-  if (acquire) {
-    if (mode === "refresh" && request.input)
-      throw Error("A baseline refresh requires the complete workload roster");
-    if (mode === "live" && baselinePath !== undefined)
-      throw Error("A live suite cannot select a frozen Java baseline");
-    const result = await acquire({
-      entries,
-      mode,
-      coldSamples,
-      baselinePath,
-      output,
-      javaHome: environment.javaHome,
-      mavenDirectory: environment.mavenDirectory,
-      limits: {
-        javaHeapMiB: environment.javaHeapMiB,
-        nodeHeapMiB: environment.nodeHeapMiB,
-        memoryBudgetMiB: environment.memoryBudgetMiB,
-        envelopeName: environment.envelopeName,
-      },
-    });
-    const { binding, receipts, witness, protocol } = result;
-    return {
-      scenario: "api-benchmarks",
-      mode,
-      ...binding,
-      receipts,
-      ...(witness && { witnessSha256: comparisonIdentity(witness) }),
-      memoryProtocol: protocol,
-      cases: benchmarkRows(entries, {
-        ...result,
-        javaBasis: binding.javaBasis,
-        witness: witness && {
-          cases: entries.map(({ definition }) =>
-            witness.cases.find(
-              (row) =>
-                row.groupId === definition.input &&
-                row.behaviorProfileId === definition.behaviorProfileId,
-            ),
-          ),
-        },
-      }).map(standaloneRow),
-    };
-  }
+  if (!acquire) throw Error("API measurements require the performance command");
   if (mode === "refresh" && request.input)
-    throw new Error("A baseline refresh requires the complete workload roster");
-  await mkdir(output);
-  const selected = await environment.benchmarkSubject(true);
-  const publicApi = await loadBenchmarkApi(selected);
-  const filterIds = [...new Set(entries.map(({ workload }) => workload.id))];
-  const sharedFixtures = prepareSharedFixtureDirectory({
-    syntaxCount,
-    importClosureCount,
+    throw Error("A baseline refresh requires the complete workload roster");
+  if (mode === "live" && baselinePath !== undefined)
+    throw Error("A live suite cannot select a frozen Java baseline");
+  const result = await acquire({
+    entries,
+    mode,
+    coldSamples,
+    baselinePath,
+    output,
+    javaHome: environment.javaHome,
+    mavenDirectory: environment.mavenDirectory,
+    limits: {
+      javaHeapMiB: environment.javaHeapMiB,
+      nodeHeapMiB: environment.nodeHeapMiB,
+      memoryBudgetMiB: environment.memoryBudgetMiB,
+      envelopeName: environment.envelopeName,
+    },
   });
-  try {
-    const fixtureSha256 = await benchmarkFixtureDigest(sharedFixtures);
-    let javaSuite;
-    let javaBasis;
-    let witness;
-    const reference =
-      mode === "frozen"
-        ? null
-        : await admitBenchmarkReference(environment, sharedFixtures.rootDir);
-    if (reference) {
-      const { oracle, jdk } = reference;
-      const runJava = async (args) => {
-        const suite = await reference.runTiming({
-          warmupCount: args.warmupCount,
-          runCount: args.runCount,
-          ...benchmarkFixtureSpec(sharedFixtures),
-          filterIds: args.filterIds ?? [],
-        });
-        if (
-          suite.owlapiVersion !== oracleVersion ||
-          suite.javaVersion !== jdk.version
-        )
-          throw new Error("Wrong live Java benchmark oracle");
-        const wanted =
-          args.filterIds ?? BENCHMARK_DEFINITIONS.map(({ id }) => id);
-        if (
-          comparisonIdentity(suite.results.map(({ id }) => id).sort()) !==
-          comparisonIdentity([...wanted].sort())
-        )
-          throw new Error("Incomplete live Java benchmark run");
-        const categories = new Map(
-          BENCHMARK_DEFINITIONS.map(({ id, category }) => [id, category]),
-        );
-        return {
-          javaVersion: suite.javaVersion,
-          javaVmName: suite.javaVmName,
-          owlapiVersion: suite.owlapiVersion,
-          results: suite.results.map((row) => {
-            if (Object.hasOwn(row, "median"))
-              throw Error("Unexpected Java worker summary");
-            return {
-              ...row,
-              median: freshGroupMedian("java", row, args.runCount),
-              category: categories.get(row.id) ?? "Other",
-            };
-          }),
-        };
-      };
-      const parameters = {
-        filterIds,
-        warmupCount,
-        runCount,
-        syntaxCount,
-        importClosureCount,
-        sharedFixtures,
-      };
-      if (mode === "live") {
-        witness = await runBenchmarkApiSemanticsComparison(semanticRequest, {
-          ...semanticEnvironment,
-          benchmarkFixtures: sharedFixtures,
-          publicApi,
-        });
-        requireBenchmarkWitness(witness, fixtureSha256, reference);
-        javaSuite = await runJava(parameters);
-        javaBasis = {
-          kind: "fresh-observation",
-          oracle,
-          jdk,
-        };
-      } else {
-        await resolveJavaBaselineSuite({
-          ...parameters,
-          javaBaselinePath: environment.javaBaselinePath,
-          runJava,
-          expectedRuntime: {
-            javaVersion: jdk.version,
-            owlapiVersion: oracleVersion,
-            provenance: {
-              jdk,
-              classpathLockSha256: oracle.lockSha256,
-            },
-          },
-          refreshJavaBaseline: mode === "refresh",
-          updateMissingJavaBaseline: mode === "missing",
-        });
-      }
-    }
-    if (mode !== "live") {
-      javaSuite = loadJavaBaseline(baselinePath);
-      javaBasis = {
-        kind: "historical-baseline",
-        digest: sha256(readJavaBaselineBytes(baselinePath)),
-        runtime: javaSuite.javaVersion,
-        owlapiVersion: javaSuite.owlapiVersion,
-      };
-    }
-    const jsSuites = new Map();
-    for (const profile of new Set(
-      entries.map(({ definition }) => definition.behaviorProfileId),
-    )) {
-      jsSuites.set(
-        profile,
-        await runJsProfileBenchmarks(profile, {
-          warmupCount,
-          runCount,
-          filterIds,
-          sharedFixtures,
-          publicApi,
-        }),
-      );
-    }
-    const binding = benchmarkBinding(
-      environment,
-      selected,
-      fixtureSha256,
-      javaBasis,
-      definitions,
-    );
-    const protocol =
-      mode === "live"
-        ? memoryProtocol(coldSamples, binding, randomUUID())
-        : null;
-    const memory = protocol?.supported
-      ? await collectBenchmarkMemory({
-          environment,
-          selected,
-          fixtures: sharedFixtures,
-          reference,
-          definitions,
-          witness,
-          protocol,
-        })
-      : { receipts: [], raw: new Map() };
-    const cases = benchmarkRows(entries, {
-      javaSuite,
-      jsSuites,
-      javaBasis,
-      witness,
-      protocol,
-      memory,
-    });
-    const report = {
-      schemaVersion: 4,
-      mode,
-      ...binding,
-      memoryProtocol: protocol,
-      memoryReceipts: memory.receipts,
-      ...(witness ? { witnessSha256: comparisonIdentity(witness) } : {}),
-      action: "run",
-      scenario: "api-benchmarks",
-      cases,
-      fixtureGeneratorSha256: sha256(await readFile(fixtureGenerator)),
-    };
-    if (
-      fixtureSha256 !== (await benchmarkFixtureDigest(sharedFixtures)) ||
-      comparisonIdentity(selected.identity) !==
-        comparisonIdentity((await environment.benchmarkSubject()).identity)
-    )
-      throw new Error(
-        "API benchmark subject or fixtures changed while timings were collected",
-      );
-    await publishComparisonJson(output, "benchmarks.json", report);
-    return report;
-  } finally {
-    sharedFixtures.cleanup();
-  }
+  return sealedBenchmarkView(entries, mode, result);
+}
+
+/** The command and private replay project the same standalone decisions. */
+export function sealedBenchmarkView(entries, mode, result) {
+  const { binding, receipts, witness, protocol } = result;
+  // The workers execute the catalogue order, even for reversed CLI filters.
+  const byId = new Map(entries.map((entry) => [entry.caseId, entry]));
+  entries = binding.definitions.map(({ caseId }) => byId.get(caseId));
+  return {
+    scenario: "api-benchmarks",
+    mode,
+    ...binding,
+    ...(result.javaVmName !== undefined && { javaVmName: result.javaVmName }),
+    receipts,
+    ...(witness && { witnessSha256: comparisonIdentity(witness) }),
+    memoryProtocol: protocol,
+    cases: benchmarkRows(entries, {
+      ...result,
+      javaBasis: binding.javaBasis,
+      witness: witness && {
+        cases: entries.map(({ definition }) =>
+          witness.cases.find(
+            (row) =>
+              row.groupId === definition.input &&
+              row.behaviorProfileId === definition.behaviorProfileId,
+          ),
+        ),
+      },
+    }).map(standaloneRow),
+  };
 }

@@ -3,7 +3,10 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import fixtures from "../generate-owlapi-benchmark-fixtures.cjs";
-import { BENCHMARK_DEFINITIONS } from "../benchmark-owlapi-java-parity.mjs";
+import {
+  BENCHMARK_DEFINITIONS,
+  loadJavaBaseline,
+} from "../benchmark-owlapi-java-parity.mjs";
 import { oracleVersion } from "../owlapi-reference/comparison-oracle.mjs";
 import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 
@@ -89,12 +92,17 @@ beforeEach(async () => {
 });
 afterEach(() => rm(root, { force: true, recursive: true }));
 
-function run(mode = "missing", fail = false, implicit = false, intent) {
+function run(
+  mode = "missing",
+  fail = false,
+  implicit = false,
+  { intent, fixture = [first, second] } = {},
+) {
   return withBaselineLock(path, implicit, async (update) => {
     const view = await prepareBaseline(update, {
       mode,
       intent,
-      options: { fixture: mode === "refresh" ? roster : [first, second] },
+      options: { fixture: mode === "refresh" ? roster : fixture },
       environment: {
         javaHome: root,
         mavenDirectory: root,
@@ -153,7 +161,9 @@ test("grouped baseline replay requires original intent even for numerically iden
     ...(await measure.getMockImplementation()()),
     javaSha256,
   });
-  const view = await run("missing", false, false, { options, memory });
+  const view = await run("missing", false, false, {
+    intent: { options, memory },
+  });
   const read = (memoryOptions) =>
     readSelectedBaseline({
       path,
@@ -214,6 +224,55 @@ test("missing measures only absent rows and reopens every seal", async () => {
   replay.mockRejectedValueOnce(Error("Changed seal"));
   await expect(run()).rejects.toThrow("Changed seal");
   expect(await readFile(index, "utf8")).toBe(bytes);
+});
+
+test("only the missing public API group is acquired and all retained medians survive replay", async () => {
+  const absent = "formats.RDFXMLDocumentFormat.prefixes";
+  const retainedRows = loadJavaBaseline().results.filter(
+    ({ id }) => id !== absent,
+  );
+  expect(retainedRows).toHaveLength(roster.length - 1);
+  // json-identity-contract: bytes; owner: Java batch baseline; reason: Adding a link must preserve every byte of the partial seed.
+  const bytes = JSON.stringify({ ...JSON.parse(seed), results: retainedRows });
+  await writeFile(path, bytes);
+  const added = {
+    id: absent,
+    verificationCount: 3200,
+    firstUseWallMs: 4.5,
+    median: { wallMs: 0.75, retainedHeapDeltaBytes: 512000 },
+  };
+  const expected = [...retainedRows, added];
+  for (let i = 0; i < 4; i++)
+    replay.mockResolvedValueOnce({ results: [added] });
+  const view = await run("missing", false, false, {
+    fixture: ["manager.createOWLOntologyManager", absent],
+  });
+  expect(plan).toHaveBeenCalledTimes(1);
+  expect(plan.mock.calls[0][0].fixture).toEqual([absent]);
+  expect(measure).toHaveBeenCalledTimes(1);
+  expect(measure.mock.calls[0][0].batchReceipt).toBe(true);
+  expect(view.javaSuite.results).toEqual(expected);
+  const receipt = { path, directory: root, digest: view.baseline };
+  const frozen = await readFrozenBaseline(receipt);
+  const selected = await readSelectedBaseline({
+    ...receipt,
+    implicit: false,
+    parameters,
+    fixtureSha256: "fixture",
+    reference: admission,
+  });
+  expect(frozen.javaSuite.results).toEqual(expected);
+  expect(selected.results).toEqual(expected);
+  expect(await readFile(path, "utf8")).toBe(bytes);
+});
+
+test("refresh requires Java admission before planning or selecting any rows", async () => {
+  admit.mockRejectedValueOnce(Error("Unverified Java runtime"));
+  await expect(run("refresh")).rejects.toThrow("Unverified Java runtime");
+  expect(plan).not.toHaveBeenCalled();
+  expect(measure).not.toHaveBeenCalled();
+  await expect(readFile(index)).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readFile(path, "utf8")).toBe(seed);
 });
 
 test("refresh selects every group and never merges the seed", async () => {

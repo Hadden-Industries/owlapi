@@ -1,5 +1,5 @@
-/** Internal legacy adapter. The performance command must own the lock,
- * recovery and private scratch through drain. No new public mode. */
+/** The performance command owns the lock, recovery and private scratch
+ * through drain for both standalone and comparison suites. */
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
@@ -74,8 +74,7 @@ function runWithSelection(request, environment, run) {
 
 // Accept only the unexpanded comparison request, before campaignEnvironment.
 // The original comparison owners derive every identity and the consumer lock.
-async function runComparisonSuite(request, environment, owner) {
-  requireMeasurementHost();
+export function assertGroupedRequest(request) {
   assert.equal(request.action, "run");
   for (const [key, value] of Object.entries(request))
     if (value !== undefined)
@@ -92,6 +91,11 @@ async function runComparisonSuite(request, environment, owner) {
       );
   assert.equal(request.suite ?? request.scenario, "api-benchmarks");
   assert.ok(!request.scenario || request.scenario === "api-benchmarks");
+}
+
+async function runComparisonSuite(request, environment, owner) {
+  requireMeasurementHost();
+  assertGroupedRequest(request);
   const supplied = Object.fromEntries(
     Object.entries(environment).filter(([, value]) => value !== undefined),
   );
@@ -128,7 +132,18 @@ async function runComparisonSuite(request, environment, owner) {
   validateProtocol(raw, mode);
   // Freeze intent before campaign expansion, installation or any default.
   const intent = await comparisonIntent(raw, request.input ?? []);
-  return runExpandedComparison(request, raw, owner, campaign, intent);
+  const view = await runExpandedComparison(
+    request,
+    raw,
+    owner,
+    campaign,
+    intent,
+  );
+  return {
+    ...view,
+    memoryOptions: intent.options,
+    comparisonMemory: intent.memory,
+  };
 }
 
 function validateProtocol(raw, mode) {

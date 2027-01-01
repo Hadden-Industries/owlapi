@@ -250,7 +250,12 @@ export function campaignToolchain(repository, commit, installed) {
 }
 
 /** Route report work through the existing comparator using checkout-local, ignored storage. */
-export async function campaignEnvironment(request, environment, repository) {
+export async function campaignEnvironment(
+  request,
+  environment,
+  repository,
+  readLinkedHeader,
+) {
   if (!environment.campaignDirectory && !environment.campaignAttempt) {
     if (
       environment.campaignPacked ||
@@ -329,7 +334,11 @@ export async function campaignEnvironment(request, environment, repository) {
         : request.suite === "api-benchmarks"
           ? "benchmarks.json"
           : "api-semantics.json";
-    const raw = await readJson(join(output, name));
+    const linked =
+      request.suite === "api-benchmarks"
+        ? await readLinkedHeader?.(output)
+        : null;
+    const raw = linked ?? (await readJson(join(output, name)));
     options.campaignBinding =
       raw.protocols?.reportCampaign ?? raw.subject?.reportCampaign;
     assert.ok(

@@ -138,7 +138,6 @@ import {
   sourceProtocol,
   measurementRoster,
   verifyMeasurementStart,
-  runNodeHeapComparison,
   runWindowsComparisonJob,
 } from "./comparison-job.mjs";
 import { normalizeTransportCapture } from "./comparison-transport.mjs";
@@ -2426,9 +2425,10 @@ async function installComparisonSubject(options, measurementCache) {
   }
 }
 
-// Internal migration adapter. The public comparison command stays on its
-// existing route until the common report reader is ready.
-export async function runComparisonBatch(request, environment, directory) {
+const originalMemory = Symbol("original grouped memory options");
+
+// Both entry points use the same subject owner and the command's lock.
+async function runComparisonBatch(request, environment, directory) {
   ({ request, environment } = structuredClone({ request, environment }));
   const { batchSuiteCommand } = await import("../performance/cli.mjs");
   return batchSuiteCommand(request, environment, {
@@ -3536,7 +3536,16 @@ async function executeComparison(request, environment = {}) {
       };
     }
   }
-  const options = await campaignEnvironment(request, environment, repository);
+  const links =
+    request.action === "verify" && request.suite === "api-benchmarks"
+      ? await import("../performance/batch-links.mjs")
+      : undefined;
+  const options = await campaignEnvironment(
+    request,
+    environment,
+    repository,
+    links?.readLinkedHeader,
+  );
   if (options.campaignDirectory && request.action === "prepare") {
     options.admissions =
       request.suite === "api-benchmarks" ||
@@ -3573,7 +3582,10 @@ async function executeComparison(request, environment = {}) {
       options.nativeObservations
         ? "native-verification.json"
         : "independent-verification.json",
-      result,
+      result.receipts &&
+        (request.suite ?? request.scenario) === "api-benchmarks"
+        ? { action: "verify", viewSha256: comparisonIdentity(result) }
+        : result,
     );
   }
   return result;
@@ -3859,9 +3871,16 @@ async function executeSelectedComparison(request, environment = {}, block) {
         environment.outputDirectory,
       );
     }
+    const links =
+      request.action === "verify"
+        ? await import("../performance/batch-links.mjs")
+        : undefined;
     return runBenchmarkComparison(
       request,
-      benchmarkEnvironment(environment, request.action === "run"),
+      benchmarkEnvironment(environment),
+      undefined,
+      environment[originalMemory],
+      links,
     );
   }
   return executeComparisonCases(
@@ -5879,6 +5898,27 @@ async function runMeasuredCampaign(request, environment, owner) {
 
 /** Run the same plan, workers and report protocol from CLI and programmatic callers. */
 export async function runComparison(request, environment = {}) {
+  const grouped =
+    request.suite === "api-benchmarks" || request.scenario === "api-benchmarks";
+  if (grouped && request.action === "run") {
+    const { runLinkedComparison } =
+      await import("../performance/batch-links.mjs");
+    return runLinkedComparison(
+      request,
+      environment,
+      repository,
+      runComparisonBatch,
+    );
+  }
+  if (grouped && request.action === "verify") {
+    const { originalMemoryOptions } =
+      await import("../performance/batch-links.mjs");
+    environment = {
+      ...environment,
+      [originalMemory]: originalMemoryOptions(environment),
+    };
+    request = { ...request, suite: request.suite ?? request.scenario };
+  }
   // The performance command must own the only lock and Windows Job.
   if (
     request.action === "run" &&
@@ -5920,11 +5960,13 @@ export async function runComparison(request, environment = {}) {
     };
   }
   if (environment.envelopeName || environment.balancedKind) {
-    const entries = comparisonCases(request, environment.catalogue);
-    environment = await selectComparisonEnvelope(
-      environment,
-      entries.map(({ input }) => input.id),
-    );
+    const inputs =
+      grouped && request.action === "verify"
+        ? [request.input ?? []].flat()
+        : comparisonCases(request, environment.catalogue).map(
+            ({ input }) => input.id,
+          );
+    environment = await selectComparisonEnvelope(environment, inputs);
   }
   environment = await configureBalancedCampaign(request, environment);
   if (environment.pilotClosure) {
@@ -5991,16 +6033,6 @@ export async function runComparison(request, environment = {}) {
       fileURLToPath(import.meta.url),
     );
   }
-  if (
-    request.action === "run" &&
-    request.suite === "api-benchmarks" &&
-    nodeHeapArguments(environment).length
-  )
-    return runNodeHeapComparison(
-      request,
-      environment,
-      fileURLToPath(import.meta.url),
-    );
   return executeComparison(request, environment);
 }
 

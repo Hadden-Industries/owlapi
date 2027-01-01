@@ -367,7 +367,10 @@ export async function readComparisonUpdate(directory, options = {}) {
       !options.nativeOnly,
       "Native-only selection applies to ontology observations",
     );
-    const report = await readReportFile(directory, "benchmarks.json"),
+    const { readLinkedHeader } = await import("../performance/batch-links.mjs");
+    const linked = await readLinkedHeader(directory);
+    const report =
+        linked ?? (await readReportFile(directory, "benchmarks.json")),
       { candidate, harnessSha256, reportCampaign } = report.subject;
     const context = await verifiedContext(
       repository,
@@ -377,6 +380,8 @@ export async function readComparisonUpdate(directory, options = {}) {
       options,
     );
     const acquired = await readApiReportWorkloads(directory, context.subjectId);
+    assert.deepEqual(acquired.report.subject, report.subject);
+    assert.deepEqual(acquired.report.javaBasis, report.javaBasis);
     delta.apiOracle = acquired.report.javaBasis.oracle.lockSha256;
     acquired.method.startedAt = context.binding.startedAt;
     if (context.binding.host) acquired.method.host = context.binding.host;
@@ -688,6 +693,7 @@ function apiBasis(index, methodId, operation) {
     oracle: m.jdk,
     native: m.timeHarness,
     limits: m.limits,
+    ...(m.comparisonMemory && { comparisonMemory: m.comparisonMemory }),
     host: m.host,
     platform: p.platform,
     arch: p.arch,

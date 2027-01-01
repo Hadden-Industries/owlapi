@@ -81,6 +81,14 @@ function javaTrial({ executionId, caseId, sampleId }, javaHeapMiB) {
     return observer.take((pin) => retain(path, pin));
   };
 }
+jest.unstable_mockModule("node:child_process", () => ({
+  ...jest.requireActual("node:child_process"),
+  execFile(file, ...args) {
+    if (/powershell(?:\.exe)?$/iu.test(file))
+      throw Error("Unexpected native Job");
+    return jest.requireActual("node:child_process").execFile(file, ...args);
+  },
+}));
 jest.unstable_mockModule("../owlapi-reference/comparison-oracle.mjs", () => ({
   ...oracle,
   admitBenchmarkReference: reference,
@@ -116,7 +124,11 @@ const install = jest.fn(async ({ source }, scratch) => {
     verify: async () => installed,
   };
 });
-jest.unstable_mockModule("./subject.mjs", () => ({ installSubject: install }));
+const subjectModule = await import("./subject.mjs");
+jest.unstable_mockModule("./subject.mjs", () => ({
+  ...subjectModule,
+  installSubject: install,
+}));
 jest.unstable_mockModule("../../index.js", () => {
   throw Error("Unexpected checkout import");
 });
@@ -232,7 +244,9 @@ test("refuse mixed subjects, duplicate groups and invalid counts before acquisit
 const packed = jest.fn((options, original, directory) =>
   install({ source: "archive" }, directory),
 );
+const packedModule = await import("./block-packed.mjs");
 jest.unstable_mockModule("./block-packed.mjs", () => ({
+  ...packedModule,
   admitBatchPacked: packed,
 }));
 function packedIdentity(method) {
@@ -410,13 +424,13 @@ test("internal suite owns the exclusive lock through acquisition and cleanup", a
   await expect(access(owned)).rejects.toMatchObject({ code: "ENOENT" });
 }, 30000);
 
-test("CLI refuses live or mixed batch requests before admission", async () => {
+test("CLI requires the guarded runner before live admission and refuses mixed batch requests", async () => {
   const archive = ["--source", "archive", "--archive", "local.tgz"];
   const profile = ["--profile", "normative-v1"];
   await expect(command(...group, ...archive, ...profile)).rejects.toThrow(
-    /require --dry-run/u,
+    /Unexpected runner import/u,
   );
-  expect(loadRunner).not.toHaveBeenCalled();
+  expect(loadRunner).toHaveBeenCalledTimes(1);
   await expect(
     command("--dry-run", ...group, ...archive, ...profile, "--like", "unused"),
   ).rejects.toThrow("--like requires a standalone ontology load");
@@ -749,25 +763,40 @@ test.each(["archive", "npm"])(
     let changeJob = false;
     const profiles = ["java-owlapi-5.5.1", "normative-v1"];
     const lockPath = join(scratch, "suite.sqlite");
-    const directory = join(scratch, "runs");
+    const directory = join(scratch, ".owlapi", "runs");
+    jest.unstable_mockModule("node:os", () => ({
+      ...jest.requireActual("node:os"),
+      homedir: () => scratch,
+    }));
     const outputDirectory = join(scratch, "witness");
     let witness;
     semantics.mockImplementation(async ({ action }, environment) => {
       if (action === "run") {
         expect(witness).toBeUndefined();
         const { identity } = await environment.benchmarkSubject();
+        const definitions = benchmarks
+          .apiSemanticsComparisonCases(
+            { input: second },
+            environment.benchmarkParameters,
+          )
+          .map(({ caseId, definition }) => ({ caseId, ...definition }));
         witness = {
           schemaVersion: 2,
+          definitions,
           subject: identity,
           fixtureSha256: definition.fixtureSha256,
           evidence: {
             summary: { failed: 0 },
+            harnessSha256: sha256("semantic harness"),
+            sinkSha256: sha256("semantic sink"),
+            inputSha256: {},
             java: jdk,
             classpathLockSha256: native.lockSha256,
             syntaxCount: 2,
             importClosureCount: 2,
           },
-          cases: profiles.map((behaviorProfileId) => ({
+          cases: definitions.map(({ caseId, behaviorProfileId }) => ({
+            caseId,
             groupId: second,
             behaviorProfileId,
             status: "passed",
@@ -843,17 +872,99 @@ test.each(["archive", "npm"])(
         return result;
       },
     }));
+    // The link reader also imports the baseline controller. Load it only once
+    // all worker and Job boundaries have been replaced.
+    const links = await import("./batch-links.mjs");
+    const { readRun: reopenRun } = await import("./records.mjs");
+    for (const [engine, ...args] of [
+      [
+        "java",
+        "--source",
+        "java-release",
+        "--java-home",
+        scratch,
+        "--maven-directory",
+        scratch,
+      ],
+      [
+        "javascript",
+        "--source",
+        "archive",
+        "--archive",
+        "local.tgz",
+        "--profile",
+        "normative-v1",
+      ],
+    ]) {
+      stages.length = 0;
+      const path = await command(
+        ...group.slice(0, 4),
+        ...group.slice(6),
+        ...args,
+      );
+      const record = await reopenRun(path);
+      expect(stages).toEqual([engine]);
+      expect(record.plan).toMatchObject({
+        engine,
+        protocol: "api-batch/1",
+        mode: "standalone",
+      });
+      expect(record.end.state).toBe("complete");
+      expect(record.workers[0].phases[0]).toMatchObject({
+        id: second,
+        verificationCount: 7,
+      });
+    }
     const identity = packedIdentity(await measurementMethod());
-    delete identity.reportCampaign;
-    delete identity.candidate.sourceCommit;
-    const owners = {
-      benchmarkEnvironment: () => ({
-        benchmarkSubject: async () => ({ identity }),
+    const campaign =
+      await import("../owlapi-reference/comparison-campaign.mjs");
+    const reportGit =
+      await import("../owlapi-reference/comparison-report-git.mjs");
+    const cli = await import("./cli.mjs");
+    const observed = jest.fn(async () => ({
+      identity: identity.candidate,
+      packageDirectory: join(scratch, "candidate"),
+      consumerDirectory: join(scratch, "consumer"),
+    }));
+    jest.unstable_mockModule(
+      "../owlapi-reference/comparison-campaign.mjs",
+      () => ({
+        ...campaign,
+        campaignSubject: observed,
+        campaignEnvironment: async (
+          request,
+          options,
+          repository,
+          readHeader,
+        ) => {
+          if (request.action === "verify") {
+            expect((await readHeader(options.outputDirectory)).subject).toEqual(
+              identity,
+            );
+          }
+          return { ...options, campaignBinding: identity.reportCampaign };
+        },
       }),
-      captureInstalledIdentity: jest.fn(),
-    };
+    );
+    jest.unstable_mockModule(
+      "../owlapi-reference/comparison-report-git.mjs",
+      () => ({
+        ...reportGit,
+        captureHarnessIdentity: async () => identity.harnessSha256,
+      }),
+    );
+    jest.unstable_mockModule("./cli.mjs", () => ({
+      ...cli,
+      batchSuiteCommand: (request, options, owner) => {
+        expect(owner.directory).toBe(directory);
+        return batchSuiteCommand(request, options, { ...owner, lockPath });
+      },
+    }));
+    const { runComparison } =
+      await import("../owlapi-reference/compare-java-js.mjs");
     for (const [name, options] of [
       ["standalone", null],
+      ["frozen", {}],
       ["original", {}],
       [
         "numeric",
@@ -863,36 +974,43 @@ test.each(["archive", "npm"])(
       ["changed", {}],
     ]) {
       const comparison = !!options;
+      const frozen = name === "frozen";
+      reference.mockClear();
       packed.mockClear();
+      observed.mockClear();
       witness = undefined;
       stages.length = cold.length = 0;
       changeJob = name === "changed";
-      const pending = batchSuiteCommand(
-        { action: "run", suite: "api-benchmarks", input: [second] },
-        {
-          benchmarkMode: "live",
-          benchmarkParameters: {
-            syntaxCount: 2,
-            importClosureCount: 2,
-            warmupCount: 0,
-            runCount: 1,
-          },
-          performanceProtocol: { coldSamples: 1 },
-          outputDirectory: comparison ? join(scratch, name) : outputDirectory,
-          ...(comparison && { candidateDirectory: join(scratch, "candidate") }),
-          ...options,
-          javaHome: scratch,
-          mavenDirectory: scratch,
+      const request = {
+        action: "run",
+        suite: "api-benchmarks",
+        input: [second],
+      };
+      const environment = {
+        benchmarkMode: frozen ? "frozen" : "live",
+        benchmarkParameters: {
+          syntaxCount: 2,
+          importClosureCount: 2,
+          warmupCount: 0,
+          runCount: 1,
         },
-        {
-          directory,
-          lockPath,
-          ...(comparison && { owners }),
-          javascript: comparison
-            ? { source: "comparison" }
-            : { source: "archive", archive: "local.tgz" },
-        },
-      );
+        performanceProtocol: frozen ? {} : { coldSamples: 1 },
+        outputDirectory: comparison ? join(scratch, name) : outputDirectory,
+        ...(comparison && {
+          candidateDirectory: join(scratch, "candidate"),
+          campaignDirectory: scratch,
+          campaignRevision: identity.candidate.sourceCommit,
+        }),
+        ...options,
+        ...(!frozen && { javaHome: scratch, mavenDirectory: scratch }),
+      };
+      const pending = comparison
+        ? runComparison(request, environment)
+        : batchSuiteCommand(request, environment, {
+            directory,
+            lockPath,
+            javascript: { source: "archive", archive: "local.tgz" },
+          });
       if (changeJob) {
         await expect(pending).rejects.toThrow("Changed batch Job nodeHeapMiB");
         expect(stages).toEqual(["witness"]);
@@ -900,6 +1018,16 @@ test.each(["archive", "npm"])(
         continue;
       }
       const view = await pending;
+      if (frozen) {
+        expect(stages).toEqual(["javascript", "javascript"]);
+        expect(view.receipts.cold).toEqual([]);
+        expect(view.javaBasis.kind).toBe("historical-baseline");
+        expect(
+          await runComparison({ ...request, action: "verify" }, environment),
+        ).toEqual({ ...view, action: "verify" });
+        expect(reference).not.toHaveBeenCalled();
+        continue;
+      }
       expect(stages).toEqual([
         "witness",
         "java",
@@ -910,6 +1038,61 @@ test.each(["archive", "npm"])(
       expect(cold).toEqual(["java", ...profiles]);
       expect(view.receipts.timed).toHaveLength(3);
       expect(view.receipts.cold).toHaveLength(3);
+      if (comparison) {
+        const output = environment.outputDirectory;
+        const header = await links.readLinkedHeader(output);
+        const replay = () => links.reopenLinkedComparison(header, witness);
+        expect((await replay()).report).toEqual(view);
+        const verify = () =>
+          runComparison({ ...request, action: "verify" }, environment);
+        expect(await verify()).toEqual({ ...view, action: "verify" });
+        if (name === "original") {
+          const { readApiReportWorkloads } =
+            await import("../owlapi-reference/comparison-report-acquisition.mjs");
+          const semanticDirectory = join(output, "semantic-witness");
+          await mkdir(semanticDirectory, { recursive: true });
+          await writeFile(
+            join(semanticDirectory, "api-semantics.json"),
+            JSON.stringify(witness),
+            { flag: "wx" },
+          );
+          const acquired = await readApiReportWorkloads(output, "subject");
+          expect(acquired.report).toEqual(view);
+          const [group] = acquired.workloads;
+          expect(group.javaTime.measurements).toEqual(
+            view.cases[0].java.measurements,
+          );
+          expect(group.cases.map((row) => row.jsTime.measurements)).toEqual(
+            view.cases.map((row) => row.js.measurements),
+          );
+          expect(group.memory.java[0].checkpoints[1].peakRssBytes).toBe(200);
+        }
+        if (name === "named") {
+          const { envelopeName, ...changed } = environment;
+          expect(envelopeName).toBe("standard");
+          await expect(
+            runComparison(
+              { ...request, action: "verify" },
+              {
+                ...changed,
+                memoryBudgetMiB: 4096,
+                nodeHeapMiB: 2048,
+                javaHeapMiB: 2048,
+              },
+            ),
+          ).rejects.toThrow("Changed grouped memory options");
+        }
+        expect(observed.mock.calls.filter((args) => args[3])).toHaveLength(1);
+        for (const [java] of [header.receipts.timed, header.receipts.cold]) {
+          const original = java.javaSha256;
+          java.javaSha256 = sha256("substituted");
+          await expect(replay()).rejects.toThrow("Changed JVM launch pins");
+          java.javaSha256 = original;
+        }
+        await expect(
+          access(join(output, "benchmarks.json")),
+        ).rejects.toMatchObject({ code: "ENOENT" });
+      }
       for (const links of [view.receipts.timed, view.receipts.cold]) {
         const [javaLink, ...jsLinks] = links;
         for (const link of jsLinks)

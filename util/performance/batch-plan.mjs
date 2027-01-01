@@ -50,6 +50,21 @@ const counts = {
   repetitions: "runCount",
 };
 
+export function batchParameters(values) {
+  const parameters = {};
+  for (const [option, key] of Object.entries(counts)) {
+    const raw = values[option];
+    assert.ok(
+      raw === undefined || typeof raw === "string",
+      "Expected a single --" + option,
+    );
+    if (raw !== undefined)
+      parameters[key] =
+        option === "warmups" && raw === "0" ? 0 : count(option, raw);
+  }
+  return parameters;
+}
+
 function select(values, comparison = false) {
   const {
     source = values.archive ? "archive" : undefined,
@@ -96,17 +111,7 @@ function select(values, comparison = false) {
       "Expected one explicit --profile",
     );
   }
-  const parameters = {};
-  for (const [option, key] of Object.entries(counts)) {
-    const raw = values[option];
-    assert.ok(
-      raw === undefined || typeof raw === "string",
-      "Expected a single --" + option,
-    );
-    if (raw !== undefined)
-      parameters[key] =
-        option === "warmups" && raw === "0" ? 0 : count(option, raw);
-  }
+  const parameters = batchParameters(values);
   // The comparison selector validates duplicate and unknown IDs and supplies
   // protocol defaults. Its profile expansion is irrelevant to native Java.
   const entries = benchmarkComparisonCases(
@@ -293,13 +298,18 @@ export function planBatchTrial(values, scratch, invocation, intent) {
   return planTrial(values, scratch, invocation, undefined, undefined, intent);
 }
 
-export async function comparisonIntent(options, inputs) {
+export function originalMemoryOptions(options) {
   const raw = {};
   for (const key of batchMemoryKeys)
     if (options[key] !== undefined) raw[key] = options[key];
+  return raw;
+}
+
+export async function comparisonIntent(options, inputs) {
+  const raw = originalMemoryOptions(options);
   return {
     options: raw,
-    memory: await resolveComparisonMemory(grouped, raw, inputs),
+    memory: await resolveComparisonMemory(grouped, raw, [inputs].flat()),
   };
 }
 
