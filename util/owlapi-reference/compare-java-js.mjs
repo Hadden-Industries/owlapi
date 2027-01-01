@@ -1809,7 +1809,7 @@ export function readLegacyBlockView(
     retained,
     previousPaths,
     undefined,
-    verifiedWorkers,
+    verifiedWorkers && ((ordered) => verifiedWorkers(ordered)),
   ).then(localBlockView);
 }
 
@@ -2084,7 +2084,7 @@ async function replayBlockView(
     // The local view needs aggregate diagnostics, not the native processor record.
     delete measurement.processor;
   }
-  verifiedWorkers?.(replay.ordered);
+  verifiedWorkers?.(replay.ordered, replay.cases);
   return frozenSnapshot({
     run: replay.run,
     receipt: replay.receipt,
@@ -5546,10 +5546,20 @@ function verificationRoster(args, expected) {
     },
     expected,
   );
-  const { output, pin, run = [], previous = [] } = values;
   for (const key of ["output", "pin"])
     if (tokens.filter(({ name }) => name === key).length !== 1)
       throw Error("Expected one --" + key);
+  return checkVerificationRoster(values, isolated);
+}
+
+function checkVerificationRoster(
+  { output, pin, run = [], previous = [] },
+  isolated,
+) {
+  assert.ok(
+    Array.isArray(run) && Array.isArray(previous),
+    "Expected run arrays",
+  );
   const files = [...run, ...previous];
   if (
     !isAbsolute(output) ||
@@ -5561,6 +5571,125 @@ function verificationRoster(args, expected) {
   )
     throw Error("Expected absolute output and complete ordered run roster");
   return { output, pin, run, previous };
+}
+
+/** Diagnostic references only. Never accept a public projection, discover
+ * a pin in the attempt, or reinterpret the control run as the measured arm. */
+export async function readProfileReferences(input) {
+  const { runs, ...selection } = structuredClone(input);
+  assert.ok(
+    Object.keys(selection).every((key) =>
+      ["output", "pin", "previous"].includes(key),
+    ),
+  );
+  const { run, output, pin, previous } = checkVerificationRoster(
+    { ...selection, run: runs },
+    false,
+  );
+  const { reopenBlock } = await import("../performance/block-owner.mjs");
+  let rows;
+  const { retained, view } = await reopenBlock(
+    run,
+    output,
+    pin,
+    (...args) =>
+      replayBlockView(...args, (_, cases) => {
+        rows = cases;
+      }),
+    previous,
+  );
+  const {
+    start,
+    attempt,
+    block: { plan },
+  } = retained;
+  const { candidate, oracle, protocols } = attempt;
+  const [js, java] = plan.packages;
+  assert.equal(
+    js.source,
+    "signed-source",
+    "Expected a signed-source comparison",
+  );
+  const { commit } = js;
+  assert.equal(candidate.mode, "SOURCE");
+  assert.equal(start.packed, false);
+  assert.equal(start.requestedSubject, commit);
+  assert.equal(candidate.head, commit);
+  assert.equal(candidate.sourceCommit, commit);
+  assert.equal(protocols.reportCampaign.sourceCommit, commit);
+  assert.equal(candidate.sourceLockSha256, js.packageLockSha256);
+  if (java) {
+    const { releasedJavaIdentity } = await import("../performance/plan.mjs");
+    const { harnessDigests, jdk, ...identity } = oracle;
+    assert.ok(harnessDigests.length);
+    assert.deepEqual(
+      java,
+      releasedJavaIdentity(plan.comparisonMemory.limits, identity, jdk),
+    );
+  }
+  assert.equal(view.control.status, "pass", "Profile controls did not pass");
+  assert.equal(view.issues.length, 0);
+  const references = [];
+  for (const [
+    i,
+    { definition, caseId, executionId, javaOwner, samples },
+  ] of rows.entries()) {
+    if (
+      definition.scenario !== "direct-load" ||
+      definition.parsingMode !== "compatible"
+    )
+      continue;
+    const {
+      behaviorProfileId: profile,
+      input: { id },
+    } = definition;
+    const [expected] = measurementCases({
+      suite: "paired-corpus",
+      scenario: "direct-load",
+      profile,
+      parsingMode: "compatible",
+      imports: "mapped",
+      input: id,
+    });
+    assert.equal(caseId, expected.caseId, "Changed profile case");
+    assert.ok(jsonEquals(definition, expected.definition));
+    const {
+      performance: { comparison, summary },
+      verdict,
+    } = view.cases[i];
+    if (
+      java
+        ? verdict.status !== "passed"
+        : !(
+            comparison.completedSamples &&
+            comparison.equivalentLoad &&
+            verdict.status === "diagnostic-only"
+          )
+    )
+      continue;
+    const add = (key, engine, subject, index) => {
+      const { warm } = samples[key];
+      const { warmMedianNanos } = summary[key];
+      assert.equal(warm.status, "completed");
+      assert.ok(Number.isSafeInteger(warm.axioms) && warm.axioms >= 0);
+      assert.ok(Number.isFinite(warmMedianNanos) && warmMedianNanos > 0);
+      references.push({
+        definition,
+        engine,
+        caseId,
+        executionId,
+        warmMs: warmMedianNanos / 1e6,
+        axioms: warm.axioms,
+        commit,
+        run: view.run.roster[index],
+        subject,
+      });
+    };
+    add("js", profile, js, 1);
+    if (javaOwner === caseId) add("java", "java", java, 2);
+  }
+  assert.ok(references.length, "No successful compatible profile references");
+  return frozenSnapshot(references);
 }
 
 /** Use the original comparison selectors for direct and strict-first loads.

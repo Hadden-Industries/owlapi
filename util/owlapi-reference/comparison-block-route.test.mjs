@@ -470,9 +470,9 @@ jest.unstable_mockModule("./comparison-oracle.mjs", () => ({
     expect(request.consumerDirectory).toBe(join(scratch[1], "consumer"));
     const result = common(request);
     Object.assign(result.effectiveSettings, {
-      behaviorProfileId: "normative-v1",
+      behaviorProfileId: request.behaviorProfileId,
       defaultBehaviorProfileId: "normative-v1",
-      parsingMode: "compatible",
+      parsingMode: request.parsingMode,
     });
     const name = "js-model.ofn";
     expect(cwd).toBe(request.consumerDirectory);
@@ -639,8 +639,12 @@ jest.unstable_mockModule("node:os", () => ({
   ...os,
   homedir: () => root ?? tmpdir(),
 }));
-const { runBlockCampaign, runComparison, reopenProtectedBlock } =
-  await import("./compare-java-js.mjs");
+const {
+  runBlockCampaign,
+  runComparison,
+  reopenProtectedBlock,
+  readProfileReferences,
+} = await import("./compare-java-js.mjs");
 const { performanceCommand } = await import("../performance.mjs");
 const load = (action, ...args) =>
   performanceCommand([action, "--test", "comparison-load", ...args]);
@@ -667,6 +671,74 @@ const selection = (directory, envelope, scenario) => [
 ];
 const { readRun, planDigest } = await import("../performance/records.mjs");
 const windows = process.platform === "win32" ? test : test.skip;
+windows(
+  "profile references require the private signed block and retain only compatible manager owners",
+  async () => {
+    root = await mkdtemp(join(await realpath(tmpdir()), "block-reference-"));
+    events = [];
+    phase = "job";
+    fault = "ok";
+    try {
+      const { runs, output, pin } = await runBlockCampaign(
+        {
+          action: "run",
+          suite: "paired-corpus",
+          scenario: "direct-load",
+          input: "goodrelations",
+          measurements: ["performance"],
+        },
+        {
+          campaignDirectory: root,
+          campaignAttempt: "profile",
+          offline: true,
+          envelopeName: "standard",
+          performanceProtocol: { coldSamples: 1, warmups: 0, repetitions: 1 },
+        },
+        join(root, "records"),
+      );
+      const input = { runs, output, pin };
+      const view = await reopenProtectedBlock(runs, output, pin);
+      expect(view.cases).toHaveLength(4);
+      const candidates = await readProfileReferences(input);
+      expect(candidates.map((row) => row.engine)).toEqual([
+        "java-owlapi-5.5.1",
+        "java",
+        "normative-v1",
+      ]);
+      for (const [i, row] of candidates.entries()) {
+        const native = row.engine === "java";
+        const { caseId, executionId } = view.cases[i === 2 ? 1 : 0];
+        expect(row).toMatchObject({
+          caseId,
+          executionId,
+          commit: revision,
+          warmMs: 12 / 1e6,
+          axioms: 6,
+          run: view.run.roster[native ? 2 : 1],
+          subject: { source: native ? "java-release" : "signed-source" },
+          definition: {
+            parsingMode: "compatible",
+            input: { id: "goodrelations" },
+          },
+        });
+        expect(Object.isFrozen(row.definition.input)).toBe(true);
+      }
+      for (const change of [
+        { pin: { ...pin, sha256: sha256("other block") } },
+        { runs: [...runs].reverse() },
+        { previous: runs },
+        { output: "." },
+      ])
+        await expect(
+          readProfileReferences({ ...input, ...change }),
+        ).rejects.toThrow();
+    } finally {
+      await rm(root, { recursive: true });
+    }
+  },
+  60000,
+);
+
 windows.each([
   "ok",
   "worker-error",
@@ -845,6 +917,21 @@ windows.each([
           );
         const reopen = () => verify("--pin", JSON.stringify(reply.pin));
         const view = await reopen();
+        if (["registry", "worker-error", "ok"].includes(problem)) {
+          const references = readProfileReferences({
+            output,
+            runs: reply.runs,
+            pin: reply.pin,
+          });
+          if (problem === "ok")
+            await expect(references).resolves.toMatchObject([
+              { engine: "normative-v1" },
+            ]);
+          else
+            await expect(references).rejects.toThrow(
+              problem === "registry" ? /signed-source/ : /No successful/,
+            );
+        }
         if (packed) {
           await expect(verify()).rejects.toThrow("Expected one --pin");
           const changed = { ...reply.pin, sha256: sha256("other block") };
