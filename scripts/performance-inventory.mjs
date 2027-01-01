@@ -2284,7 +2284,7 @@ export function checkProducerInventory(
   };
   const measuredWork = "<measured operation>";
   const calls = new Map();
-  const timedScopes = new Map();
+  const timedScopes = [];
   // Imports address module bindings by name. Give nested functions their
   // own identities, even when they shadow a module binding or are anonymous.
   function scopeKey(source, scope) {
@@ -2339,6 +2339,94 @@ export function checkProducerInventory(
       value = decl.init;
     }
     return value;
+  }
+  // User Timing records a duration even if the caller reads it later via
+  // an observer. Resolve the receiver as well as the method: a domain
+  // object's measure() and a locally shadowed performance are unrelated.
+  function userTimingMethod(value, imported, definition) {
+    const seen = new Set();
+    function resolve(node) {
+      node = clockSource(node, definition);
+      if (!node || seen.has(node)) return;
+      seen.add(node);
+      if (node.type === "CallExpression") {
+        if (property(node.callee) === "bind")
+          return resolve(node.callee.object);
+        if (
+          node.callee.name === "require" &&
+          !definition(node.callee) &&
+          /^(?:node:)?perf_hooks$/u.test(literal(node.arguments[0]))
+        )
+          return "*";
+        return;
+      }
+      let owner, key;
+      if (node.type === "MemberExpression") {
+        owner = node.object;
+        key = node.computed ? literal(node.property) : property(node);
+      } else if (node.type === "Identifier") {
+        const binding = imported(node);
+        if (binding?.module === "perf_hooks") return binding.name;
+        const entry = definition(node);
+        if (!entry) {
+          if (node.name === "performance") return node.name;
+          if (["globalThis", "global", "window", "self"].includes(node.name))
+            return "*";
+          return;
+        }
+        const field = entry.node.id?.properties?.find(
+          (item) => item.value === entry.name,
+        );
+        if (!field) return;
+        owner = entry.node.init;
+        key = field.computed
+          ? literal(field.key)
+          : (field.key.name ?? literal(field.key));
+      }
+      if (key === "performance" && resolve(owner) === "*") return key;
+      if (
+        (key === "measure" || key === "mark") &&
+        resolve(owner) === "performance"
+      )
+        return key;
+    }
+    return resolve(value);
+  }
+  const marks = new WeakMap();
+  function userTiming(node, imported, definition) {
+    if (node.type !== "CallExpression") return;
+    const call =
+      property(node.callee) === "call" &&
+      node.callee.type === "MemberExpression";
+    const method = userTimingMethod(
+      call ? node.callee.object : node.callee,
+      imported,
+      definition,
+    );
+    if (method !== "mark" && method !== "measure") return;
+    const scope = enclosingFunction(node);
+    const [name, options, end] = call
+      ? node.arguments.slice(1)
+      : node.arguments;
+    if (method === "mark") {
+      if (!marks.has(scope)) marks.set(scope, new Map());
+      const label = literal(clockSource(name, definition));
+      if (typeof label === "string")
+        marks.get(scope).set(label, options ? undefined : node.range[0]);
+      return;
+    }
+    // Narrow the window only for known marks in this scope. A mark from
+    // elsewhere or an explicit timestamp cannot establish lexical order.
+    const mark = (value) =>
+      marks.get(scope)?.get(literal(clockSource(value, definition)));
+    const spec = clockSource(options, definition);
+    const option = (key) =>
+      spec.properties.find(
+        (item) => item.key?.name === key || literal(item.key) === key,
+      )?.value;
+    return spec?.type === "ObjectExpression"
+      ? { start: mark(option("start")), end: mark(option("end")) }
+      : { start: mark(spec), end: mark(end) };
   }
   function clockReading(node, imported, definition) {
     if (node.type === "CallExpression") {
@@ -2426,7 +2514,8 @@ export function checkProducerInventory(
         }
         boundary?.observe(source, node, imported, definition);
         coverage?.observe(source, node, evaluate);
-        const end = clockReading(node, imported, definition);
+        const interval = userTiming(node, imported, definition);
+        const end = interval ? node : clockReading(node, imported, definition);
         if (end) {
           const use =
             node.parent.type === "MemberExpression" &&
@@ -2438,12 +2527,13 @@ export function checkProducerInventory(
             const key = scopeKey(source, scope);
             const position =
               enclosingFunction(end) === scope ? end.range[0] : Infinity;
-            if (position > (timedScopes.get(key)?.position ?? -1))
-              timedScopes.set(key, {
-                source,
-                position,
-                owned: clockOwner(source, scope),
-              });
+            timedScopes.push({
+              key,
+              source,
+              start: interval?.start ?? -1,
+              end: interval?.end ?? position,
+              owned: clockOwner(source, scope),
+            });
           }
         }
         let specifier = node.source ? evaluate(node.source) : undefined;
@@ -2482,12 +2572,12 @@ export function checkProducerInventory(
           if (operation || called) {
             if (!calls.has(caller)) calls.set(caller, new Map());
             const targets = calls.get(caller);
-            // Only the first call to each helper is needed to tell whether
-            // it could precede the last sampled end time in this scope.
-            if (operation && !targets.has(measuredWork))
-              targets.set(measuredWork, node.range[0]);
-            if (called && !targets.has(called))
-              targets.set(called, node.range[0]);
+            // The same helper may run both before and inside a marked window.
+            for (const target of [operation && measuredWork, called]) {
+              if (!target) continue;
+              if (!targets.has(target)) targets.set(target, []);
+              targets.get(target).push(node.range[0]);
+            }
           }
           if (name === "require") specifier = evaluate(node.arguments[0]);
           if (
@@ -2583,10 +2673,11 @@ export function checkProducerInventory(
   // through helper layers. Mere imports or timers in sibling functions do not
   // establish that an operation was measured.
   const graph = { get: (key) => calls.get(key)?.keys() };
-  for (const [caller, { source, owned, position }] of timedScopes) {
+  for (const { key, source, owned, start, end } of timedScopes) {
     const candidates = [];
-    for (const [target, start] of calls.get(caller) ?? [])
-      if (start < position) candidates.push(target);
+    for (const [target, positions] of calls.get(key) ?? [])
+      if (positions.some((at) => at > start && at < end))
+        candidates.push(target);
     if (!reachable(candidates, graph).has(measuredWork)) continue;
     timed.add(source);
     if (!owned) clocks.add(source);

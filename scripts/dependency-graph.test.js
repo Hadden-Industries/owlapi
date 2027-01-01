@@ -1971,6 +1971,24 @@ describe("native dependency graph contract", () => {
         const clock =
           "const t = performance.now(); await go(); print(performance.now() - t);";
         for (const body of [
+          'performance.mark("start"); await ' +
+            loadBody +
+            '; print(performance.measure("load", "start").duration);',
+          'import { performance as perf } from "node:perf_hooks"; const timer = perf; timer.mark("a"); await ' +
+            loadBody +
+            '; timer.mark("b"); timer.measure("load", { start: "a", end: "b" });',
+          'import * as hooks from "perf_hooks"; const { performance: perf } = hooks; const time = perf.measure.bind(perf); await ' +
+            loadBody +
+            '; print(time("load").duration);',
+          'const { performance: perf } = require("node:perf_hooks"); const { measure: read } = perf; await ' +
+            loadBody +
+            '; read.call(perf, "load", "a", "b");',
+          "const timer = globalThis.performance; const go = () => " +
+            loadBody +
+            '; await go(); timer["measure"]("load", { start: 0 });',
+          "const go = () => " +
+            loadBody +
+            '; await go(); performance.mark("a"); await go(); performance.measure("load", "a");',
           "const start = performance.now(); await read(); const end = performance.now(); print(end - start); function read() { return " +
             loadBody +
             "; }",
@@ -2016,6 +2034,22 @@ describe("native dependency graph contract", () => {
           // A listing takes one timestamp before reading the records. Their
           // age says nothing about the time spent loading them.
           'import { go } from "../other/bridge.mjs"; const now = Date.now(); const record = await go(); print(now - Date.parse(record.date));',
+          'performance.mark("a"); await ' +
+            loadBody +
+            '; performance.mark("b");',
+          'performance.mark("a"); log(); performance.mark("b"); await ' +
+            loadBody +
+            '; performance.measure("log", "a", "b");',
+          "await " +
+            loadBody +
+            '; performance.mark("a"); log(); performance.measure("log", { start: "a" });',
+          "function verify(performance) { " +
+            loadBody +
+            '; return performance.measure("size"); }',
+          "await " + loadBody + '; ruler.measure("size");',
+          "await " +
+            loadBody +
+            '; if (performance.measure("load").duration > 10) throw Error();',
           "await " + loadBody + "; print(process.hrtime());",
           "await " + loadBody + "; print(process.hrtime(undefined));",
           "const elapsed = process.hrtime(start); await " +
