@@ -28,6 +28,7 @@ import {
   extractGraph,
   checkRuntime,
   checkPerformance,
+  checkPerformanceInventory,
   checkTooling,
   TOOLING_ROOTS,
   publicExportRoots,
@@ -1111,6 +1112,34 @@ describe("native dependency graph contract", () => {
     }
   });
 
+  test("catalogue aliases can coincide with real parser and transport selections", () => {
+    const catalogue = "util/owlapi-reference/comparison-fixtures.json";
+    const read = (file) =>
+      readFileSync(path.join(REPOSITORY_ROOT, file), "utf8");
+    const data = JSON.parse(read(catalogue));
+    (data.fixtures[0].aliases ??= []).push(
+      "stream",
+      "turtle",
+      "rdfxml",
+      "functional",
+    );
+    const check = (mutation) =>
+      checkPerformanceInventory(REPOSITORY_ROOT, (file) => {
+        if (file === catalogue) return JSON.stringify(data);
+        const text = read(file);
+        return file === "util/performance/parser-contract.mjs" && mutation
+          ? text.replace(
+              'documents("functional", shared',
+              "documents(row.id, shared",
+            )
+          : text;
+      });
+    expect(check(false).roles.producer).toBeGreaterThan(0);
+    expect(() => check(true)).toThrow(
+      /Ontology identity branch:\d+ via util\/performance\/parser-contract/u,
+    );
+  }, 120000);
+
   test("reconciles the maintained producer inventory with the checkout", async () => {
     const { inventory, errors } = await checkPerformance();
     expect(errors).toEqual([]);
@@ -1323,7 +1352,7 @@ describe("native dependency graph contract", () => {
         write("other/bridge.mjs", 'export * from "./evidence.mjs";');
         write(
           helper,
-          'const { syntax: kind } = row; const transport = clock ? ({"lazy-stream":"stream"}[row.sourceTransport] ?? row.sourceTransport) : row.sourceTransport; export const syntax = row.syntax === "turtle" && ["turtle"].includes(kind) && transport === "stream"; export function age(start){ return Date.now() - start; }',
+          'const { syntax: kind } = row; const transport = clock ? ({"lazy-stream":"stream"}[row.sourceTransport] ?? row.sourceTransport) : row.sourceTransport; export const syntax = row.syntax === "turtle" && ["turtle"].includes(kind) && transport === "stream"; export function age(start){ return Date.now() - start; } function select(input){return input === "rdfxml";} select("rdfxml"); { function select(input){return input;} select(row.id); }',
         );
         write(
           "correctness.js",
@@ -1335,13 +1364,32 @@ describe("native dependency graph contract", () => {
           "util/owlapi-reference/comparison-fixtures.json",
           JSON.stringify({
             fixtures: [
-              { id: "additional-pin", aliases: ["stream", "turtle"] },
+              {
+                id: "additional-pin",
+                aliases: ["stream", "turtle", "functional", "rdfxml"],
+              },
               { id: "pistoia-idmp" },
             ],
           }),
         );
         expect((await checkPerformance(root)).errors).toEqual([]);
         for (const [mutation, reason] of [
+          [
+            'function select(input) { return input === "rdfxml"; } select(row.id);',
+            "Ontology identity branch",
+          ],
+          [
+            'function select(input) { return input; } { function select(input) { return input === "functional"; } select(row.aliases[0]); }',
+            "Ontology identity branch",
+          ],
+          [
+            'function select(input) { return input === "rdfxml"; } function mid(x) { return select(x); } mid(row.id);',
+            "Ontology identity branch",
+          ],
+          [
+            'function run(input) { if (input === "functional") load(input); }',
+            "Ontology identity branch",
+          ],
           [
             'const transport = row.id; if (transport === "stream") load(row);',
             "Ontology identity branch",

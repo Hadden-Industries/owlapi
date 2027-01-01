@@ -453,9 +453,12 @@ const performancePolicy = () => {
 };
 
 /** Check DEC-180 independently of the shipped runtime and tooling primitives. */
-export const checkPerformance = async (root = REPOSITORY_ROOT) => {
-  const files = worktreeFiles(root);
-  const authored = authoredInventory(root, files);
+export function checkPerformanceInventory(
+  root,
+  read,
+  files = worktreeFiles(root),
+  authored = authoredInventory(root, files),
+) {
   const regularFile = (file) =>
     lstatSync(path.join(root, file), { throwIfNoEntry: false })?.isFile();
   const inventory =
@@ -471,7 +474,7 @@ export const checkPerformance = async (root = REPOSITORY_ROOT) => {
           (file) => {
             if (!regularFile(file))
               throw new Error(`Expected regular file: ${file}`);
-            return readFileSync(path.join(root, file), "utf8");
+            return read(file);
           },
           regularFile,
           performanceRoots,
@@ -481,6 +484,18 @@ export const checkPerformance = async (root = REPOSITORY_ROOT) => {
           ),
         )
       : undefined;
+  return inventory;
+}
+
+export const checkPerformance = async (root = REPOSITORY_ROOT) => {
+  const files = worktreeFiles(root);
+  const authored = authoredInventory(root, files);
+  const inventory = checkPerformanceInventory(
+    root,
+    (file) => readFileSync(path.join(root, file), "utf8"),
+    files,
+    authored,
+  );
   const inputs = authored.filter((file) => {
     if (performanceRoots.has(file)) return true;
     if (

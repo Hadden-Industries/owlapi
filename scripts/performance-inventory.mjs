@@ -398,6 +398,7 @@ function capability(value, definition, seen = new Set()) {
   if (value.type === "LogicalExpression" && value.operator === "??")
     return check(value.left) && check(value.right);
   if (value.type === "MemberExpression") {
+    if (property(value) === "key" && check(value.object)) return true;
     if (!value.computed) return field(value.property.name);
     if (value.object.type === "ObjectExpression")
       return (
@@ -423,9 +424,129 @@ function capability(value, definition, seen = new Set()) {
   );
 }
 
+// A protocol argument can share a literal with an alias. Trace fixture fields
+// through lexical bindings and positional calls, including callers visited
+// after their callee. Keep only scalar keys across files, never syntax trees.
+function fixtureFlow(scopeKey) {
+  const edges = new Map();
+  const predicates = [];
+  const loaders = new Set();
+  const loader = /^(?:load|parseOntology|resolveFixture|selectFixture)/iu;
+  const identity = (key) =>
+    /^(?:id|benchmarkId|fixture|fixtureId|alias|aliases|documentIRI|declaredOntologyIRI|declaredVersionIRI)$/u.test(
+      key,
+    );
+
+  // A grouped API workload also has an id. Require an iteration over the
+  // imported workload registry, with both sides of any filter accounted for.
+  function workload(value, definition) {
+    if (value.type !== "Identifier") return false;
+    const loop = definition(value)?.parent?.parent;
+    if (loop?.type !== "ForOfStatement") return false;
+    function registry(node, depth = 0) {
+      if (!node || depth > 12) return false;
+      const check = (child) => registry(child, depth + 1);
+      if (node.type === "ConditionalExpression")
+        return check(node.consequent) && check(node.alternate);
+      if (node.type === "CallExpression" && property(node.callee) === "filter")
+        return check(node.callee.object);
+      if (node.type !== "Identifier") return false;
+      const binding = definition(node);
+      if (binding?.parent?.kind === "const") return check(binding.node.init);
+      return (
+        binding?.type === "ImportBinding" &&
+        binding.node.imported?.name === "BENCHMARK_DEFINITIONS" &&
+        binding.parent.source.value === "./benchmark-owlapi-java-parity.mjs"
+      );
+    }
+    return registry(loop.right);
+  }
+
+  function origins(source, value, definition, seen = new Set()) {
+    if (!value || seen.has(value) || seen.size >= 48) return ["unknown"];
+    seen.add(value);
+    const trace = (node) => origins(source, node, definition, seen);
+    if (value.type === "Literal") return [];
+    if (value.type === "ChainExpression") return trace(value.expression);
+    if (
+      value.type === "MemberExpression" &&
+      property(value) === "id" &&
+      workload(value.object, definition)
+    )
+      return [];
+    if (value.type === "MemberExpression")
+      return identity(property(value)) ? ["fixture"] : trace(value.object);
+    if (value.type === "CallExpression")
+      return [
+        ...(value.callee.type === "MemberExpression"
+          ? trace(value.callee.object)
+          : []),
+        ...value.arguments.flatMap(trace),
+      ];
+    if (value.type === "ConditionalExpression")
+      return [...trace(value.consequent), ...trace(value.alternate)];
+    if (value.type === "LogicalExpression" || value.type === "BinaryExpression")
+      return [...trace(value.left), ...trace(value.right)];
+    if (value.type === "TemplateLiteral")
+      return value.expressions.flatMap(trace);
+    if (value.type === "ObjectExpression")
+      return value.properties.flatMap((entry) =>
+        trace(entry.value ?? entry.argument),
+      );
+    if (value.type !== "Identifier") return ["unknown"];
+    const binding = definition(value);
+    if (!binding) return [identity(value.name) ? "fixture" : "unknown"];
+    const pattern = binding.name.parent;
+    if (
+      pattern.type === "Property" &&
+      identity(pattern.key.name ?? literal(pattern.key))
+    )
+      return ["fixture"];
+    if (binding.type === "Parameter") {
+      if (identity(value.name) && pattern.type !== "Property")
+        return ["fixture"];
+      return [scopeKey(source, binding.node) + ":" + binding.index];
+    }
+    if (binding.parent?.kind === "const") return trace(binding.node.init);
+    return ["unknown"];
+  }
+
+  return {
+    call(source, node, caller, called, name, definition) {
+      if (loader.test(name)) loaders.add(caller);
+      if (!called) return;
+      node.arguments.forEach((value, index) => {
+        for (const origin of origins(source, value, definition)) {
+          if (origin === "unknown") continue;
+          if (!edges.has(origin)) edges.set(origin, new Set());
+          edges.get(origin).add(called + ":" + index);
+        }
+      });
+    },
+    guard(source, selector, definition, line) {
+      if (capability(selector, definition)) return false;
+      const keys = origins(source, selector, definition);
+      if (!keys.length || keys.includes("unknown") || keys.includes("fixture"))
+        return true;
+      const scope = enclosingFunction(selector);
+      if (loader.test(implementation(scope))) return true;
+      predicates.push({ source, line, keys, scope: scopeKey(source, scope) });
+      return false;
+    },
+    verify(report) {
+      const flow = new Set(["fixture"]);
+      for (const key of flow)
+        for (const target of edges.get(key) ?? []) flow.add(target);
+      for (const { source, line, keys, scope } of predicates)
+        if (loaders.has(scope) || keys.some((key) => flow.has(key)))
+          report(source, "Ontology identity branch", undefined, line);
+    },
+  };
+}
+
 // A quoted ID in a declaration is data. Matching it as a condition changes
 // executable behavior when an otherwise equivalent ontology is renamed.
-function fixtureBranch(node, ids, xmlGate, evaluate, definition) {
+function fixtureBranch(node, ids, xmlGate, evaluate, guarded) {
   const parent = node.parent;
   if (
     !parent ||
@@ -443,7 +564,6 @@ function fixtureBranch(node, ids, xmlGate, evaluate, definition) {
     ? evaluate(node)
     : literal(node);
   if (!ids.has(value)) return false;
-  const guarded = (selector) => !capability(selector, definition);
   if (parent.type === "SwitchCase")
     return parent.test === node && guarded(parent.parent.discriminant);
   if (parent.type === "ArrayExpression")
@@ -601,7 +721,8 @@ function workerDocument(node, owns) {
   );
 }
 
-function decisionChecks(files, read, owners, rows) {
+function decisionChecks(files, read, owners, rows, scopeKey) {
+  const flow = fixtureFlow(scopeKey);
   const parserInputs = new Map();
   for (const row of rows)
     if (
@@ -646,9 +767,9 @@ function decisionChecks(files, read, owners, rows) {
       if (!dispatch.has(name)) dispatch.set(name, new Set());
       dispatch.get(name).add(row);
     }
-  function report(source, reason, node) {
+  function report(source, reason, node, line = node?.loc.start.line) {
     if (!violations.has(source)) violations.set(source, new Set());
-    const location = node ? ":" + node.loc.start.line : "";
+    const location = line ? ":" + line : "";
     violations.get(source).add(reason + location);
   }
   // Only the named static bindings used to check I/O and parser behavior
@@ -819,14 +940,15 @@ function decisionChecks(files, read, owners, rows) {
     }
     checkSubject(source, specifier, posix.dirname(source), node);
     if (
+      !archivedPin(source, node) &&
       fixtureBranch(
         node,
         ids,
         xmlGate?.role === "gate" && xmlGate.paths.includes(source),
         evaluate,
-        definition,
+        (selector) =>
+          flow.guard(source, selector, definition, node.loc.start.line),
       ) &&
-      !archivedPin(source, node) &&
       !(
         inRole(source, "architecture") &&
         (within(node, "fixtureBranch") || within(node, "archivedPin"))
@@ -920,6 +1042,8 @@ function decisionChecks(files, read, owners, rows) {
   }
   return {
     violations,
+    call: flow.call,
+    verifyFlow: () => flow.verify(report),
     observe,
     command,
     witnessed,
@@ -1598,7 +1722,7 @@ export function checkProducerInventory(
       ? measuredCoverage(files, read, regularFile, roots, owners, rows)
       : undefined;
   const boundary = commandBoundary(scripts, rows, delegates, complete);
-  const checks = decisionChecks(files, read, owners, rows);
+  const checks = decisionChecks(files, read, owners, rows, scopeKey);
   const targets = new Map();
   const callers = new Map();
   const timed = new Set();
@@ -1779,6 +1903,7 @@ export function checkProducerInventory(
           const called = callTarget(source, node.callee, imported, definition);
           const scope = enclosingFunction(node);
           const caller = scopeKey(source, scope);
+          checks.call(source, node, caller, called, name, definition);
           if (operation) operations.add(caller);
           if (operation || elapsed || called) {
             if (operation) work.add(scope);
@@ -1863,6 +1988,7 @@ export function checkProducerInventory(
   for (const { from, to, kind } of relationships)
     if (kind === "launches-worker") edge(from, to);
   boundary?.verify(targets, errors);
+  checks.verifyFlow();
   for (const [name, missing] of checks.dispatch)
     for (const row of missing)
       errors.push("Missing dispatch call for " + row.id + ": " + name);
