@@ -5109,19 +5109,34 @@ async function measureProtectedBlock(request, environment, output, owner) {
       ...handoff,
     });
     keepScratch = true;
-    const pin = await archiveBlock(paths, evidence, {
-      readBlock,
-      readLegacyBlockView: replayBlockView,
-    });
-    const mode = selection.environment.balanced?.plan.mode;
-    const completion = ["pilot", "confirmation"].includes(mode)
-      ? await completeBalancedBlock(
+    let pin, completion;
+    try {
+      pin = await archiveBlock(paths, evidence, {
+        readBlock,
+        readLegacyBlockView: replayBlockView,
+      });
+      const mode = selection.environment.balanced?.plan.mode;
+      if (["pilot", "confirmation"].includes(mode))
+        completion = await completeBalancedBlock(
           invocation.request,
           invocation.environment,
           paths,
           pin,
-        )
-      : undefined;
+        );
+    } catch (error) {
+      // The archive may already be durable even if its replay or a later
+      // completion failed. Report its original pin, never retry publication
+      // or infer a completion from files left in the attempt directory.
+      const published = pin ?? error.pin;
+      if (published)
+        error.blockArchive = frozenSnapshot({
+          campaign: dispatch.campaign,
+          output,
+          pin: published,
+          runs: paths,
+        });
+      throw error;
+    }
     keepScratch = false;
     return {
       ...(completion && { completion }),
@@ -5886,19 +5901,16 @@ export async function runComparisonWorker(mode, path) {
   } else await publish(await executeComparison(request, environment));
 }
 
-if (
-  process.argv[1] &&
-  pathToFileURL(resolve(process.argv[1])).href === import.meta.url
-) {
+export async function printComparisonCommand(args) {
   try {
     if (
       [
         "--protected-java-rdf-load",
         "--protected-comparison",
         "--node-heap-comparison",
-      ].includes(process.argv[2])
+      ].includes(args[0])
     ) {
-      const [mode, path] = process.argv.slice(2);
+      const [mode, path] = args;
       if (mode === "--node-heap-comparison")
         await runComparisonWorker(mode, path);
       else {
@@ -5907,9 +5919,7 @@ if (
         await runComparisonWorker(mode, path).catch(reportAppendFailure);
       }
     } else {
-      const result = await runComparison(
-        ...parseComparisonArguments(process.argv.slice(2)),
-      );
+      const result = await runComparison(...parseComparisonArguments(args));
       process.stdout.write(JSON.stringify(result) + "\n");
       if (
         result.status === "incomplete" ||
@@ -5933,6 +5943,17 @@ if (
     if (error.retryFailure)
       console.error("Write retry failed:", error.retryFailure.message);
     if (error.partial) console.error("Interrupted run:", error.partial);
+    if (error.blockArchive)
+      console.error(
+        "Private block archive:",
+        JSON.stringify(error.blockArchive),
+      );
     process.exitCode = 2;
   }
 }
+
+if (
+  process.argv[1] &&
+  pathToFileURL(resolve(process.argv[1])).href === import.meta.url
+)
+  await printComparisonCommand(process.argv.slice(2));

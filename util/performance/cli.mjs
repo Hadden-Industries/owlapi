@@ -709,6 +709,11 @@ export async function printPerformanceCommand(
       console.error("Write retry failed:", error.retryFailure.message);
     if (error.partial) console.error("Interrupted run:", error.partial);
     if (error.opening) console.error("Unverified opening:", error.opening);
+    if (error.blockArchive)
+      console.error(
+        "Private block archive:",
+        JSON.stringify(error.blockArchive),
+      );
     process.exitCode = 1;
   }
 }

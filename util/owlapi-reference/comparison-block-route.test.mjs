@@ -36,12 +36,24 @@ const subject = await import("./comparison-subject.mjs");
 const fixtures = await import("./comparison-fixtures.mjs");
 const oracle = await import("./comparison-oracle.mjs");
 const performance = await import("./comparison-performance.mjs");
-const { comparisonIdentity, sha256 } =
-  await import("./comparison-evidence.mjs");
+const evidence = await import("./comparison-evidence.mjs");
+const { comparisonIdentity, sha256 } = evidence;
+let root, phase, scratch, events, fault;
+jest.unstable_mockModule("./comparison-evidence.mjs", () => ({
+  ...evidence,
+  async publishComparisonJson(directory, name, data) {
+    if (name === "block-completion.json" && fault === "completion-error") {
+      events.push("completion-error");
+      // A failure after the file appeared does not supply a completion pin.
+      await evidence.publishComparisonJson(directory, name, data);
+      throw Error("interrupted completion");
+    }
+    return evidence.publishComparisonJson(directory, name, data);
+  },
+}));
 const { readConsumerControls } =
   await import("../performance/runtime-index.mjs");
 const { arch, cpus, release, tmpdir, totalmem } = os;
-let root, phase, scratch, events, fault;
 const lock = () => join(root, "fixture.sqlite");
 const read = async (path) => JSON.parse(await readFile(path, "utf8"));
 const save = (path, value) => writeFile(path, JSON.stringify(value));
@@ -638,12 +650,14 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
 jest.unstable_mockModule("node:os", () => ({
   ...os,
   homedir: () => root ?? tmpdir(),
+  tmpdir: () => (fault === "completion-error" ? root : tmpdir()),
 }));
 const {
   runBlockCampaign,
   runComparison,
   reopenProtectedBlock,
   readProfileReferences,
+  printComparisonCommand,
 } = await import("./compare-java-js.mjs");
 const { performanceCommand } = await import("../performance.mjs");
 const { printPerformanceCommand } = await import("../performance/cli.mjs");
@@ -1262,6 +1276,107 @@ windows.each(["named", "unnamed", "different-model", "above", "incomplete"])(
         sha256: sha256(bytes),
       });
       expect(earlier.cases[0].budget).toEqual({ status: "unassessed" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  60000,
+);
+
+windows.each(["performance", "legacy"])(
+  "%s reports the private archive when balanced completion is interrupted",
+  async (route) => {
+    root = await mkdtemp(join(await realpath(tmpdir()), "block-interrupted-"));
+    events = [];
+    phase = "job";
+    fault = "completion-error";
+    const original = process.exitCode;
+    const legacy = route === "legacy";
+    const directory = legacy
+      ? join(root, ".owlapi", "runs", "current")
+      : join(root, "records");
+    const output = join(root, "runs", "pilot");
+    const args = [
+      ...selection(directory, "javaRdfLoad", "direct-load"),
+      "--campaign",
+      root,
+      "--suite",
+      "paired-corpus",
+      "--packed",
+      "--offline",
+      "--balanced",
+      "js-js",
+    ];
+    try {
+      fixtureConsumer(root);
+      const pilot = [...args, "--attempt", "pilot", "--balanced-pilot"];
+      const stderr = jest.spyOn(process.stderr, "write").mockReturnValue(true);
+      const diagnostic = jest
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      const stdout = jest.spyOn(process.stdout, "write").mockReturnValue(true);
+      let archive;
+      try {
+        process.exitCode = 0;
+        if (legacy) await printComparisonCommand(["run", ...pilot.slice(2)]);
+        else
+          await printPerformanceCommand(
+            ["schedule", "--test", "comparison-load", ...pilot],
+            performanceCommand,
+          );
+        expect(process.exitCode).toBe(legacy ? 2 : 1);
+        expect(stdout).not.toHaveBeenCalled();
+        if (legacy)
+          expect(stderr).toHaveBeenCalledWith("interrupted completion\n");
+        else expect(diagnostic).toHaveBeenCalledWith("interrupted completion");
+        const reports = diagnostic.mock.calls.filter(
+          ([name]) => name === "Private block archive:",
+        );
+        expect(reports).toHaveLength(1);
+        archive = JSON.parse(reports[0][1]);
+      } finally {
+        stdout.mockRestore();
+        diagnostic.mockRestore();
+        stderr.mockRestore();
+        process.exitCode = original;
+      }
+      expect(events.filter((event) => event === fault)).toHaveLength(1);
+      expect(archive).not.toHaveProperty("completion");
+      const bytes = await readFile(join(output, "block-private.json"));
+      expect(archive.output).toBe(output);
+      expect(archive.pin).toEqual({
+        name: "block-private.json",
+        byteLength: bytes.length,
+        sha256: sha256(bytes),
+      });
+      const saved = await read(join(output, "block-completion.json"));
+      expect(archive.runs).toEqual(
+        saved.roster.map((id) => join(directory, id + ".jsonl")),
+      );
+      const before = events.length;
+      const view = await load(
+        "verify",
+        "--output",
+        archive.output,
+        ...archive.runs.flatMap((file) => ["--run", file]),
+        "--pin",
+        JSON.stringify(archive.pin),
+      );
+      expect(view.eligible).toBe(false);
+      await expect(
+        load(
+          "schedule",
+          ...args,
+          "--attempt",
+          "confirm",
+          "--pilot-attempt",
+          "pilot",
+          "--block-pilot",
+          JSON.stringify({ directory, receipt: archive.pin }),
+        ),
+      ).rejects.toThrow("Invalid pilot completion pin");
+      expect(events).toHaveLength(before);
+      expect(await readdir(join(root, "runs"))).toEqual(["pilot"]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
