@@ -846,7 +846,7 @@ export async function runVerifiedController(
   if (plan.protocol === "load-profile/1") {
     const record = verifyPreparedRun(directory, owners[0], prepared);
     const { reopenProfile } = await import("./profile-owner.mjs");
-    await reopenProfile(directory, record);
+    await reopenProfile(directory, record, requests[0].options);
   }
   if (!slots) return commitPreparedRun(directory, owners[0], prepared);
   if (!Array.isArray(prepared) || prepared.length !== owners.length)

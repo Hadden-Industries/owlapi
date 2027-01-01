@@ -47,8 +47,29 @@ It supplies no readings.
   Use `measure --test isolated-load` for phase isolation.
   Save the returned pin separately and retain the private output.
   Use `verify` with the same test, output, pin and each sealed `--run` path in returned order.
-- Use `profile --only ID` for a diagnostic with prepared inputs.
+- For a source diagnostic, [supply verified references](#profile-a-source-load) with the prepared inputs.
   Keep the trace with the run and reopen it with `profile --read RUN`.
+
+### Profile a source load
+
+Use retained signed-source paired-corpus performance blocks from the current commit and the same released Java toolchain and JDK.
+For each selected WebVOWL chooser entry, cover both compatible JavaScript profiles (`normative-v1` and `java-owlapi-5.5.1`) and the native Java load that owns the shared observation.
+The frozen HTML report supplies no baseline.
+
+Pass one `--reference` per block, each as a single JSON argument.
+Use the absolute private `output` directory, the exact independently retained `pin` object (name, byteLength and sha256), and the complete array of absolute `runs` paths in returned order.
+When required, include the predecessor's complete ordered absolute paths as `previous`.
+Keep the pin as JSON inside the object.
+Never derive it from a file in the attempt directory.
+
+For two disjoint blocks, replace each JSON placeholder with a single quoted argument containing its reference object.
+
+```text
+npm run performance -- profile --only ID1,ID2 --jdk JDK_HOME --reference JSON1 --reference JSON2
+```
+
+Replace JDK_HOME with the absolute JDK path and the IDs with chooser IDs and use just one reference if it covers the selection.
+Omit references for packed consumers, application diagnostics and `profile --read`.
 
 ### Check the resource settings
 

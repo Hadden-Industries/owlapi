@@ -46,6 +46,7 @@ import {
   resolveLoads,
   selectLoads,
 } from "./plan.mjs";
+import { profileBaseline } from "./profile-selection.mjs";
 import { verifyProfileHost } from "./measurement-host.mjs";
 import { runProfileTrial, verifyProfileFiles } from "./profile-trial.mjs";
 import { planDigest } from "./records.mjs";
@@ -349,7 +350,7 @@ async function select(options, scratch, method, installation) {
 }
 
 export async function planProfile(values, scratch, method) {
-  const options = structuredClone(values);
+  const { reference, ...options } = structuredClone(values);
   const { source } = options;
   checkOptions(options);
   const installation =
@@ -368,6 +369,19 @@ export async function planProfile(values, scratch, method) {
     installation,
   );
   const [identity] = plan.packages;
+  if (options.baseline) {
+    assert.deepEqual(
+      options.baseline,
+      profileBaseline(
+        reference,
+        options.fixture,
+        source === "java-release" ? "java" : options.profile,
+        method.code,
+        identity,
+      ),
+      "Profile baseline differs from verified reference",
+    );
+  } else assert.equal(reference, undefined, "Unexpected profile reference");
   const requests = [{ options, input }];
   const frozen = comparisonIdentity({ plan, cases, requests });
   return {
@@ -486,7 +500,11 @@ async function originals(folder, { method, applicationSha256 }, binding) {
   return { report, stages, control };
 }
 
-export async function reopenProfile(directory, { run, workers, cases }) {
+export async function reopenProfile(
+  directory,
+  { run, workers, cases },
+  options,
+) {
   assert.equal(workers.length, 1);
   const [worker] = workers;
   if (worker.status !== "completed") return;
@@ -494,6 +512,22 @@ export async function reopenProfile(directory, { run, workers, cases }) {
   const folder = join(directory, run.run + ".profile");
   const files = await originals(folder, cases[0].definition, worker.binding);
   verifyProfileFiles(worker, files);
+  if (options) {
+    const report = JSON.parse(files.report);
+    assert.deepEqual(
+      report.baseline,
+      options.baseline,
+      "Changed profile baseline",
+    );
+    if (options.baseline) {
+      assert.equal(report.axioms, options.baseline.axioms);
+      assert.equal(report.repetitions, options.runCount);
+      assert.equal(
+        report.repetitionPolicy,
+        options.samples === undefined ? "historical-baseline" : "explicit",
+      );
+    }
+  }
   return files;
 }
 

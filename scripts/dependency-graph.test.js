@@ -703,6 +703,26 @@ describe("native dependency graph contract", () => {
       ['"isolated-load"', '"other"', "Missing performance route: selector"],
       ["return run(", "return fake(", "Missing performance route: ordinary"],
       [
+        "interactive = import.meta.main",
+        "interactive = true",
+        "Missing performance route: ordinary",
+      ],
+      [
+        "readProfileReferences(input)",
+        "readProfileReferences(other)",
+        "Missing performance route: readProfileReferences",
+      ],
+      [
+        "readProfileReferences(input)",
+        "unverified(input)",
+        "Missing performance route: readProfileReferences",
+      ],
+      [
+        ".readProfileReferences(input)",
+        "[readProfileReferences](input)",
+        "Missing performance route: readProfileReferences",
+      ],
+      [
         "comparisonLoadCommand(command",
         "isolatedLoadCommand(command",
         "Missing performance route: comparisonLoadCommand",

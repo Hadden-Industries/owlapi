@@ -5,7 +5,11 @@ import {
   printPerformanceCommand,
 } from "./performance/cli.mjs";
 
-export async function performanceCommand([command, ...args], lockPath) {
+export async function performanceCommand(
+  [command, ...args],
+  lockPath,
+  interactive = import.meta.main,
+) {
   // Discover the workload without consuming its own selectors. Its owner
   // parses the remaining arguments strictly and holds the lock through drain.
   const { tokens } = parseArgs({
@@ -29,7 +33,16 @@ export async function performanceCommand([command, ...args], lockPath) {
       ...(await isolatedLoadCommand(command, args)),
     };
   }
-  return run([command, ...args], lockPath, undefined, import.meta.main);
+  return run(
+    [command, ...args],
+    lockPath,
+    undefined,
+    interactive,
+    async (input) =>
+      (
+        await import("./owlapi-reference/compare-java-js.mjs")
+      ).readProfileReferences(input),
+  );
 }
 
 if (import.meta.main)

@@ -10,11 +10,6 @@ import {
 } from "../owlapi-reference/comparison-cases.mjs";
 import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
 import { admitReleasedClasspath } from "../owlapi-reference/comparison-oracle.mjs";
-import {
-  defaultReportDirectory,
-  readComparisonReport,
-  reportLoadSummary,
-} from "../owlapi-reference/comparison-report-evidence.mjs";
 import { packedWitnesses } from "../owlapi-reference/profiling/profile-witness.mjs";
 import { profileRepetitions } from "../owlapi-reference/profiling/profile-load-worker.mjs";
 import { canonicalAsset } from "../owlapi-reference/profiling/profile-inputs.mjs";
@@ -26,6 +21,7 @@ import { benchmarkPolicy, resolveLoads, selectLoads } from "./plan.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
 const profiles = [javaProfile, normativeProfile];
+
 const git = (...args) =>
   execFileSync(
     "git",
@@ -108,7 +104,29 @@ export function profileOptions(values) {
     );
   const only = values.only && new Set(values.only.split(","));
   if (only) assert.ok(!only.has(""), "Expected nonempty profile IDs");
+  const sourceProfile = part === "profile" && !values.consumer;
+  if (!sourceProfile)
+    assert.equal(
+      values.reference,
+      undefined,
+      "--reference requires source profiling",
+    );
+  else
+    assert.ok(
+      Array.isArray(values.reference) && values.reference.length,
+      "Supply --reference for source profiling",
+    );
+  const references = values.reference?.map((value) => {
+    assert.equal(typeof value, "string");
+    const selection = JSON.parse(value);
+    assert.ok(
+      selection && typeof selection === "object" && !Array.isArray(selection),
+      "Invalid --reference",
+    );
+    return selection;
+  });
   return {
+    references,
     part,
     only,
     samples,
@@ -229,7 +247,7 @@ async function chooser(web, cache, prepare, only) {
   return selectedRows;
 }
 
-function sourcePaths(commit) {
+function checkSource(commit) {
   const manifest = JSON.parse(git("show", commit + ":package.json"));
   const paths = [
     ...manifest.files.filter(
@@ -252,50 +270,68 @@ function sourcePaths(commit) {
     "",
     "Measured source has local changes",
   );
-  return paths;
 }
 
-function reference(report, row, engine, paths, commit) {
-  const shard = report.ontologies.find((s) => s.id === row.fixture);
+// The Java owner can belong to either compatible JS profile. Match its
+// measured definition, never a case inferred from a neighbouring JS run.
+export function profileBaseline(reference, fixture, engine, commit, identity) {
+  assert.ok(reference, "Missing verified profile reference");
+  const { definition, caseId, executionId, warmMs, axioms, subject } =
+    reference;
+  assert.equal(reference.engine, engine);
+  assert.equal(reference.commit, commit, "Profile reference revision changed");
   const java = engine === "java";
-  const paired = shard?.cases.find(
-    ({ settings }) =>
-      settings.behaviorProfileId === (java ? javaProfile : engine) &&
-      settings.parsingMode === "compatible",
-  );
-  assert.ok(
-    paired,
-    "Measure this ontology with the shared harness first: " + row.fixture,
-  );
-  const series = java ? shard.javaSeries : paired.jsTrials;
-  const summary = reportLoadSummary(series);
-  assert.equal(summary?.outcome, "load");
-  const target = report.index.subjects[paired.subject].commit;
-  assert.match(target, /^[a-f0-9]{40}$/u);
-  assert.equal(
-    git(
-      "diff",
-      "--no-ext-diff",
-      "--no-textconv",
-      "--name-only",
-      target,
-      commit,
-      "--",
-      ...paths,
-    ),
-    "",
-    "CPU target differs from the measured package",
-  );
-  assert.deepEqual(shard.definition.input, row.definition.input);
-  assert.deepEqual(shard.definition.imports, row.definition.imports);
-  const { caseId, executionId } = java ? series : paired;
-  return {
-    caseId,
-    executionId,
-    warmMs: summary.warmNs / 1e6,
-    axioms: series.warm.axioms,
-    commit: target,
-  };
+  const profile = java ? definition.behaviorProfileId : engine;
+  assert.ok(profiles.includes(profile));
+  const [expected] = corpus(profile, fixture);
+  assert.equal(expected.definition.input.id, fixture);
+  assert.equal(caseId, expected.caseId, "Changed profile case");
+  assert.deepEqual(definition, expected.definition);
+  assert.equal(subject.source, java ? "java-release" : "signed-source");
+  if (!java) assert.equal(subject.commit, commit);
+  if (identity) {
+    // JFR uses its own heap. The release, ordered jars and JDK must agree.
+    assert.deepEqual(
+      java ? { ...subject, maxHeapMiB: identity.maxHeapMiB } : subject,
+      identity,
+      "Profile reference subject changed",
+    );
+  }
+  return { caseId, executionId, warmMs, axioms, commit };
+}
+
+async function verifiedReferences(selections, commit, readProfileReferences) {
+  const fixtures = new Map();
+  const subjects = new Map();
+  for (const selection of selections) {
+    const references = await readProfileReferences(selection);
+    for (const reference of references) {
+      const {
+        engine,
+        subject,
+        definition: {
+          input: { id },
+        },
+      } = reference;
+      const key = subject.source;
+      const baseline = profileBaseline(
+        reference,
+        id,
+        engine,
+        commit,
+        subjects.get(key),
+      );
+      subjects.set(key, subject);
+      if (!fixtures.has(id)) fixtures.set(id, new Map());
+      const engines = fixtures.get(id);
+      assert.ok(
+        !engines.has(engine),
+        "Duplicate profile reference: " + id + " " + engine,
+      );
+      engines.set(engine, { reference, baseline });
+    }
+  }
+  return fixtures;
 }
 
 export function applicationRequest(part, row, engine, web, cache, commit) {
@@ -316,7 +352,12 @@ export function applicationRequest(part, row, engine, web, cache, commit) {
   };
 }
 
-export async function profileRequests(values, commit, options) {
+export async function profileRequests(
+  values,
+  commit,
+  options,
+  readProfileReferences,
+) {
   const { part, only, samples, witnessOutputBytes } = options;
   const cache = resolve(
     values.cache ?? join(root, ".release/java-js-comparison/cache"),
@@ -346,12 +387,20 @@ export async function profileRequests(values, commit, options) {
     }
     return requests;
   }
-  const paths = sourcePaths(commit);
+  const references =
+    part === "profile"
+      ? await verifiedReferences(
+          options.references,
+          commit,
+          readProfileReferences,
+        )
+      : undefined;
+  checkSource(commit);
   const web = await realpath(
     resolve(values.webvowl ?? join(root, "../webvowl")),
   );
   const rows = await chooser(web, cache, values.prepare ?? false, only);
-  let report, javaHome;
+  let javaHome;
   const mavenDirectory = join(cache, "maven");
   if (part === "profile") {
     const jdk = values.jdk ?? process.env.JAVA_HOME;
@@ -361,7 +410,6 @@ export async function profileRequests(values, commit, options) {
       { javaHome, mavenDirectory, cacheDirectory: cache },
       values.prepare ?? false,
     );
-    report = await readComparisonReport(defaultReportDirectory);
   }
   for (const [index, row] of rows.entries()) {
     const { fixture } = row;
@@ -372,10 +420,15 @@ export async function profileRequests(values, commit, options) {
         );
         continue;
       }
-      const baseline = reference(report, row, engine, paths, commit);
+      const match = references.get(fixture)?.get(engine);
+      assert.ok(match, "Missing profile reference: " + fixture + " " + engine);
+      const { reference, baseline } = match;
+      assert.deepEqual(reference.definition.input, row.definition.input);
+      assert.deepEqual(reference.definition.imports, row.definition.imports);
       requests.push({
         fixture,
         cache,
+        reference,
         baseline,
         runCount: profileRepetitions(baseline.warmMs, samples),
         ...(samples !== undefined && { samples }),

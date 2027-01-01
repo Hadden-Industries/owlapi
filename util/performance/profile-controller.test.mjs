@@ -324,6 +324,49 @@ windows.each(["substitution", "binding", "interrupt", "chooser", "guard"])(
   },
 );
 
+async function sourceReference(engine, axioms) {
+  const { measurementCases, javaProfile } =
+    await import("../owlapi-reference/comparison-cases.mjs");
+  const { measurementMethod, javaIdentity } = await import("./plan.mjs");
+  const { code: commit } = await measurementMethod();
+  const java = engine === "java";
+  const [entry] = measurementCases({
+    suite: "paired-corpus",
+    scenario: "direct-load",
+    profile: java ? javaProfile : engine,
+    parsingMode: "compatible",
+    imports: "mapped",
+    input: "syntax-jsonld",
+  });
+  const baseline = {
+    caseId: entry.caseId,
+    executionId: sha256("execution"),
+    warmMs: 42,
+    axioms,
+    commit,
+  };
+  const subject = java
+    ? await javaIdentity(
+        {
+          javaHome: join(root, "jdk"),
+          mavenDirectory: join(root, "maven"),
+          javaHeapMiB: 4096,
+        },
+        root,
+      )
+    : (await signed({ commit }, join(root, "reference"))).identity;
+  return {
+    baseline,
+    reference: {
+      ...baseline,
+      definition: entry.definition,
+      engine,
+      subject,
+      run: "20261231T110000Z-123456ab",
+    },
+  };
+}
+
 windows(
   "instrumented and witness V8 commands bind distinct fresh requests to the same admitted trial",
   async () => {
@@ -399,27 +442,36 @@ windows(
         sourceTransport: "string",
       };
     });
-    const path = await measureProfile(
-      {
-        method: "v8-stages",
-        source: "signed-source",
-        commit: "a".repeat(40),
-        runCount: 1,
-        samples: 1,
-        baseline: {
-          caseId: sha256("case"),
-          executionId: sha256("execution"),
-          warmMs: 42,
-          axioms: 1,
-          commit: "a".repeat(40),
+    const evidence = await sourceReference("normative-v1", 1);
+    const options = {
+      method: "v8-stages",
+      source: "signed-source",
+      commit: evidence.baseline.commit,
+      runCount: 1,
+      samples: 1,
+      ...evidence,
+      profile: "normative-v1",
+      fixture: "syntax-jsonld",
+      cache: join(root, "cache"),
+    };
+    const measure = (patch) =>
+      measureProfile({ ...options, ...patch }, root, join(root, "host.sqlite"));
+    await expect(
+      measure({ baseline: { ...options.baseline, axioms: 2 } }),
+    ).rejects.toThrow("Profile baseline differs");
+    await expect(
+      measure({
+        reference: {
+          ...options.reference,
+          subject: {
+            ...options.reference.subject,
+            installed: sha256("different"),
+          },
         },
-        profile: "normative-v1",
-        fixture: "syntax-jsonld",
-        cache: join(root, "cache"),
-      },
-      root,
-      join(root, "host.sqlite"),
-    );
+      }),
+    ).rejects.toThrow("Profile reference subject changed");
+    expect(launches).toHaveLength(0);
+    const path = await measure({});
     const record = await readRun(path);
     const [worker] = record.workers;
     expect(worker.status).toBe("completed");
@@ -431,6 +483,13 @@ windows(
         executionId: comparisonIdentity(worker.binding),
       });
     await reopenProfile(root, record);
+    await expect(
+      reopenProfile(root, record, {
+        samples: 1,
+        runCount: 1,
+        baseline: { ...evidence.baseline, warmMs: 43 },
+      }),
+    ).rejects.toThrow("Changed profile baseline");
     const [view] = await performanceCommand([
       "profile",
       "--directory",
@@ -471,9 +530,9 @@ function javaRequest(arg, name) {
 
 function nativeReply({ schemaVersion, caseId, executionId }) {
   const ids = { schemaVersion, caseId, executionId };
-  const documentIRI = "https://owlapi.example.test/comparison/cgmes.rdf";
+  const documentIRI = "urn:owlapi:comparison:jsonld";
   const identity = {
-    ontologyIRI: "urn:owlapi:cgmes:witness",
+    ontologyIRI: "urn:owlapi:jsonld:witness",
     versionIRI: null,
   };
   const bytes = Buffer.from(
@@ -483,8 +542,8 @@ function nativeReply({ schemaVersion, caseId, executionId }) {
       networkAttempts: 0,
       effectiveSettings: {
         documentIRI,
-        syntax: "rdfxml",
-        format: "RDFXMLDocumentFormat",
+        syntax: "jsonld",
+        format: "RDFJsonLDDocumentFormat",
         strict: false,
         loadAnnotationAxioms: true,
         missingImports: "THROW_EXCEPTION",
@@ -549,8 +608,8 @@ windows.each(jfrCases)(
         sourceTransport: "file-stream",
         imports: [],
         document: {
-          documentIRI: "https://owlapi.example.test/comparison/cgmes.rdf",
-          syntax: "rdfxml",
+          documentIRI: "urn:owlapi:comparison:jsonld",
+          syntax: "jsonld",
         },
       });
       expect(precheck).not.toHaveProperty("performance");
@@ -650,17 +709,11 @@ windows.each(jfrCases)(
         method: "jfr-method-trace",
         source: "java-release",
         samples: 2,
-        baseline: {
-          caseId: sha256("case"),
-          executionId: sha256("execution"),
-          warmMs: 42,
-          axioms: 3,
-          commit: "a".repeat(40),
-        },
+        ...(await sourceReference("java", 3)),
         javaHome,
         mavenDirectory: join(root, "maven"),
         runCount: 2,
-        fixture: "cgmes-range-less",
+        fixture: "syntax-jsonld",
         cache: join(root, "cache"),
       },
       root,
@@ -736,6 +789,13 @@ windows.each(jfrCases)(
       windowsMs: [1.25, 2.5],
     });
     await reopenProfile(root, record);
+    await expect(
+      reopenProfile(root, record, {
+        samples: 2,
+        runCount: 2,
+        baseline: { ...report.baseline, axioms: 1 },
+      }),
+    ).rejects.toThrow("Changed profile baseline");
     const [view] = await performanceCommand([
       "profile",
       "--directory",

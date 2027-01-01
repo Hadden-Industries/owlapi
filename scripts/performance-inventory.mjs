@@ -1067,7 +1067,7 @@ function commandBoundary(scripts, rows, delegates, complete) {
     }
     if (node.type === "ImportExpression") {
       if (
-        ++imports !== 1 ||
+        ++imports > 2 ||
         node.source.type !== "Literal" ||
         posix.join(posix.dirname(source), node.source.value) !== controller
       )
@@ -1146,9 +1146,33 @@ function commandBoundary(scripts, rows, delegates, complete) {
       first.elements[1]?.type === "SpreadElement" &&
       first.elements[1].argument.name === "args" &&
       second?.name === "lockPath" &&
-      main(node.arguments[3])
-    )
+      dispatch.params[2]?.type === "AssignmentPattern" &&
+      main(dispatch.params[2].right) &&
+      dispatch.params[2].left.name === "interactive" &&
+      node.arguments[3]?.name === "interactive"
+    ) {
       routes.add("ordinary");
+      // Only a reference requested by the selector may open this second
+      // lazy edge. Pass the original input to the verified reader unchanged.
+      const reader = node.arguments[4];
+      const call = reader?.body;
+      const awaited = call?.callee?.object;
+      if (
+        node.arguments.length === 5 &&
+        reader?.type === "ArrowFunctionExpression" &&
+        reader.async &&
+        reader.params.length === 1 &&
+        reader.params[0].name === "input" &&
+        call.type === "CallExpression" &&
+        awaited?.type === "AwaitExpression" &&
+        awaited.argument.type === "ImportExpression" &&
+        !call.callee.computed &&
+        property(call.callee) === "readProfileReferences" &&
+        call.arguments.length === 1 &&
+        call.arguments[0].name === "input"
+      )
+        routes.add("readProfileReferences");
+    }
     // Match the called binding to the awaited literal import in this branch.
     const entry = definition(node.callee);
     const load = entry?.node.init?.argument;
@@ -1264,6 +1288,7 @@ function commandBoundary(scripts, rows, delegates, complete) {
       "main",
       "selector",
       "ordinary",
+      "readProfileReferences",
       "comparisonLoadCommand",
       "isolatedLoadCommand",
       "readHostedCorpus",

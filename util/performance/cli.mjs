@@ -73,6 +73,7 @@ const commands = {
     "iceo-witness-output-mib": scalar,
     prepare: flag,
     read: repeated,
+    reference: repeated,
   },
   list: { directory: scalar },
   measure: {
@@ -273,7 +274,13 @@ export function measureProfile(options, directory, lockPath) {
 }
 
 // A sequence of independent diagnostics. Never infer a pair from request order.
-async function profileCommand(values, directory, lockPath, prompt) {
+async function profileCommand(
+  values,
+  directory,
+  lockPath,
+  prompt,
+  readProfileReferences,
+) {
   if (!isAbsolute(directory)) throw Error("Expected absolute run directory");
   if (values.read) {
     if (
@@ -292,7 +299,12 @@ async function profileCommand(values, directory, lockPath, prompt) {
     directory,
     lockPath,
     async (commit, measure) => {
-      const requests = await profileRequests(values, commit, options);
+      const requests = await profileRequests(
+        values,
+        commit,
+        options,
+        readProfileReferences,
+      );
       const results = [];
       for (const request of requests) {
         const path = await measure(request);
@@ -376,6 +388,7 @@ export async function performanceCommand(
   lockPath,
   parserLimits,
   interactive = import.meta.main,
+  readProfileReferences,
 ) {
   const prompt = retryPrompt(interactive);
   const parsed = argumentsFor(command, args);
@@ -399,7 +412,13 @@ export async function performanceCommand(
     });
   }
   if (command === "profile")
-    return profileCommand(values, directory, lockPath, prompt);
+    return profileCommand(
+      values,
+      directory,
+      lockPath,
+      prompt,
+      readProfileReferences,
+    );
   if (command === "compare") return savedComparison(parsed, directory);
   if (command === "schedule")
     return runSchedule(
