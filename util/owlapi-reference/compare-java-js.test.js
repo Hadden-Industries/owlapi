@@ -1515,14 +1515,16 @@ test.each([true, false])(
   "untimed verification refuses a measured attempt with native selection %s",
   (nativeObservations) =>
     withScratch(async (directory) => {
-      const original = JSON.stringify({
+      const fixture = JSON.stringify({
         schemaVersion: 2,
         protocols: {
           performance: {},
           reportCampaign: { sourceCommit: "a".repeat(40) },
         },
       });
-      await writeFile(join(directory, "attempt.json"), original);
+      const path = join(directory, "attempt.json");
+      await writeFile(path, fixture);
+      const original = await readFile(path);
       await expect(
         runComparison(
           {
@@ -1540,9 +1542,7 @@ test.each([true, false])(
         ),
       ).rejects.toThrow("pinned producing revision");
       expect(await readdir(directory)).toEqual(["attempt.json"]);
-      expect(await readFile(join(directory, "attempt.json"), "utf8")).toBe(
-        original,
-      );
+      expect(await readFile(path)).toEqual(original);
     }),
 );
 
