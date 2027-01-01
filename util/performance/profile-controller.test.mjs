@@ -596,7 +596,6 @@ windows(
     expect(runIndex).toBeGreaterThan(0);
     const body = lines.slice(runIndex).join("");
     delete end.sha256;
-    // json-identity-contract: bytes; owner: profile replay test; reason: Recompute the run seal over the exact JSONL body and unsigned end line.
     end.sha256 = sha256(body + JSON.stringify(end) + "\n");
     writeFileSync(path, lines.join("") + JSON.stringify(end) + "\n");
     await reopenProfile(root, await readRun(path));
