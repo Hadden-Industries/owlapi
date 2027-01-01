@@ -61,6 +61,7 @@ import {
 } from "../../scripts/public-registry-consumer.mjs";
 import {
   comparisonCatalogue,
+  comparisonSeeds,
   resolveComparisonFixture,
   verifyPinnedFile,
 } from "./comparison-fixtures.mjs";
@@ -5560,13 +5561,12 @@ function parseComparisonArguments([action, ...args], expected) {
     (action !== "run" || !values["pilot-attempt"])
   )
     throw Error("--block-pilot requires a confirmation with --pilot-attempt");
-  const localSeeds = new Map();
+  const seeds = [];
   for (const seed of values.seed ?? []) {
     const separator = seed.indexOf("=");
     const id = seed.slice(0, separator);
-    if (separator < 1 || localSeeds.has(id))
-      throw new Error("Use one --seed ID=PATH per input");
-    localSeeds.set(id, resolve(seed.slice(separator + 1)));
+    if (separator < 1) throw new Error("Use one --seed ID=PATH per input");
+    seeds.push([id, resolve(seed.slice(separator + 1))]);
   }
   return [
     {
@@ -5590,7 +5590,7 @@ function parseComparisonArguments([action, ...args], expected) {
       shard: values.shard,
     },
     {
-      localSeeds,
+      localSeeds: comparisonSeeds(seeds, comparisonCatalogue.fixtures),
       cacheDirectory: values.cache,
       privateCache: values["private-cache"],
       ...(values["block-pilot"] !== undefined && {

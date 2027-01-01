@@ -10,6 +10,7 @@ import {
 import {
   admitBenchmarkFixtures,
   comparisonCatalogue,
+  comparisonSeeds,
   resolveComparisonFixture,
 } from "../owlapi-reference/comparison-fixtures.mjs";
 import {
@@ -189,7 +190,10 @@ export async function resolveLoads(
     ...environment,
     cacheDirectory,
     catalogue,
-    localSeeds: new Map(environment.localSeeds),
+    localSeeds: comparisonSeeds(
+      environment.localSeeds ?? [],
+      catalogue.fixtures,
+    ),
   };
   const paths = new Map();
   async function pathFor(fixture) {

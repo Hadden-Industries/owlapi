@@ -1,5 +1,5 @@
 /** Independent byte pins and model counts for a cyclic, versioned import. */
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -71,6 +71,55 @@ async function select(data, fixture = "start") {
     resolveComparisonCatalogue(data),
   );
 }
+
+test("offline seeds follow renamed roots and mapped aliases without bypassing pins", async () => {
+  const cache = await mkdtemp(join(tmpdir(), "owlapi-seeds-"));
+  try {
+    const data = catalogue("renamed");
+    data.fixtures[0].aliases.push("original");
+    const paths = [];
+    for (const fixture of data.fixtures) {
+      const file = join(cache, fixture.id);
+      paths.push(file);
+      await writeFile(file, fixture.source.text);
+      fixture.acquisition = "local-only";
+      fixture.source = {
+        kind: "https",
+        url: "https://example.invalid/" + fixture.id,
+      };
+    }
+    const { selected, catalogue: current } = await select(data, "original");
+    const resolve = (entries) =>
+      resolveLoads(selected, current, cache, false, {
+        offline: true,
+        localSeeds: new Map(entries),
+      });
+    const [root, child] = paths;
+    for (const key of ["original", "renamed", "start"]) {
+      const [request] = await resolve([
+        [key, root],
+        ["other", child],
+      ]);
+      expect(request.document.path).toBe(root);
+      expect(
+        request.imports.find(({ ontologyIRI }) => ontologyIRI === "urn:v").path,
+      ).toBe(child);
+    }
+    await expect(
+      resolve([
+        ["original", root],
+        ["renamed", root],
+      ]),
+    ).rejects.toThrow("one --seed");
+    await writeFile(root, "x".repeat(data.fixtures[0].byteLength));
+    await expect(resolve([["original", root]])).rejects.toThrow(
+      "wrong digest for renamed",
+    );
+    expect((await readdir(cache)).sort()).toEqual(["child", "renamed"]);
+  } finally {
+    await rm(cache, { recursive: true, force: true });
+  }
+});
 
 test("a data-only rename preserves both clocks, mapped work and settings with distinct provenance", async () => {
   const api = await loadPublicApi({

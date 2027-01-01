@@ -10,6 +10,12 @@ import * as java from "../owlapi-reference/comparison-oracle.mjs";
 // pinned originals at the byte boundary, without acquiring any public data.
 jest.unstable_mockModule("../owlapi-reference/comparison-fixtures.mjs", () => ({
   ...fixtures,
+  comparisonCatalogue: {
+    ...fixtures.comparisonCatalogue,
+    fixtures: fixtures.comparisonCatalogue.fixtures.map((fixture) =>
+      fixture.id === "foaf" ? { ...fixture, aliases: ["former-id"] } : fixture,
+    ),
+  },
   resolveComparisonFixture: (fixture, environment, prepare) =>
     fixtures.resolveComparisonFixture(
       {
@@ -25,12 +31,58 @@ jest.unstable_mockModule("../owlapi-reference/comparison-oracle.mjs", () => ({
   ...java,
   admitReleasedClasspath: async () => ({ identity: {} }),
 }));
-const { runComparison, runComparisonWorker } =
+const { printComparisonCommand, runComparison, runComparisonWorker } =
   await import("../owlapi-reference/compare-java-js.mjs");
 const { comparisonCases } =
   await import("../owlapi-reference/comparison-cases.mjs");
 const { selectBlockControls } = await import("./block-plan.mjs");
 const { resolveLoads } = await import("./plan.mjs");
+
+test("prepare binds --seed aliases before acquisition and rejects duplicate inputs", async () => {
+  const cache = await mkdtemp(join(tmpdir(), "owlapi-seed-command-"));
+  const file = join(cache, "seed");
+  const args = [
+    "prepare",
+    "--offline",
+    "--cache",
+    cache,
+    "--suite",
+    "paired-corpus",
+    "--profile",
+    "normative-v1",
+    "--input",
+    "former-id",
+    "--seed",
+    "former-id=" + file,
+  ];
+  const previous = process.exitCode;
+  const stdout = jest.spyOn(process.stdout, "write").mockReturnValue(true);
+  const stderr = jest.spyOn(process.stderr, "write").mockReturnValue(true);
+  try {
+    await writeFile(file, "foaf");
+    await printComparisonCommand([...args, "--seed", "foaf=" + file]);
+    expect(stderr).toHaveBeenCalledWith("Use one --seed ID=PATH per input\n");
+    expect(stdout).not.toHaveBeenCalled();
+    await writeFile(file, "oops");
+    await printComparisonCommand(args);
+    expect(JSON.parse(stdout.mock.calls[0][0]).cases[0].message).toContain(
+      "wrong digest for foaf",
+    );
+    stdout.mockClear();
+    await writeFile(file, "foaf");
+    process.exitCode = 0;
+    await printComparisonCommand(args);
+    expect(process.exitCode).toBe(0);
+    expect(JSON.parse(stdout.mock.calls[0][0]).cases).toEqual([
+      expect.objectContaining({ input: "foaf", status: "prepared" }),
+    ]);
+  } finally {
+    stdout.mockRestore();
+    stderr.mockRestore();
+    process.exitCode = previous;
+    await rm(cache, { recursive: true, force: true });
+  }
+});
 
 test("focused preparation caches the separate policy controls and their imports offline", async () => {
   const request = {

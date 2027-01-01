@@ -89,6 +89,19 @@ export function comparisonFixtureIndex(fixtures) {
   return index;
 }
 
+/** Bind local paths to the selected catalogue, preserving exact private keys. */
+export function comparisonSeeds(entries, fixtures) {
+  const seeds = new Map();
+  let index;
+  for (const [name, path] of entries) {
+    index ??= comparisonFixtureIndex(fixtures);
+    const id = index.get(name)?.id ?? name;
+    if (seeds.has(id)) throw Error("Use one --seed ID=PATH per input");
+    seeds.set(id, path);
+  }
+  return seeds;
+}
+
 export function declaredIdentity(member) {
   return {
     ontologyIRI:
@@ -744,10 +757,16 @@ export async function resolveComparisonFixture(
   if (!isAbsolute(environment.cacheDirectory ?? "")) {
     throw new Error("An absolute comparison cache directory is required");
   }
+  // Command and load selection already bound the full seed set. A direct
+  // resolver caller needs only this document's aliases, even on a cache hit.
+  const seeds = environment.localSeeds;
+  const seed =
+    seeds?.size && (fixture.aliases?.length || fixture.benchmarkId)
+      ? comparisonSeeds(seeds, [fixture]).get(fixture.id)
+      : seeds?.get(fixture.id);
   const path = join(environment.cacheDirectory, "objects", fixture.sha256);
   if (await verifyPinnedFile(path, fixture)) return path;
 
-  const seed = environment.localSeeds?.get(fixture.id);
   if (seed !== undefined && !isAbsolute(seed)) {
     throw new Error(`Local seed path must be absolute for ${fixture.id}`);
   }
