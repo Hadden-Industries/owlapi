@@ -930,6 +930,9 @@ describe("native dependency graph contract", () => {
           "function policyVersion({policy: {schema: version}}) { return version === 2; }",
           "function scoped({plan: {schema: version}}) { return (version) => version === 2; }",
           'const policy = {protocol: "release-policy", schema: 2, strict: true};',
+          "function decode(input, {schema: v}) { return v === 2; } decode(record.plan, policy);",
+          "function nested() { function decode({schema: v}) { return (v) => v === 2; } decode(record.plan); }",
+          'function reject({schema: v}) { if (v === 2) throw Error("Recover the original revision"); } reject(record.plan);',
           "function release() { const plan = policy; const {schema} = plan; return plan.schema === 2 && schema === 2; }",
           'const ok = pin.schema === 1 && plan.scenarioVersion === 2 && profile === "normative-v1";',
         ].join("\n"),
@@ -951,6 +954,23 @@ describe("native dependency graph contract", () => {
         (file) => tree.has(file),
       );
     expect(check).not.toThrow();
+    const caller = tree.get(reader);
+    const originalHelper = tree.get(helper);
+    const testCaller = "tools/example.test.js";
+    tree.set(
+      testCaller,
+      'import {decode as read} from "../shared/helper.mjs"; read(record.plan);',
+    );
+    tree.set(
+      helper,
+      "export function decode({schema: v}) { if (v === 2) return old(); }",
+    );
+    expect(check).not.toThrow();
+    tree.set(reader, 'import "./example.test.js";');
+    expect(check).toThrow("Retired run selector: " + helper);
+    tree.delete(testCaller);
+    tree.set(reader, caller);
+    tree.set(helper, originalHelper);
     for (const [file, text, reason] of [
       ["shared/comparison-report-update.mjs", "", "Retired report adapter"],
       [
@@ -1042,6 +1062,21 @@ describe("native dependency graph contract", () => {
       [
         helper,
         "function read({plan: saved}) { if (saved?.schema === 1) return decodeOld(); }",
+        "Retired run selector",
+      ],
+      [
+        helper,
+        "function decode({schema: v}) { if (v === 2) return old(); } decode(record.plan);",
+        "Retired run selector",
+      ],
+      [
+        helper,
+        "const decode = (_, {schema: v = 3} = {}) => { const id = v; return readers[id]; }; function pass(input) { const call = decode; call(policy, input); } const saved = record.plan; pass(saved);",
+        "Run schema dispatch",
+      ],
+      [
+        helper,
+        "function decode(input) { const {schema: v} = input; if (v === 1) return old(); } decode(record.plan);",
         "Retired run selector",
       ],
       [helper, "if (plan?.schema === 2) returnOld();", "Retired run selector"],

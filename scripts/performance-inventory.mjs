@@ -2022,15 +2022,8 @@ function checkRunSchemas(files, read, regularFile) {
   }
 }
 
-function runCompatibility(node, evaluate, definition) {
-  if (
-    (node.type === "FunctionDeclaration" ||
-      node.type === "VariableDeclarator") &&
-    /^(?:readComparisonUpdate|mergeReportUpdate|reconcileAbandonedPromotion|readApiReportWorkloads|readVerifiedReportAttempt)$/u.test(
-      node.id?.name,
-    )
-  )
-    return "Retired report adapter";
+function runOrigins(source, scopeKey, evaluate, definition) {
+  const parameter = (entry) => scopeKey(source, entry.node) + ":" + entry.index;
   // Follow both the header and its schema through lexical bindings. Keep
   // unknown named headers guarded. A closed protocol literal without the
   // required t discriminator is independent of the run plan contract.
@@ -2073,6 +2066,8 @@ function runCompatibility(node, evaluate, definition) {
       if (value.type !== "Identifier") break;
       const entry = definition(value);
       if (headerName(field(boundProperty(entry?.name)))) return true;
+      if (entry?.type === "Parameter")
+        return named || (!boundProperty(entry.name) && parameter(entry));
       if (entry?.node.id?.type !== "Identifier") break;
       constant &&= entry.parent?.kind === "const";
       value = entry.node.init;
@@ -2090,11 +2085,26 @@ function runCompatibility(node, evaluate, definition) {
     if (pattern) {
       if (field(pattern) !== "schema") return false;
       const owner = boundProperty(pattern.parent);
-      return owner ? headerName(field(owner)) : header(entry.node.init);
+      if (owner) return headerName(field(owner));
+      return entry.type === "Parameter"
+        ? parameter(entry)
+        : header(entry.node.init);
     }
     return selector(entry?.node.init, seen);
   }
 
+  return { header, selector };
+}
+
+function runCompatibility(node, evaluate, selector) {
+  if (
+    (node.type === "FunctionDeclaration" ||
+      node.type === "VariableDeclarator") &&
+    /^(?:readComparisonUpdate|mergeReportUpdate|reconcileAbandonedPromotion|readApiReportWorkloads|readVerifiedReportAttempt)$/u.test(
+      node.id?.name,
+    )
+  )
+    return "Retired report adapter";
   if (
     node.type === "Identifier" &&
     /^(?:validControlsV2|controlsV2)$/u.test(node.name)
@@ -2173,6 +2183,10 @@ export function checkProducerInventory(
       throw Error("Retired report adapter: " + file);
   checkRunSchemas(files, read, regularFile);
   const compatibility = new Map();
+  // Key forwarded headers by lexical function and argument position. Resolve
+  // selectors after traversal so callers and imports can follow their callees.
+  const headerCalls = [];
+  const selectors = [];
   // Fixture guides document commands without becoming measured inputs
   // when a correctness replay also references the guide.
   const inventoryFiles = new Set([...files, ...extraGuides]);
@@ -2496,7 +2510,14 @@ export function checkProducerInventory(
           node.type === "AssignmentExpression"
         )
           dispatch.observe(source, node, imported, evaluate, definition);
+        const { header, selector } = runOrigins(
+          source,
+          scopeKey,
+          evaluate,
+          definition,
+        );
         if (!compatibility.has(source)) {
+          let origin;
           const value =
             node.type === "TemplateLiteral" ||
             (node.type === "BinaryExpression" && node.operator === "+")
@@ -2505,12 +2526,16 @@ export function checkProducerInventory(
           const reason =
             typeof value === "string" && retiredSchema.test(value)
               ? "Retired run schema dependency"
-              : runCompatibility(node, evaluate, definition);
-          if (reason)
-            compatibility.set(
-              source,
-              reason + ": " + source + ":" + node.loc.start.line,
-            );
+              : runCompatibility(node, evaluate, (candidate) => {
+                  origin = selector(candidate);
+                  return origin;
+                });
+          if (reason) {
+            const problem = reason + ": " + source + ":" + node.loc.start.line;
+            if (typeof origin === "string")
+              selectors.push({ source, origin, problem });
+            else compatibility.set(source, problem);
+          }
         }
         boundary?.observe(source, node, imported, definition);
         coverage?.observe(source, node, evaluate);
@@ -2559,6 +2584,16 @@ export function checkProducerInventory(
           const called = callTarget(source, node.callee, imported, definition);
           const scope = enclosingFunction(node);
           const caller = scopeKey(source, scope);
+          if (called)
+            node.arguments.forEach((value, index) => {
+              const origin = header(value);
+              if (origin)
+                headerCalls.push({
+                  source,
+                  origin,
+                  target: called + ":" + index,
+                });
+            });
           checks.call(source, node, caller, called, name, definition);
           dispatch.observe(
             source,
@@ -2687,9 +2722,21 @@ export function checkProducerInventory(
   for (const file of timed)
     if (!/\.test\.[cm]?js$/u.test(file) || entries.has(file)) starts.add(file);
   const scope = reachable(starts, targets);
+  const maintained = (file) =>
+    !/\.test\.[cm]?js$/u.test(file) || scope.has(file) || entries.has(file);
+  const headers = new Map();
+  for (const { source, origin, target } of headerCalls) {
+    if (!maintained(source)) continue;
+    if (!headers.has(origin)) headers.set(origin, new Set());
+    headers.get(origin).add(target);
+  }
+  // A direct header is true. Every other origin is a parameter key.
+  const supplied = reachable([true], headers);
+  for (const { source, origin, problem } of selectors)
+    if (supplied.has(origin) && !compatibility.has(source))
+      compatibility.set(source, problem);
   for (const [file, problem] of compatibility)
-    if (!/\.test\.[cm]?js$/u.test(file) || scope.has(file) || entries.has(file))
-      errors.push(problem);
+    if (maintained(file)) errors.push(problem);
   for (const [file, chain] of scope)
     for (const violation of checks.violations.get(file) ?? [])
       errors.push(violation + " via " + chain);
