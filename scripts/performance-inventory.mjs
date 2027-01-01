@@ -2564,6 +2564,7 @@ export function checkProducerInventory(
   // User Timing records a duration even if the caller reads it later via
   // an observer. Resolve the receiver as well as the method: a domain
   // object's measure() and a locally shadowed performance are unrelated.
+  const consoleTimers = new Set(["time", "timeLog", "timeEnd"]);
   function namedClockMethod(value, imported, definition) {
     const seen = new Set();
     function resolve(node) {
@@ -2610,8 +2611,7 @@ export function checkProducerInventory(
         resolve(owner) === "*"
       )
         return key;
-      if ((key === "time" || key === "timeEnd") && resolve(owner) === "console")
-        return key;
+      if (consoleTimers.has(key) && resolve(owner) === "console") return key;
       if (
         (key === "measure" || key === "mark") &&
         resolve(owner) === "performance"
@@ -2632,14 +2632,15 @@ export function checkProducerInventory(
       imported,
       definition,
     );
-    if (!["mark", "measure", "time", "timeEnd"].includes(method)) return;
+    const timer = consoleTimers.has(method);
+    if (!timer && method !== "mark" && method !== "measure") return;
     const scope = enclosingFunction(node);
     const [name, options, end] = call
       ? node.arguments.slice(1)
       : node.arguments;
-    // Console timers are consumed by timeEnd. A duplicate time keeps the
-    // first start, unlike a User Timing mark with the same label.
-    if (method === "time" || method === "timeEnd") {
+    // timeLog reads the original start without consuming it. Only timeEnd
+    // closes the timer, and duplicate starts keep the first reading.
+    if (timer) {
       const label = name ? literal(clockSource(name, definition)) : "default";
       if (typeof label !== "string") return;
       if (!timers.has(scope)) timers.set(scope, new Map());
@@ -2648,7 +2649,8 @@ export function checkProducerInventory(
         if (!active.has(label)) active.set(label, node.range[0]);
       } else {
         const start = active.get(label);
-        if (active.delete(label)) return { start };
+        if (method === "timeEnd") active.delete(label);
+        if (start !== undefined) return { start };
       }
       return;
     }

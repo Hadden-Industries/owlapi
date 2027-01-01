@@ -2186,6 +2186,15 @@ describe("native dependency graph contract", () => {
           'console.time("load"); await ' +
             loadBody +
             '; console.timeEnd("load");',
+          'console.time("load"); await ' +
+            loadBody +
+            '; console.timeLog("load", "loaded");',
+          "const timer = console; timer.time(); timer.timeLog(); await " +
+            loadBody +
+            "; timer.timeEnd();",
+          "const { timeLog: read } = console; console.time(); await " +
+            loadBody +
+            "; read();",
           'import { go } from "../other/bridge.mjs"; const timer = console; timer.time(); await go(); timer.timeEnd();',
           'const label = "load"; console.time(label); console.time("log"); console.timeEnd("log"); await ' +
             loadBody +
@@ -2290,6 +2299,12 @@ describe("native dependency graph contract", () => {
           'console.time("log"); log(); console.timeEnd("log"); await ' +
             loadBody +
             '; console.timeEnd("log");',
+          'console.time("log"); console.timeLog("log"); await ' +
+            loadBody +
+            '; console.timeLog("load");',
+          "console.time(); log(); console.timeEnd(); await " +
+            loadBody +
+            "; console.timeLog();",
           "await " + loadBody + "; console.time(); log(); console.timeEnd();",
           "await " +
             loadBody +
