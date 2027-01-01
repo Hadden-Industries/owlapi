@@ -109,7 +109,7 @@ test.each(["missing", "corrupt"])(
   },
 );
 
-test.each([false, true])(
+test.each([null, "launch", "directory"])(
   "reopen retains owner selection, changed reply %s",
   async (changed) => {
     const events = [];
@@ -124,18 +124,26 @@ test.each([false, true])(
     const owner = protectedHandoff(
       input,
       output,
-      ({ grant, dispatch }) =>
+      ({ grant, dispatch, directory }) =>
         withComparisonController(grant, async () => {
           events.push("Job");
           await writeFile(
             join(output, "attempt.json"),
             JSON.stringify(attempt),
           );
-          if (changed) dispatch.launch = "other";
+          const binding = {
+            dispatch,
+            directory,
+            installations: [],
+            acquisition: {},
+          };
+          if (changed === "launch") dispatch.launch = "other";
+          if (changed === "directory")
+            binding.directory = join(directory, "other");
           return {
             executionId: attempt.executionId,
             result: { handoffs: [] },
-            binding: { dispatch, installations: [], acquisition: {} },
+            binding,
             samples: [sample],
           };
         }),
@@ -158,6 +166,7 @@ test.each([false, true])(
     } else {
       await expect(owner.reopen()).resolves.toBe("reopened");
       expect(reconstruct.mock.calls[0][0].request.action).toBe("run");
+      expect(reconstruct.mock.calls[0][0].directory).toBe(output);
       expect(reconstruct.mock.calls[0][1].samples).toEqual([sample]);
       await expect(owner.reopen()).rejects.toThrow(
         "Missing comparison handoff",
