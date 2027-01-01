@@ -1,4 +1,8 @@
-import { comparisonJsWorker } from "./comparison-js-worker.mjs";
+import { RuntimeResolutionError } from "../performance/runtime-resolution.mjs";
+import {
+  comparisonJsWorker,
+  prepareComparisonRuntime,
+} from "./comparison-js-worker.mjs";
 import assert from "node:assert/strict";
 import { jsonEquals } from "../../scripts/canonical-json.mjs";
 import { arch, cpus, homedir, release, tmpdir } from "node:os";
@@ -253,6 +257,8 @@ async function observeJs(request, directory, environment) {
         requestPath,
         resultPath,
         comparisonLoadSettings(environment.comparisonMemory).nodeHeapMiB,
+        undefined,
+        environment.jsRuntime,
       )
     : {
         file: processExecPath,
@@ -1074,6 +1080,9 @@ export function publicLoadSampler({
           join(directory, name + "-unused.json"),
           comparisonLoadSettings(environment.comparisonMemory).nodeHeapMiB,
           performance,
+          slot.variant === "A"
+            ? environment.baselineSubject
+            : environment.jsRuntime,
         );
       } else {
         javaRequest = {
@@ -1096,6 +1105,7 @@ export function publicLoadSampler({
         environment.timeoutMs ?? 120_000,
       );
     } catch (error) {
+      if (error instanceof RuntimeResolutionError) throw error;
       result = {
         ...errorRecord(error),
         kind: "worker-error",
@@ -1344,6 +1354,7 @@ async function observeCaseSemantics({
       byteLength: observed.bytes.length,
     };
   } catch (error) {
+    if (error instanceof RuntimeResolutionError) throw error;
     js = { load: errorRecord(error) };
   }
   try {
@@ -3885,9 +3896,19 @@ async function prepareBlockWorkload(block, attempt, options, java, confirm) {
   });
   for (const entry of block.entries)
     await initializeCase(options.outputDirectory, entry);
+  const jsRuntime = await prepareComparisonRuntime(binding.installations[1]);
+  const baselineSubject =
+    binding.installations[2] &&
+    (await prepareComparisonRuntime(binding.installations[2]));
   const workload = await admitBlock(
     { ...block.invocation, attempt, ...binding },
-    { ...blockOwners(), java },
+    {
+      ...blockOwners(),
+      java,
+      prepareTimedCase(entry, settings, ...rest) {
+        return prepareTimedCase(entry, { ...settings, jsRuntime }, ...rest);
+      },
+    },
   );
   const { environment, observations, pins } = workload;
   const samples = [];
@@ -3907,7 +3928,8 @@ async function prepareBlockWorkload(block, attempt, options, java, confirm) {
         ...environment,
         timeoutMs: options.timeoutMs,
         measurement: attempt.protocols.measurement,
-        baselineSubject: binding.installations[2],
+        jsRuntime,
+        baselineSubject,
       },
       java,
       jsRequest,
@@ -3935,6 +3957,8 @@ async function prepareBlockWorkload(block, attempt, options, java, confirm) {
       return sample;
     },
     async verify() {
+      await jsRuntime.check();
+      await baselineSubject?.check();
       await workload.verify();
       await confirm();
     },
@@ -4175,6 +4199,7 @@ async function checkIsolatedSubject(slot) {
   }
   assert.equal(admitted.controlDigest, controlDigest);
   assert.equal(await admitted.verify(), identity.installed);
+  return { ...slot, runtimeEdges: admitted.runtimeEdges };
 }
 
 /** Rebuild the attempt from fixed inputs. Only the Job compiles the helper.
@@ -4198,9 +4223,11 @@ async function admitIsolated(binding, environment, prepare) {
       binding.settings,
       entries.map(({ input }) => input.id),
     );
-    if (installation) await checkIsolatedSubject(installation);
+    if (installation) return checkIsolatedSubject(installation);
   }
-  await checkLaunch();
+  const checked = await checkLaunch();
+  if (prepare && checked)
+    options.jsRuntime = await prepareComparisonRuntime(checked);
   options.localSeeds = new Map(options.localSeeds);
   options.packageDirectory = installation?.packageDirectory ?? null;
   options.consumerDirectory = installation?.consumerDirectory ?? null;
@@ -4270,6 +4297,7 @@ async function admitIsolated(binding, environment, prepare) {
   }
   async function verify() {
     await checkLaunch();
+    await options.jsRuntime?.check();
     assert.ok(
       jsonEquals(await readJson(join(output, "attempt.json")), attempt),
       "Changed isolated attempt",

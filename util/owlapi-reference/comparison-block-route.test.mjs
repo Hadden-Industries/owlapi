@@ -437,7 +437,8 @@ jest.unstable_mockModule("./comparison-oracle.mjs", () => ({
   async executeComparisonProcess(_, args, { cwd, env }) {
     expect(env).not.toHaveProperty("NODE_OPTIONS");
     expect(env).not.toHaveProperty("NODE_COMPILE_CACHE");
-    expect(args.at(-5)).toBe(
+    expect(args).toContain("--input-type=module");
+    expect(args).toContain(
       "--max-old-space-size=" + JSON.parse(args.at(-3)).nodeHeapMiB,
     );
     mkdirSync(args.at(-2) + ".completed");
@@ -451,7 +452,8 @@ jest.unstable_mockModule("./comparison-oracle.mjs", () => ({
       parsingMode: "compatible",
     });
     const name = "js-model.ofn";
-    await writeFile(join(cwd, name), "model");
+    expect(cwd).toBe(request.consumerDirectory);
+    await writeFile(join(dirname(args.at(-1)), name), "model");
     Object.assign(result, {
       networkRequests: [],
       importRequests: [],
@@ -525,7 +527,11 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
         command.options.javaInitialHeapMiB,
       );
     }
-    if (!java)
+    if (!java) {
+      expect(command.options.cwd).toBe(request.consumerDirectory);
+      expect(JSON.parse(command.args.at(-3)).consumerDirectory).toBe(
+        request.consumerDirectory,
+      );
       expect(request.consumerDirectory).toBe(
         join(
           /block-\d+-a-/u.test(sampleId)
@@ -534,6 +540,7 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
           "consumer",
         ),
       );
+    }
     expect(request.performance.sampleId).toBe(sampleId);
     if (
       (fault === "worker-error" && mode === "cold") ||

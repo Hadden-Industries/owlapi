@@ -1318,12 +1318,12 @@
       ],
       "callers": "Runner, comparison workers and verification network preload",
       "subject": "Disposable JS process",
-      "operation": "Restrict inherited variables and deny network clients",
+      "operation": "Restrict inherited variables, deny network clients and bind comparison workers to guarded consumer ESM resolution",
       "metrics": "No clock",
       "output": "Worker environment and denied calls",
       "readers": "Runner and offline verification",
       "replacement": "Shared worker isolation",
-      "parity": "Preserve the environment allowlist, compile cache denial through natural exit, admitted heap and explicit network denials.",
+      "parity": "Preserve the environment allowlist, compile cache denial through natural exit, admitted heap and explicit network denials. comparison-js-worker.test.mjs checks conditional exports and rejects missing, incorrect and lazy dependency edges.",
       "retirement": "Keep while isolated workers or verification require these controls."
     },
     {

@@ -569,6 +569,7 @@ export async function admitBatchSources({
     for (const { plan } of sources) verifyBatchSubject(plan, comparisonSubject);
   const { packageDirectory, consumerDirectory } = first;
   const selected = {
+    installation: first,
     packageDirectory,
     consumerDirectory,
     identity: comparisonSubject ?? first.plan.packages[0],

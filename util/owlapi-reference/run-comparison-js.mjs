@@ -549,17 +549,19 @@ function observeManchesterLiteral(api, request) {
   return observation;
 }
 
-async function observe(request, directory) {
+async function observe(request, directory, protection, sampleBenchmarkMemory) {
   if (request.scenario === "api-benchmarks") {
-    const { sampleBenchmarkMemory } =
-      await import("../benchmark-owlapi-java-parity.mjs");
-    await sampleBenchmarkMemory(request);
+    await sampleBenchmarkMemory({
+      ...request,
+      resolveImport: protection?.resolveImport,
+    });
     return null;
   }
   const includeManchesterRenderer =
     request.scenario === "large-literal-rendering";
   const api = await loadPublicApi({
     ...request,
+    resolveImport: protection?.resolveImport,
     includeManchesterRenderer,
     includeSearch: Boolean(request.queryBehavior),
     includeLocality: Boolean(request.localityBehavior),
@@ -584,6 +586,7 @@ async function observe(request, directory) {
     (key) => request[key],
   );
   if (publicOperation) {
+    if (protection) throw Error("Unexpected controlled operation");
     const networkRequests = [];
     globalThis.fetch = async (input) => {
       networkRequests.push(String(input));
@@ -596,7 +599,12 @@ async function observe(request, directory) {
   }
   if (includeManchesterRenderer) return observeManchesterLiteral(api, request);
   if (request.literal) return observeLargeLiteral(api, request);
-  const prepared = prepareComparisonLoad(api, request, directory);
+  const prepared = prepareComparisonLoad(
+    api,
+    request,
+    directory,
+    protection?.attempts,
+  );
   if (request.performance) {
     await sampleLoad(request, prepared, directory);
     return null;
@@ -740,32 +748,55 @@ async function observe(request, directory) {
   return result;
 }
 
-const args = process.argv.slice(2);
-const [requestPath, resultPath] = args.slice(-2);
-const request = JSON.parse(await readFile(requestPath, "utf8"));
-const { executionId, caseId } = request;
-if (![executionId, caseId].every((value) => /^[0-9a-f]{64}$/u.test(value)))
-  throw new Error("Invalid comparison execution or case identity");
-if (args.length !== 2) {
-  if (args.length !== 3) throw Error("Invalid comparison worker binding");
-  const { protectComparisonJs } = await import("./comparison-js-worker.mjs");
-  await protectComparisonJs(JSON.parse(args[0]), requestPath, request);
-}
-const result = await observe(request, dirname(resultPath));
-if (result !== null) {
-  const artifact = await publishComparisonJson(
+// Direct correctness and V8 preload launches retain their two-argument entry.
+if (import.meta.main) await run();
+
+export async function run(resolveImport, consumerURL) {
+  const args = process.argv.slice(2);
+  const [requestPath, resultPath] = args.slice(-2);
+  const request = JSON.parse(await readFile(requestPath, "utf8"));
+  const { executionId, caseId } = request;
+  if (![executionId, caseId].every((value) => /^[0-9a-f]{64}$/u.test(value)))
+    throw new Error("Invalid comparison execution or case identity");
+  // Load trusted harness code before restricting subsequent imports.
+  const sampleBenchmarkMemory =
+    request.scenario === "api-benchmarks"
+      ? (await import("../benchmark-owlapi-java-parity.mjs"))
+          .sampleBenchmarkMemory
+      : undefined;
+  let protection;
+  if (args.length !== 2 || resolveImport) {
+    if (args.length !== 3) throw Error("Invalid comparison worker binding");
+    const { protectComparisonJs } = await import("./comparison-js-worker.mjs");
+    protection = await protectComparisonJs(
+      JSON.parse(args[0]),
+      requestPath,
+      request,
+      resolveImport,
+      consumerURL,
+    );
+  }
+  const result = await observe(
+    request,
     dirname(resultPath),
-    basename(resultPath),
-    { ...result, executionId },
+    protection,
+    sampleBenchmarkMemory,
   );
-  process.stdout.write(
-    JSON.stringify({
-      schemaVersion: 1,
-      caseId,
-      executionId,
-      stage: "js-load",
-      byteLength: artifact.byteLength,
-      sha256: artifact.sha256,
-    }) + "\n",
-  );
+  if (result !== null) {
+    const artifact = await publishComparisonJson(
+      dirname(resultPath),
+      basename(resultPath),
+      { ...result, executionId },
+    );
+    process.stdout.write(
+      JSON.stringify({
+        schemaVersion: 1,
+        caseId,
+        executionId,
+        stage: "js-load",
+        byteLength: artifact.byteLength,
+        sha256: artifact.sha256,
+      }) + "\n",
+    );
+  }
 }

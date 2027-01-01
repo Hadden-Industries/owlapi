@@ -1,6 +1,9 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { delimiter, isAbsolute, join } from "node:path";
-import { comparisonJsWorker } from "./comparison-js-worker.mjs";
+import {
+  comparisonJsWorker,
+  prepareComparisonRuntime,
+} from "./comparison-js-worker.mjs";
 import {
   BEHAVIOR_PROFILES,
   BENCHMARK_DEFINITIONS,
@@ -634,6 +637,7 @@ export async function* prepareBenchmarkMemory({
   const { worker: javaWorker, timeout } =
     await reference.compileMemoryWorker(javaPath);
   const fixtureSpec = structuredClone(benchmarkFixtureSpec(fixtures));
+  let runtime;
   for (const trial of trials) {
     const { input, engine, identity } = trial;
     const java = engine === "java";
@@ -664,6 +668,11 @@ export async function* prepareBenchmarkMemory({
       }) + "\n",
     );
     await writeFile(requestPath, bytes, java ? undefined : { flag: "wx" });
+    if (!java)
+      runtime ??= await prepareComparisonRuntime(
+        selected.installation,
+        join(fixtures.rootDir, "cold-runtime.json"),
+      );
     let ready = true;
     let completed = false;
     async function check() {
@@ -694,6 +703,8 @@ export async function* prepareBenchmarkMemory({
                     requestPath,
                     join(fixtures.rootDir, "unused.json"),
                     nodeHeapMiB,
+                    undefined,
+                    runtime,
                   ),
             identity,
             "cold",
@@ -714,6 +725,7 @@ export async function* prepareBenchmarkMemory({
         },
       };
       if (!completed) throw Error("Incomplete API memory trial");
+      if (!java) await runtime.check();
       await check();
     } finally {
       ready = false;

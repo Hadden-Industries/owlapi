@@ -14,7 +14,7 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { tmpdir, totalmem } from "node:os";
 import * as locks from "../../scripts/comparison-host-lock.mjs";
 import * as job from "./comparison-job.mjs";
@@ -22,7 +22,8 @@ import * as workers from "./comparison-performance.mjs";
 import * as oracle from "./comparison-oracle.mjs";
 import * as subject from "../performance/subject.mjs";
 import * as runtime from "../performance/runtime-index.mjs";
-import { sha256 } from "./comparison-evidence.mjs";
+import { RuntimeResolutionError } from "../performance/runtime-resolution.mjs";
+import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 
 let root, fault;
 const calls = [];
@@ -39,8 +40,9 @@ jest.unstable_mockModule("../../scripts/comparison-host-lock.mjs", () => ({
 jest.unstable_mockModule("../performance/process-qos.mjs", () => ({
   observeProcessQos: async () => "power-throttling-control/state=0/0",
 }));
-const installed = sha256("installed");
+const installed = comparisonIdentity([]);
 const admission = {
+  runtimeEdges: [],
   controlDigest: sha256("controls"),
   verify: async () => installed,
 };
@@ -51,6 +53,7 @@ const coordinate = {
 };
 jest.unstable_mockModule("../performance/runtime-index.mjs", () => ({
   ...runtime,
+  verifiedRuntimeFiles: async () => [],
   readConsumerControls: async () => ({}),
 }));
 jest.unstable_mockModule("../performance/subject.mjs", () => ({
@@ -110,10 +113,15 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
       expect(worker.options.env).not.toHaveProperty("NODE_OPTIONS");
       expect(worker.options.env).not.toHaveProperty("NODE_COMPILE_CACHE");
       expect(worker.args).toContain("--max-old-space-size=2048");
+      expect(worker.options.cwd).toBe(request.consumerDirectory);
+      expect(request).not.toHaveProperty("runtimeIndex");
+      expect(request).not.toHaveProperty("runtimeEdges");
       expect(worker.args.includes("--heap-prof")).toBe(
         performance.allocationProfile,
       );
       expect(worker.guard.check).toEqual(expect.any(Function));
+      if (fault === "resolution")
+        throw new RuntimeResolutionError("Rejected runtime edge");
     } else {
       expect(worker.guard).toBeUndefined();
     }
@@ -170,7 +178,9 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
     if (performance.allocationProfile) {
       for (const suffix of ["-load.heapprofile", ".heapprofile"]) {
         const name = sampleId + suffix;
-        await writeFile(join(worker.options.cwd, name), name);
+        const directory = dirname(worker.args.at(-2));
+        expect(worker.args).toContain("--heap-prof-dir=" + directory);
+        await writeFile(join(directory, name), name);
         if (suffix.startsWith("-"))
           sample.allocationProfile = {
             name,
@@ -517,6 +527,7 @@ windows("isolated protected owner", () => {
   });
   test.each([
     ["interrupt", /Job interrupted/],
+    ["resolution", /Rejected runtime edge/],
     ["slot", /Measurement worker roster/],
     ["request", /Changed isolated worker request/],
     ["request-bytes", /Changed JVM request/],
@@ -535,7 +546,7 @@ windows("isolated protected owner", () => {
     expect(files.every((file) => file.endsWith(".partial.jsonl"))).toBe(true);
     const host = await json(join(root, "out", "measurement-host.json"));
     expect(host.original.launch).toBe(
-      kind === "interrupt" || kind === "request-bytes"
+      kind === "interrupt" || kind === "request-bytes" || kind === "resolution"
         ? "interrupted"
         : "exited",
     );

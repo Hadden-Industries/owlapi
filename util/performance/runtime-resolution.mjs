@@ -119,6 +119,7 @@ export function guardRuntimeResolution(
   reject,
   consumerURL,
   resolveImport,
+  functionalWitness = false,
 ) {
   if (resolutionMethod !== "indexed" && resolutionMethod !== "physical")
     throw new RuntimeResolutionError("Unknown runtime resolution method");
@@ -144,6 +145,14 @@ export function guardRuntimeResolution(
     "../owlapi-reference/comparison-public-api.mjs",
     import.meta.url,
   ).href;
+  // Only the untimed Functional witness imports its fixed internal storer
+  // modules directly. It checks containment before issuing each file URL.
+  const witnessURL =
+    functionalWitness &&
+    new URL(
+      "../owlapi-reference/comparison-functional-witness.mjs",
+      import.meta.url,
+    ).href;
   const publicEntries = new Set();
   let resolving;
 
@@ -167,6 +176,8 @@ export function guardRuntimeResolution(
     if (parentURL === consumerURL && resolving === specifier) return true;
     const target = owner(url);
     if (!target) return false;
+    if (functionalWitness && parentURL === witnessURL)
+      return target === subject && specifier === url;
     if (parentURL === loaderURL)
       return target === subject && specifier === url && publicEntries.has(url);
     const caller = owner(parentURL, true);

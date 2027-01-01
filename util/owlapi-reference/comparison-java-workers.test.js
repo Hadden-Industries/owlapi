@@ -87,8 +87,12 @@ jest.unstable_mockModule("./comparison-job.mjs", () => ({
   comparisonNodeHeapFlag: jest.fn(),
 }));
 jest.unstable_mockModule("../performance/runtime-index.mjs", () => ({
-  verifiedRuntimeFiles: jest.fn(),
-  writeRuntimeIndex: jest.fn(),
+  verifiedRuntimeFiles: async () => [],
+  async writeRuntimeIndex(path, directories, runtimeEdges) {
+    const bytes = JSON.stringify({ directories, runtimeEdges });
+    await writeFile(path, bytes, { flag: "wx" });
+    return { path, sha256: sha256(bytes) };
+  },
 }));
 jest.unstable_mockModule("../benchmark-owlapi-java-parity.mjs", () => ({
   BEHAVIOR_PROFILES: [profile],
@@ -423,7 +427,7 @@ const runGroup = () =>
         protocol,
       }))
         await trial.launch();
-      throw Error("Expected interrupted worker");
+      throw Error("Completed cold roster");
     },
   );
 
@@ -568,16 +572,54 @@ memoryTest(
   },
 );
 
+function installedSelection() {
+  const selected = {
+    identity: { version: "selected" },
+    consumerDirectory: join(root, "consumer"),
+    packageDirectory: join(root, "consumer", "node_modules", "owlapi"),
+  };
+  selected.installation = {
+    ...selected,
+    plan: { packages: [{ installed: comparisonIdentity([]) }] },
+    runtimeEdges: [],
+  };
+  environment.benchmarkSubject = () => selected;
+  environment.nodeHeapMiB = 768;
+  return selected;
+}
+
+memoryTest(
+  "checks the physical installation after each successful cold JS trial",
+  async () => {
+    installedSelection();
+    sample.mockImplementation((worker, identity) => {
+      const reading = coldReading(worker, identity);
+      if (worker.file === process.execPath)
+        for (const row of reading.checkpoints)
+          Object.assign(row, { externalBytes: 3, arrayBufferBytes: 1 });
+      return reading;
+    });
+    try {
+      await expect(runGroup()).rejects.toThrow("Completed cold roster");
+      const calls = sample.mock.calls.filter(
+        ([worker]) => worker.file === process.execPath,
+      );
+      expect(calls.length).toBeGreaterThan(1);
+      expect(new Set(calls.map(([worker]) => worker.args.at(-2))).size).toBe(
+        calls.length,
+      );
+    } finally {
+      sample.mockImplementation(async () => {
+        throw Error("interrupted sample");
+      });
+    }
+  },
+);
+
 memoryTest(
   "rotates to the installed JS worker and stops on a bad checkpoint",
   async () => {
-    const selected = {
-      identity: { version: "selected" },
-      consumerDirectory: join(root, "consumer"),
-      packageDirectory: join(root, "package"),
-    };
-    environment.benchmarkSubject = () => selected;
-    environment.nodeHeapMiB = 768;
+    const selected = installedSelection();
     sample
       .mockImplementationOnce(coldReading)
       .mockImplementationOnce(coldReading);
@@ -598,7 +640,9 @@ memoryTest(
     ]);
     expect(worker.options.env).not.toHaveProperty("NODE_OPTIONS");
     expect(worker.options.env).not.toHaveProperty("NODE_COMPILE_CACHE");
-    expect(worker.args.at(-5)).toBe("--max-old-space-size=768");
+    expect(worker.args).toContain("--max-old-space-size=768");
+    expect(worker.args).toContain("--input-type=module");
+    expect(worker.options.cwd).toBe(selected.consumerDirectory);
     expect(worker.args.at(-4)).toBe(
       fileURLToPath(new URL("./run-comparison-js.mjs", import.meta.url)),
     );
