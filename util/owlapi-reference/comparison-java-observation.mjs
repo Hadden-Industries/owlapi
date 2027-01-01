@@ -6,6 +6,22 @@ const MiB = 1024 ** 2;
 const positive = (n) => Number.isSafeInteger(n) && n > 0;
 const digest = (id) => typeof id === "string" && /^[a-f0-9]{64}$/u.test(id);
 
+// A normal worker can time a refusal without loading an ontology. A source
+// acquisition refusal may have no nested manager interval. Authenticate both
+// clocks before use. Interval validity and report eligibility remain separate.
+export function javaLoadReceipt(sample) {
+  const timedRefusal =
+    sample.kind === "sample" &&
+    sample.status === "failed" &&
+    [sample.refusalNanos, sample.sourceToLoadRefusalNanos].some(
+      (times) => Array.isArray(times) && times.length > 0,
+    );
+  if (sample.status !== "completed" && !timedRefusal) return undefined;
+  return sample.kind === "sample" && sample.networkAttempts === 0
+    ? "settings"
+    : "pin";
+}
+
 function requireObservation(ok) {
   if (!ok) throw Error("Invalid comparison JVM observation");
 }

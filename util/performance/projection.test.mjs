@@ -1370,6 +1370,17 @@ async function blockFixture(mixed, adverse) {
         axioms: 6,
       };
       const attachment = {};
+      if (java && adverse === "refusal") {
+        delete sample.axioms;
+        attachment.failure = { category: "UnloadableImportException" };
+        Object.assign(sample, {
+          status: "failed",
+          phase: "public-load",
+          ...attachment.failure,
+          wallNanos: [],
+          refusalNanos: [7],
+        });
+      }
       if (failed) {
         delete sample.networkAttempts;
         delete sample.wallNanos;
@@ -1555,6 +1566,7 @@ test.each([
   [true, "cold"],
   [true, "all"],
   [true, "failed"],
+  [true, "refusal"],
 ])(
   "drained block retains the interrupted predecessor and failed reserve without credit (mixed %s, adverse %s)",
   async (mixed, adverse) => {
@@ -1570,8 +1582,8 @@ test.each([
     expect(result.records.at(-1).receipt.reserve).toBe("failed");
     if (mixed) {
       expect(result.records.at(-1).workers.map((w) => w.jvm)).toEqual([
-        adverse === "none" ? effective : undefined,
-        ["none", "cold"].includes(adverse) ? effective : undefined,
+        ["none", "refusal"].includes(adverse) ? effective : undefined,
+        ["none", "cold", "refusal"].includes(adverse) ? effective : undefined,
       ]);
     }
     if (pins.length) {

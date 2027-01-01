@@ -565,6 +565,20 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
         command.options.javaInitialHeapMiB,
       );
     }
+    if (java && fault === "timed-refusal")
+      return {
+        caseId,
+        executionId,
+        sampleId,
+        kind: "sample",
+        status: "failed",
+        networkAttempts: 0,
+        category: "UnloadableImportException",
+        phase: "public-load",
+        refusalNanos: [7],
+        wallNanos: [],
+        checkpoints: [],
+      };
     if (!java) {
       expect(command.options.cwd).toBe(request.consumerDirectory);
       expect(JSON.parse(command.args.at(-3)).consumerDirectory).toBe(
@@ -653,6 +667,7 @@ jest.unstable_mockModule("node:os", () => ({
   tmpdir: () => (fault === "completion-error" ? root : tmpdir()),
 }));
 const {
+  publicLoadSampler,
   runBlockCampaign,
   runComparison,
   reopenProtectedBlock,
@@ -685,6 +700,53 @@ const selection = (directory, envelope, scenario) => [
   "1",
 ];
 const { readRun, planDigest } = await import("../performance/records.mjs");
+test("the public sampler retains the actual JVM pin for timed failures", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "timed-refusal-"));
+  try {
+    events = [];
+    fault = "timed-refusal";
+    const { compileComparisonOracle } = await import("./comparison-oracle.mjs");
+    const request = { caseId: sha256("case"), executionId: sha256("run") };
+    const sampler = publicLoadSampler({
+      directory,
+      environment: { measurement: true, comparisonMemory: { limits: {} } },
+      java: await compileComparisonOracle({}),
+      nativeRequest: request,
+      jsRequest: request,
+      block: true,
+    });
+    const retained = [];
+    const sampleId = "java-warm-0";
+    const sample = await sampler(
+      {
+        caseId: request.caseId,
+        sampleId,
+        mode: "warm",
+        engine: "java",
+        protocol: { repetitions: 1, warmups: 0 },
+      },
+      (pin, settings) => retained.push({ pin, settings }),
+    );
+    expect(sample).toMatchObject({ status: "failed", refusalNanos: [7] });
+    expect(retained).toHaveLength(1);
+    const [{ pin, settings }] = retained;
+    expect(settings.maxHeapBytes).toBe(768 * 1024 ** 2);
+    expect(pin).toEqual(
+      await read(join(directory, sampleId + "-jvm-pin.json")),
+    );
+    const file = join(directory, sampleId + "-request.json");
+    expect(pin.requestSha256).toBe(sha256(await readFile(file)));
+    expect(pin.pin).toEqual({
+      ...request,
+      sampleId,
+      pid: 101,
+      sha256: sha256(await readFile(file + ".101.jvm.json")),
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 const windows = process.platform === "win32" ? test : test.skip;
 windows(
   "profile references require the private signed block and retain only compatible manager owners",

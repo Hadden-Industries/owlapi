@@ -52,8 +52,14 @@ function launch(
   code = 0,
   mode = "warm",
   stream,
+  timings,
 ) {
-  const sample = JSON.stringify({ ...identity, kind: "sample", status });
+  const sample = JSON.stringify({
+    ...identity,
+    kind: "sample",
+    status,
+    ...timings,
+  });
   const script = `
     require("node:fs").writeFileSync(process.argv[1], String(process.pid));
     console.log(JSON.stringify(${sample}));
@@ -68,7 +74,7 @@ function launch(
   );
 }
 
-test("only successful direct completion hands off a PID, without reading inside the worker window", async () => {
+test("direct completion hands off a PID, without reading inside the worker window", async () => {
   const observer = javaWorkerObservation(path, expected);
   let pid;
   const sample = await launch((value) => {
@@ -100,10 +106,27 @@ test("only successful direct completion hands off a PID, without reading inside 
   await expect(replay()).rejects.toThrow(/Changed private/);
 }, 15000);
 
-test("no PID for refusals, nonzero exits or incomplete checkpoints", async () => {
+test("timed refusal hands off the actual PID only after a normal exit", async () => {
+  const seen = [];
+  const run = (code) =>
+    launch((pid) => seen.push(pid), "failed", code, "warm", undefined, {
+      phase: "public-load",
+      category: "UnloadableImportException",
+      networkAttempts: 0,
+      wallNanos: [],
+      refusalNanos: [7],
+    });
+  await expect(run(1)).rejects.toThrow(/incomplete/);
+  expect(seen).toEqual([]);
+  expect((await run(0)).refusalNanos).toEqual([7]);
+  expect(seen).toEqual([Number(await readFile(path, "utf8"))]);
+}, 30000);
+
+test("no PID for untimed failures, nonzero exits or incomplete checkpoints", async () => {
   const seen = [];
   const save = (pid) => seen.push(pid);
   await launch(save, "refused");
+  await launch(save, "failed");
   await expect(launch(save, "completed", 1)).rejects.toThrow(/incomplete/);
   await expect(launch(save, "completed", 0, "cold")).rejects.toThrow(
     /OS observations/,
@@ -288,6 +311,21 @@ test("reopen all Java phases against private originals in launch order", async (
     settings,
     settings,
   ]);
+  Object.assign(samples[1], { status: "failed", refusalNanos: [7] });
+  Object.assign(samples[2], {
+    status: "failed",
+    refusalNanos: [],
+    sourceToLoadRefusalNanos: [9],
+  });
+  samples[0].networkAttempts = 1;
+  turns.splice(1, 0, { slot: { engine: "java" } });
+  samples.splice(1, 0, { kind: "worker-error", status: "failed" });
+  const sparse = await reopen();
+  expect(Object.keys(sparse)).toEqual(["2", "3", "4"]);
+  expect(sparse.slice(2)).toStrictEqual([settings, settings, settings]);
+  const [missing] = evidence.pins.splice(1, 1);
+  await expect(reopen()).rejects.toThrow(/Changed JVM pin/);
+  evidence.pins.splice(1, 0, missing);
   evidence.pins.reverse();
   await expect(reopen()).rejects.toThrow();
   evidence.pins.reverse();

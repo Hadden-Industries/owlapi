@@ -92,6 +92,7 @@ import {
   oracleLockPath,
   oracleVersion,
 } from "./comparison-oracle.mjs";
+import { javaLoadReceipt } from "./comparison-java-observation.mjs";
 import {
   javaLoadExpected,
   javaWorkerObservation,
@@ -1119,7 +1120,8 @@ export function publicLoadSampler({
       result.workerWindow = { startedAtMs, finishedAtMs: Date.now() };
       // Evidence failures must escape the worker-error conversion. Never
       // include file verification in the observed process window.
-      if (observer && result.status === "completed") {
+      const receipt = observer && javaLoadReceipt(result);
+      if (receipt) {
         const bytes = await readFile(join(directory, name + "-request.json"));
         assert.ok(
           bytes.equals(ontologyRequestBytes(javaRequest)),
@@ -1135,12 +1137,7 @@ export function publicLoadSampler({
             retained,
           );
         });
-        retainJvm(
-          retained,
-          result.kind === "sample" && result.networkAttempts === 0
-            ? settings
-            : undefined,
-        );
+        retainJvm(retained, receipt === "settings" ? settings : undefined);
       }
       await publishComparisonJson(directory, name + "-observed.json", {
         ...blockLaunchReceipt(result),

@@ -76,7 +76,10 @@ import {
   recordedComparisonLimits,
   recordedLoadLimits,
 } from "../owlapi-reference/comparison-envelopes.mjs";
-import { validateJavaSettings } from "../owlapi-reference/comparison-java-observation.mjs";
+import {
+  javaLoadReceipt,
+  validateJavaSettings,
+} from "../owlapi-reference/comparison-java-observation.mjs";
 import { comparisonJobMemory } from "../owlapi-reference/comparison-measurement.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 const schemaPath = "../../docs/performance/readings/run-3.schema.json";
@@ -420,13 +423,11 @@ function memoryWorkerBytes(plan) {
 function checkWorkerJvm(row, plan, engine) {
   const { observation } = row;
   const sample = observation?.sample ?? row.sample;
-  const completed = observation
-    ? sample.kind === "sample" &&
-      sample.status === "completed" &&
-      sample.networkAttempts === 0
+  const needsSettings = observation
+    ? javaLoadReceipt(sample) === "settings"
     : row.status === (nativeProtocol(plan) ? "loaded" : "completed");
   const limits = workerJvmLimits(plan);
-  const required = !!limits && engine === "java" && completed;
+  const required = !!limits && engine === "java" && needsSettings;
   if (Object.hasOwn(row, "jvm") !== required)
     throw Error("Missing or unexpected worker JVM settings");
   if (!required) return;

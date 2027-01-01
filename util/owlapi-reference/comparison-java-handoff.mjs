@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import { jsonEquals } from "../../scripts/canonical-json.mjs";
 import { sha256 } from "./comparison-evidence.mjs";
 import {
+  javaLoadReceipt,
   observedJavaSettings,
   readJavaObservation,
 } from "./comparison-java-observation.mjs";
@@ -92,7 +93,8 @@ export async function reopenLoadJvms(output, turns, samples, memory, evidence) {
   const settings = [];
   for (const [i, { slot }] of turns.entries()) {
     const sample = samples[i];
-    if (slot.engine !== "java" || sample.status !== "completed") continue;
+    const receipt = slot.engine === "java" && javaLoadReceipt(sample);
+    if (!receipt) continue;
     const { caseId, sampleId } = slot;
     assert.match(caseId, /^[a-f0-9]{64}$/u);
     assert.match(sampleId, /^[a-zA-Z0-9_-]{1,128}$/u);
@@ -123,8 +125,7 @@ export async function reopenLoadJvms(output, turns, samples, memory, evidence) {
       javaVmName,
     );
     const value = await readPinnedJavaSettings(path, expected, pin);
-    if (sample.kind === "sample" && sample.networkAttempts === 0)
-      settings[i] = value;
+    if (receipt === "settings") settings[i] = value;
   }
   assert.equal(index, pins.length, "Unexpected private JVM pins");
   return settings;

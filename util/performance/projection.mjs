@@ -5,6 +5,7 @@
  * Never derive that pin or the tip from projected files or their metadata.
  */
 import {
+  javaLoadReceipt,
   observedJavaSettings,
   validateJavaObservation,
 } from "../owlapi-reference/comparison-java-observation.mjs";
@@ -162,13 +163,11 @@ function take(files, purpose) {
 // identities (including sparse block positions) and the portable heap bounds.
 function checkJava(record, files, prefix = "") {
   const { plan, cases, run, workers } = record;
-  // The controller pins every completed Java load, even if a network
-  // attempt disqualifies its settings. Keep the full launch order.
+  // Preserve pin order even when network attempts disqualify settings.
   const rows = workers.filter(
     ({ jvm, observation }) =>
       jvm ||
-      (observation?.engine === "java" &&
-        observation.sample.status === "completed"),
+      (observation?.engine === "java" && javaLoadReceipt(observation.sample)),
   );
   if (!rows.length) return;
   const load = !!rows[0].observation;

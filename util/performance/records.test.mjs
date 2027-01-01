@@ -591,7 +591,7 @@ it("checks each grouped cold launch against its own effective maximum", async ()
   expect(replay).toThrow(/exceeds JVM heap/);
 });
 
-it("keeps settings off adverse Java loads and requires them on success", async () => {
+it("requires JVM settings for clean timings, including public refusals", async () => {
   const { schedule, rows, dispatch } = await comparisonExample(true);
   const header = blockHeaders(schedule, rows, dispatch)[2];
   const turns = blockDispatch(schedule, rows);
@@ -616,6 +616,23 @@ it("keeps settings off adverse Java loads and requires them on success", async (
     replay({ ...observedJvm, maxHeapBytes: 512 * 1024 ** 2 }),
   ).toThrow(/JVM observation/);
   sample.networkAttempts++;
+  replay();
+  expect(() => replay(observedJvm)).toThrow(/worker JVM/);
+  delete sample.axioms;
+  Object.assign(sample, {
+    status: "failed",
+    phase: "public-load",
+    category: "UnloadableImportException",
+    wallNanos: [],
+    refusalNanos: [7],
+  });
+  replay();
+  expect(() => replay(observedJvm)).toThrow(/worker JVM/);
+  sample.networkAttempts = 0;
+  expect(() => replay()).toThrow(/worker JVM/);
+  replay(observedJvm);
+  delete sample.networkAttempts;
+  delete sample.refusalNanos;
   replay();
   expect(() => replay(observedJvm)).toThrow(/worker JVM/);
 });
