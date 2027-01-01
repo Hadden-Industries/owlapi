@@ -7,29 +7,64 @@ import { BENCHMARK_DEFINITIONS } from "../benchmark-owlapi-java-parity.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { groupedMedian } from "../owlapi-reference/comparison-statistics.mjs";
 import { reopenBatchJava } from "./batch-java.mjs";
-import { readRun } from "./records.mjs";
+import { readRun, readSelectedRuns } from "./records.mjs";
 
-export async function readBatchSuite(
-  path,
-  { run, digest, sha256, jdk, javaVmName, javaSha256 },
+export async function readBatchSuite(path, link, expectedJava) {
+  const record = await readRun(path);
+  assert.equal(basename(path), link.run + ".jsonl", "Different batch filename");
+  return replayBatch(dirname(path), record, link, expectedJava);
+}
+
+/** Reconcile all named receipts before consuming any samples or JVM pins. */
+export async function readBatchSelection(
+  directory,
+  timed,
+  cold,
+  reference,
   expectedJava,
 ) {
-  const record = await readRun(path);
-  const { plan, cases, workers, end } = record;
+  const links = [...timed, ...cold];
+  const records = readSelectedRuns(
+    directory,
+    links.map(({ run }) => run),
+  );
+  const selected = [];
+  for (const [i, record] of records.entries()) {
+    const link = { ...links[i], ...reference };
+    if (i < timed.length)
+      selected.push({
+        record,
+        suite: await replayBatch(directory, record, link, expectedJava),
+      });
+    else {
+      checkReceipt(record, link, "api-memory/1");
+      await reopenBatchJava(directory, record, reference, link.javaSha256);
+      selected[i - timed.length].memory = record;
+    }
+  }
+  return selected;
+}
+
+function checkReceipt(record, { run, digest, sha256 }, protocol) {
+  const { plan, end } = record;
   assert.equal(plan.schema, 3);
   assert.equal(plan.mode, "standalone");
-  assert.equal(plan.protocol, "api-batch/1");
+  assert.equal(plan.protocol, protocol);
   assert.equal(record.run.run, run, "Different batch run");
-  assert.equal(basename(path), run + ".jsonl", "Different batch filename");
   assert.equal(record.run.plan, digest, "Different batch selection");
   assert.equal(end.sha256, sha256, "Different batch evidence");
   assert.equal(end.state, "complete", "Interrupted API batch");
+}
+
+async function replayBatch(directory, record, link, expectedJava) {
+  checkReceipt(record, link, "api-batch/1");
+  const { jdk, javaVmName, javaSha256 } = link;
+  const { plan, cases, workers } = record;
   assert.equal(workers.length, 1);
   const [worker] = workers;
   assert.equal(worker.status, "completed", "Unsuccessful API batch");
 
-  // readRun has verified the bindings, ordered phase counts, native units
-  // and clock bounds. Resolve labels only for the exact canonical roster.
+  // Resolve labels only for the exact canonical roster.
   const { workloadIds, runCount, behaviorProfileId, node } =
     cases[0].definition;
   const groups = BENCHMARK_DEFINITIONS.filter(({ id }) =>
@@ -59,7 +94,7 @@ export async function readBatchSuite(
     assert.ok(jdk?.version, "Missing admitted JDK");
     assert.equal(comparisonIdentity(jdk), subject.jdkSha256, "Different JDK");
   }
-  await reopenBatchJava(dirname(path), record, { jdk, javaVmName }, javaSha256);
+  await reopenBatchJava(directory, record, { jdk, javaVmName }, javaSha256);
   const results = worker.phases.map(
     ({ id, verificationCount, firstUseWallMs, measurements }, index) => ({
       id,

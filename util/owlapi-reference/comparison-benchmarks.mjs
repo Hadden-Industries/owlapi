@@ -866,19 +866,12 @@ export async function runBenchmarkComparison(
     if (!links)
       throw Error("API verification requires sealed comparison links");
     const header = await links.readLinkedHeader(output);
-    links.preflightLinkedRuns();
-    const { identity: subject } = await environment.benchmarkSubject();
-    const fixtureSha256 = await withBenchmarkFixtures(
-      definitions[0],
-      null,
-      benchmarkFixtureDigest,
-    );
     return links.verifyLinkedComparison(header, {
       output,
       entries,
       environment,
-      subject,
-      fixtureSha256,
+      fixtureDigest: () =>
+        withBenchmarkFixtures(definitions[0], null, benchmarkFixtureDigest),
       mode,
       coldSamples,
       baselinePath,

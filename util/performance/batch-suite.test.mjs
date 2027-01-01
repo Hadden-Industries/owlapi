@@ -103,6 +103,7 @@ jest.unstable_mockModule("./batch-plan.mjs", () => ({
 }));
 jest.unstable_mockModule("./batch-reader.mjs", () => ({
   readBatchSuite: replay,
+  readBatchSelection: jest.fn(),
 }));
 const originalBaseline = await import("./batch-baseline.mjs");
 jest.unstable_mockModule("./batch-baseline.mjs", () => ({

@@ -35,7 +35,7 @@ import {
   batchTimeoutMs,
   planBatchTrial,
 } from "./batch-plan.mjs";
-import { readBatchSuite } from "./batch-reader.mjs";
+import { readBatchSelection } from "./batch-reader.mjs";
 import { releasedJavaIdentity } from "./plan.mjs";
 import { planDigest } from "./records.mjs";
 
@@ -170,6 +170,36 @@ async function openSelection(path, digest, allowSeed = false) {
   return selection;
 }
 
+async function pinnedSource(path, implicit, digest) {
+  assert.ok(isAbsolute(path));
+  const selection = await openSelection(path, digest, true);
+  if (selection) return { selection };
+  // A missing-only request that already had all rows made no new links.
+  if (implicit) {
+    const current = await optional(path);
+    if (!current || sha256(current) !== digest)
+      return readSeed(undefined, digest);
+  }
+  return readSeed(path, digest);
+}
+
+/** Resolve pinned snapshots before verification can install or generate inputs.
+ * Implicit frozen and seed-only comparisons have no run links. */
+export async function preflightBaselineLinks(
+  path,
+  directory,
+  digest,
+  implicit,
+) {
+  assert.match(digest, /^[a-f0-9]{64}$/u);
+  if (path === undefined) {
+    readSeed(undefined, digest);
+    return;
+  }
+  const { selection } = await pinnedSource(path, implicit, digest);
+  if (selection) await replay(path, directory, selection);
+}
+
 async function replay(path, directory, selection) {
   const { runtime, subject, seed, links } = selection;
   const original =
@@ -189,15 +219,21 @@ async function replay(path, directory, selection) {
       ...(javaSha256 !== undefined && { javaSha256 }),
     });
     assert.match(run, /^\d{8}T\d{6}Z-[a-f0-9]{8}$/);
-    const suite = await readBatchSuite(
-      join(directory, run + ".jsonl"),
-      { ...link, jdk: runtime.provenance.jdk, javaVmName: runtime.javaVmName },
-      {
-        subject,
-        settings: settingsFor(selection),
-        comparisonMemory: selection.comparisonMemory,
-      },
-    );
+  }
+  const selected = links.length
+    ? await readBatchSelection(
+        directory,
+        links,
+        [],
+        { jdk: runtime.provenance.jdk, javaVmName: runtime.javaVmName },
+        {
+          subject,
+          settings: settingsFor(selection),
+          comparisonMemory: selection.comparisonMemory,
+        },
+      )
+    : [];
+  for (const { suite } of selected) {
     for (const row of suite.results) {
       assert.ok(!seen.has(row.id), "Overlapping Java baseline links");
       seen.add(row.id);
@@ -250,17 +286,8 @@ export async function readSelectedBaseline({
   reference,
   memoryOptions,
 }) {
-  assert.ok(isAbsolute(path));
-  const selection = await openSelection(path, digest, true);
-  if (!selection) {
-    // A missing-only request that already had all rows made no new links.
-    if (implicit) {
-      const current = await optional(path);
-      if (!current || sha256(current) !== digest)
-        return readSeed(undefined, digest).javaSuite;
-    }
-    return readSeed(path, digest).javaSuite;
-  }
+  const { selection, javaSuite } = await pinnedSource(path, implicit, digest);
+  if (!selection) return javaSuite;
   const memory =
     memoryOptions === undefined
       ? undefined

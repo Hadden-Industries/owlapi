@@ -1316,6 +1316,76 @@ test.each(["archive", "npm"])(
         expect(JSON.stringify(header)).not.toContain("private-classpath");
         expect(JSON.stringify(header)).not.toContain(javaSelection);
         if (name === "original") {
+          const copy = join(directory, "identical.jsonl");
+          await writeFile(
+            copy,
+            await readFile(
+              join(directory, header.receipts.cold[0].run + ".jsonl"),
+            ),
+            { flag: "wx" },
+          );
+          try {
+            expect((await replay()).report).toEqual(view);
+          } finally {
+            await rm(copy);
+          }
+          const before = observed.mock.calls.length;
+          const beforeJava = reference.mock.calls.length;
+          const beforeSemantics = semantics.mock.calls.length;
+          const untouched = () => {
+            expect(observed).toHaveBeenCalledTimes(before);
+            expect(reference).toHaveBeenCalledTimes(beforeJava);
+            expect(semantics).toHaveBeenCalledTimes(beforeSemantics);
+          };
+          const conflict = /Conflicting unfinished|Conflicting run evidence/u;
+          for (const link of [
+            header.receipts.timed.at(-1),
+            header.receipts.cold.at(-1),
+          ]) {
+            const sealed = join(directory, link.run + ".jsonl");
+            const bytes = await readFile(sealed);
+            const partial = join(directory, link.run + ".partial.jsonl");
+            await writeFile(partial, bytes, { flag: "wx" });
+            try {
+              await expect(verify()).rejects.toThrow(conflict);
+              await expect(replay()).rejects.toThrow(conflict);
+              untouched();
+              expect(await readFile(partial)).toEqual(bytes);
+              expect(await readFile(sealed)).toEqual(bytes);
+            } finally {
+              await rm(partial);
+            }
+          }
+          const file = join(output, "api-batch-links.json");
+          const originalHeader = await readFile(file);
+          try {
+            const missing = structuredClone(header);
+            missing.receipts.cold.at(-1).run = "20261231T235959Z-deadbeef";
+            await writeFile(file, JSON.stringify(missing));
+            await expect(verify()).rejects.toThrow(
+              /ENOENT|Missing batch receipt/u,
+            );
+            untouched();
+            for (const phase of ["timed", "cold"]) {
+              const changed = structuredClone(header);
+              changed.receipts[phase].at(-1).sha256 = sha256("changed");
+              await writeFile(file, JSON.stringify(changed));
+              await expect(verify()).rejects.toThrow(
+                "Different batch evidence",
+              );
+              untouched();
+            }
+          } finally {
+            await writeFile(file, originalHeader);
+          }
+          await checkBaselineReceipts(
+            directory,
+            header,
+            environment,
+            request,
+            links,
+            conflict,
+          );
           for (const row of report.cases) {
             expect(row.java.measurements).toEqual([
               { wallMs: 0.1, retainedHeapDeltaBytes: 21 },
@@ -1352,6 +1422,20 @@ test.each(["archive", "npm"])(
                 [...lines, JSON.stringify(end), ""].join("\n"),
               );
               expect((await reopenRun(path)).end).toEqual(end);
+              const sibling = join(directory, "renamed.jsonl");
+              await writeFile(sibling, original, { flag: "wx" });
+              try {
+                await expect(verify()).rejects.toThrow(
+                  "Conflicting run copies",
+                );
+                await expect(replay()).rejects.toThrow(
+                  "Conflicting run copies",
+                );
+                untouched();
+                expect(await readFile(sibling, "utf8")).toBe(original);
+              } finally {
+                await rm(sibling);
+              }
               const forged = await links.readLinkedHeader(output);
               forged.receipts.cold[2].sha256 = end.sha256;
               forged.viewSha256 = comparisonIdentity({
@@ -1463,3 +1547,94 @@ test.each(["archive", "npm"])(
   },
   60000,
 );
+
+// Reuse an actual linked Java observation. A missing-only baseline may
+// contain a seed and a partial roster of additions.
+async function checkBaselineReceipts(
+  directory,
+  header,
+  environment,
+  request,
+  links,
+  conflict,
+) {
+  const { readFrozenBaseline } = await import("./batch-baseline.mjs");
+  const { readRun } = await import("./records.mjs");
+  const [link] = header.receipts.timed;
+  const sealed = join(directory, link.run + ".jsonl");
+  const record = await readRun(sealed);
+  const path = join(scratch, "partial-seed.json");
+  const runtime = {
+    provenance: { jdk, classpathLockSha256: native.lockSha256 },
+    javaVersion: jdk.version,
+    javaVmName,
+    owlapiVersion: oracle.oracleVersion,
+    parameters: environment.benchmarkParameters,
+  };
+  // Replay authenticates the exact seed and linked snapshot bytes.
+  const seed = JSON.stringify({ ...runtime, results: [] });
+  await writeFile(path, seed, { flag: "wx" });
+  const snapshot = JSON.stringify({
+    schema: "java-batch-links/1",
+    runtime,
+    subject: record.plan.packages[0],
+    comparisonMemory: record.plan.comparisonMemory,
+    fixtureSha256: header.fixtureSha256,
+    seed: { git: false, digest: sha256(seed) },
+    links: [link],
+  });
+  const digest = sha256(snapshot);
+  await writeFile(path + ".runs." + digest + ".json", snapshot, { flag: "wx" });
+  await writeFile(
+    path + ".runs.json",
+    JSON.stringify({ schema: "java-batch-links/1", digest }),
+    { flag: "wx" },
+  );
+  const read = () =>
+    readFrozenBaseline({
+      directory,
+      path,
+      mode: "missing",
+      intent: { memory: record.plan.comparisonMemory },
+    });
+  expect((await read()).javaSuite.results.map((row) => row.id)).toEqual([
+    second,
+  ]);
+  const frozen = await links.readLinkedHeader(join(scratch, "frozen"));
+  frozen.javaBasis.digest = digest;
+  const outputDirectory = join(scratch, "baseline-replay");
+  await mkdir(outputDirectory);
+  await writeFile(
+    join(outputDirectory, "api-batch-links.json"),
+    JSON.stringify(frozen),
+  );
+  const benchmarkSubject = jest.fn(() => {
+    throw Error("unexpected acquisition");
+  });
+  const partial = join(directory, link.run + ".partial.jsonl");
+  const bytes = await readFile(sealed);
+  await writeFile(partial, bytes, { flag: "wx" });
+  try {
+    await expect(read()).rejects.toThrow(conflict);
+    await expect(
+      benchmarks.runBenchmarkComparison(
+        { ...request, action: "verify" },
+        {
+          outputDirectory,
+          benchmarkSubject,
+          benchmarkMode: "frozen",
+          javaBaselinePath: path,
+          benchmarkParameters: environment.benchmarkParameters,
+        },
+        undefined,
+        undefined,
+        links,
+      ),
+    ).rejects.toThrow(conflict);
+    expect(benchmarkSubject).not.toHaveBeenCalled();
+    expect(await readFile(partial)).toEqual(bytes);
+    expect(await readFile(sealed)).toEqual(bytes);
+  } finally {
+    await rm(partial);
+  }
+}

@@ -80,6 +80,7 @@ function unexpectedDispatch() {
 const readRun = jest.fn();
 jest.unstable_mockModule("../performance/records.mjs", () => ({
   readRun,
+  readSelectedRuns: unexpectedDispatch,
   // This synthetic phase stream has no sealed JVM launch or receipt.
   workerJvmLimits(plan) {
     expect(plan).toMatchObject({ protocol: "api-batch/1", engine: "java" });

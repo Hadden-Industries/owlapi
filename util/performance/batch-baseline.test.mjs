@@ -56,7 +56,12 @@ jest.unstable_mockModule("./batch-plan.mjs", () => ({
   planBatchTrial: plan,
 }));
 jest.unstable_mockModule("./batch-reader.mjs", () => ({
-  readBatchSuite: replay,
+  readBatchSelection: async (directory, links, cold, reference) =>
+    Promise.all(
+      links.map(async (link) => ({
+        suite: await replay(directory, { ...link, ...reference }),
+      })),
+    ),
 }));
 jest.unstable_mockModule("./records.mjs", () => ({
   planDigest: () => "digest",

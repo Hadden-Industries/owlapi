@@ -11,8 +11,11 @@ import {
   runBenchmarkApiSemanticsComparison,
   sealedBenchmarkView,
 } from "../owlapi-reference/comparison-benchmarks.mjs";
-import { readFrozenBaseline, readSelectedBaseline } from "./batch-baseline.mjs";
-import { reopenBatchJava } from "./batch-java.mjs";
+import {
+  preflightBaselineLinks,
+  readFrozenBaseline,
+  readSelectedBaseline,
+} from "./batch-baseline.mjs";
 import {
   comparisonIdentity,
   publishComparisonJson,
@@ -21,13 +24,11 @@ import {
 import { replayComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 import { originalMemoryOptions } from "./batch-plan.mjs";
 import { admitBenchmarkReference } from "../owlapi-reference/comparison-oracle.mjs";
-import { readBatchSuite } from "./batch-reader.mjs";
+import { readBatchSelection } from "./batch-reader.mjs";
 import { assertGroupedRequest, coldMemorySamples } from "./batch-suite.mjs";
 import { runId } from "./campaign-cli.mjs";
 import {
   defaultRunDirectory,
-  preflightRuns,
-  readRun,
   verifyBatchMemoryLinks,
   verifyBatchSubject,
 } from "./records.mjs";
@@ -135,28 +136,31 @@ function selection(definitions) {
 }
 
 /** Admit before observing the subject and independently at each replay. */
-export function preflightLinkedRuns() {
-  const directory = defaultRunDirectory(homedir());
-  preflightRuns(directory);
-  return directory;
-}
-
 export async function verifyLinkedComparison(
   header,
   {
     output,
     entries,
     environment,
-    subject,
-    fixtureSha256,
+    fixtureDigest,
     mode,
     coldSamples,
     baselinePath,
     memoryOptions,
   },
 ) {
-  const directory = preflightLinkedRuns();
+  const directory = defaultRunDirectory(homedir());
   assert.equal(mode, header.mode);
+  await openLinkedEvidence(header, directory);
+  if (mode !== "live")
+    await preflightBaselineLinks(
+      baselinePath,
+      directory,
+      header.javaBasis.digest,
+      environment.javaBaselinePath === undefined,
+    );
+  const { identity: subject } = await environment.benchmarkSubject();
+  const fixtureSha256 = await fixtureDigest();
   assert.deepEqual(subject, header.subject);
   assert.equal(fixtureSha256, header.fixtureSha256);
   assert.equal(
@@ -251,8 +255,14 @@ export async function verifyLinkedComparison(
   return { ...report, action: "verify" };
 }
 
-export async function reopenLinkedComparison(header, witness, javaSuite) {
-  const directory = preflightLinkedRuns();
+export async function reopenLinkedComparison(header, witness, baseline) {
+  return openLinkedEvidence(header, defaultRunDirectory(homedir()), {
+    witness,
+    baseline,
+  });
+}
+
+async function openLinkedEvidence(header, directory, replay) {
   const {
     schema,
     viewSha256,
@@ -296,21 +306,18 @@ export async function reopenLinkedComparison(header, witness, javaSuite) {
   const { windowsJobMiB, nodeHeapMiB, javaHeapMiB } = limits;
   assert.deepEqual(binding.limits, { windowsJobMiB, nodeHeapMiB, javaHeapMiB });
   const reference = { jdk: javaBasis.jdk, javaVmName };
-  assert.equal(live, Boolean(witness));
-  assert.equal(live, !javaSuite);
   assert.equal(
     javaBasis.kind,
     live ? "fresh-observation" : "historical-baseline",
   );
-  if (live) assert.equal(comparisonIdentity(witness), witnessSha256);
-  else assert.equal(protocol, null);
+  if (!live) assert.equal(protocol, null);
   const roles = live ? ["java", ...profiles] : profiles;
   const { timed, cold } = receipts;
   assert.deepEqual(receipts, { timed, cold });
   assert.equal(timed.length, roles.length);
   assert.equal(cold.length, live ? roles.length : 0);
   const seen = new Set();
-  async function openReceipt(link, engine) {
+  function checkLink(link, engine) {
     const { run, digest, sha256: seal, javaSha256 } = link;
     assert.deepEqual(link, {
       run,
@@ -323,24 +330,23 @@ export async function reopenLinkedComparison(header, witness, javaSuite) {
     assert.match(run, runId);
     assert.ok(!seen.has(run), "Repeated batch receipt");
     seen.add(run);
-    const path = join(directory, run + ".jsonl");
-    assert.ok(await present(path), "Missing batch receipt");
-    const record = await readRun(path);
-    assert.equal(record.plan.engine, engine);
-    assert.deepEqual(record.plan.comparisonMemory, comparisonMemory);
-    assert.equal(record.run.run, run);
-    assert.equal(record.run.plan, digest);
-    assert.equal(record.end.sha256, seal);
-    assert.equal(record.end.state, "complete");
-    return { path, record };
   }
+  for (const [index, role] of roles.entries()) {
+    const engine = role === "java" ? "java" : "javascript";
+    checkLink(timed[index], engine);
+    if (live) checkLink(cold[index], engine);
+  }
+  const selected = await readBatchSelection(directory, timed, cold, reference);
+  let javaSuite;
   const jsSuites = new Map();
   const workers = new Map();
   const workloadIds = [...request.input].sort();
   let first;
   for (const [index, role] of roles.entries()) {
     const engine = role === "java" ? "java" : "javascript";
-    const { path, record } = await openReceipt(timed[index], engine);
+    const { record, suite, memory } = selected[index];
+    assert.equal(record.plan.engine, engine);
+    assert.deepEqual(record.plan.comparisonMemory, comparisonMemory);
     const {
       plan,
       cases: [{ definition }],
@@ -354,7 +360,6 @@ export async function reopenLinkedComparison(header, witness, javaSuite) {
     assert.equal(definition.fixtureSha256, fixtureSha256);
     for (const [key, value] of Object.entries(parameters))
       assert.equal(definition[key], value);
-    const suite = await readBatchSuite(path, { ...timed[index], ...reference });
     if (engine === "java") javaSuite = suite;
     else {
       assert.equal(suite.behaviorProfileId, role);
@@ -363,9 +368,10 @@ export async function reopenLinkedComparison(header, witness, javaSuite) {
       jsSuites.set(role, suite);
     }
     if (!live) continue;
-    const { record: memory } = await openReceipt(cold[index], engine);
-    await reopenBatchJava(directory, memory, reference, cold[index].javaSha256);
-    verifyBatchMemoryLinks(memory, record, witness, binding);
+    assert.equal(memory.plan.engine, engine);
+    assert.deepEqual(memory.plan.comparisonMemory, comparisonMemory);
+    assert.equal(memory.cases[0].memory.batchSha256, record.end.sha256);
+    assert.equal(memory.cases[0].memory.witnessSha256, witnessSha256);
     assert.deepEqual(memory.cases[0].memory.protocol, protocol);
     assert.deepEqual(memory.cases[0].memory.profiles, profiles);
     workers.set(role, memory.workers.values());
@@ -373,6 +379,16 @@ export async function reopenLinkedComparison(header, witness, javaSuite) {
   const raw = live
     ? coldMemorySamples(definitions, protocol, workers)
     : new Map();
+  // Preflight has no independently replayed witness or baseline yet.
+  if (!replay) return;
+  const { witness, baseline } = replay;
+  assert.equal(live, Boolean(witness));
+  assert.equal(live, !baseline);
+  if (live) {
+    assert.equal(comparisonIdentity(witness), witnessSha256);
+    for (const { memory, record } of selected)
+      verifyBatchMemoryLinks(memory, record, witness, binding);
+  } else javaSuite = baseline;
   const view = sealedBenchmarkView(entries, mode, {
     javaSuite,
     jsSuites,
