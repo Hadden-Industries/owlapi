@@ -3,7 +3,10 @@ import {
   byteCount,
   hasMemoryCheckpoints,
 } from "../owlapi-reference/comparison-clock.mjs";
-import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import {
+  comparisonIdentity,
+  matchesOntologyClosure,
+} from "../owlapi-reference/comparison-evidence.mjs";
 import {
   blockObservation,
   readBlockObservation,
@@ -37,20 +40,28 @@ function validIdentity(identity) {
   );
 }
 
+// The definition binds the root first. Native iteration order is immaterial.
+export function matchesIsolatedClosure(witness, required) {
+  return (
+    comparisonIdentity(witness.identity) === comparisonIdentity(required[0]) &&
+    matchesOntologyClosure(witness.closure, required)
+  );
+}
+
 export function isolatedWitnessFacts(witness, axioms, engine) {
   const { identity, ontologyAnnotations, imports, closure, unparsedRdfCount } =
     witness;
   if (closure !== undefined)
+    check(Array.isArray(closure) && Array.from(closure).every(validIdentity));
+  if (unparsedRdfCount !== undefined)
     check(
-      engine === "java" &&
-        Array.isArray(closure) &&
-        Array.from(closure).every(validIdentity) &&
-        byteCount(unparsedRdfCount),
+      engine === "java" && closure !== undefined && byteCount(unparsedRdfCount),
     );
   check(
     isDeepStrictEqual(witness, {
       identity,
-      ...(closure !== undefined && { closure, unparsedRdfCount }),
+      ...(closure !== undefined && { closure }),
+      ...(unparsedRdfCount !== undefined && { unparsedRdfCount }),
       axioms,
       ontologyAnnotations,
       imports,
@@ -108,6 +119,9 @@ function isolatedFacts(sample, context, witness, points) {
       completed ? phases : phases.slice(0, points.length),
       engine,
     ) &&
+      (!completed ||
+        (witness?.closure !== undefined) ===
+          (definition.requiredImportClosure !== undefined)) &&
       (!completed || sample.networkAttempts === 0) &&
       (completed || sample.networkAttempts === undefined) &&
       (engine !== "java" ||

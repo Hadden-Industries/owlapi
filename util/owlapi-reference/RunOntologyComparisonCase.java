@@ -833,8 +833,9 @@ public final class RunOntologyComparisonCase {
                                 throw new IllegalStateException("Materialized axiom set differs from the direct count");
                             java.lang.ref.Reference.reachabilityFence(materialized);
                         }
-                        if (request.path("isolatedControl").asBoolean()) {
+                        if (request.path("isolatedClosure").asBoolean())
                             witness.put("closure", closureIdentities(manager, ontology));
+                        if (request.path("isolatedControl").asBoolean()) {
                             witness.put("unparsedRdfCount", unparsedRdf(manager, ontology).size());
                         }
                     }

@@ -331,6 +331,7 @@ async function sampleLoad(
   let refusal;
   const loadSequences = request.scenario === "strict-first" ? [] : undefined;
   let ontology;
+  let closureManager;
   let sourceTransport;
   let allocationProfile;
   try {
@@ -361,6 +362,8 @@ async function sampleLoad(
         continue;
       }
       ontology = sample.ontology;
+      if (protocol.loadOnly && request.isolatedClosure)
+        closureManager = sample.manager;
       if (protocol.allocationProfile)
         allocationProfile = await captureLiveAllocations(
           directory,
@@ -397,6 +400,11 @@ async function sampleLoad(
       if (materialized.size !== witness.axioms)
         throw new Error("Materialized axiom set differs from the direct count");
     }
+    if (closureManager)
+      witness.closure = Array.from(
+        closureManager.getImportsClosure(ontology),
+        ontologyIdentity,
+      );
     emit({
       kind: "sample",
       status: "completed",

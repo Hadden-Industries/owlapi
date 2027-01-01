@@ -1212,6 +1212,9 @@ function caseRequests(
     );
   }
   const { originalRdfXml, ...input } = documents;
+  // Request the observed identities only. Expected members stay with the owner.
+  if (environment.isolatedLoad && definition.requiredImportClosure)
+    input.isolatedClosure = true;
   const jsRequest = {
     caseId,
     executionId,
@@ -4048,13 +4051,13 @@ export function isolatedOutcomes({ start, cases }, attempt, samples) {
     const engine = sampleId.split("-")[0];
     groups.get(caseId)[engine].cold.push(sample);
   }
-  return required.map((caseId) => ({
+  return required.map((caseId, index) => ({
     caseId,
     ...(start.comparisonMemory && { budget: { status: "unassessed" } }),
     ...isolatedLoadReport(
       groups.get(caseId),
       { ...isolatedLoad, coldSamples: requestedProtocol.coldSamples },
-      { caseId, executionId },
+      { caseId, executionId, definition: cases[index].definition },
       controls.get(caseId),
     ),
   }));

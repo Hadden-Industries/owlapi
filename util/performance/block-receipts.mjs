@@ -104,7 +104,8 @@ export function privateIsolatedReceipt(sample) {
     receipt.witness = {
       identity,
       imports,
-      ...(closure && { closure, unparsedRdfCount }),
+      ...(closure && { closure }),
+      ...(unparsedRdfCount !== undefined && { unparsedRdfCount }),
     };
   }
   if (sample.kind === "worker-error" && !Object.hasOwn(sample, "checkpoints"))

@@ -18,7 +18,10 @@ import {
   comparisonIdentity,
   matchesOntologyClosure,
 } from "./comparison-evidence.mjs";
-import { isolatedWitnessFacts } from "../performance/isolated-observation.mjs";
+import {
+  isolatedWitnessFacts,
+  matchesIsolatedClosure,
+} from "../performance/isolated-observation.mjs";
 import {
   hasMemoryCheckpoints,
   hasWorkingSet,
@@ -322,7 +325,9 @@ function hasTimings(sample, identity, repetitions, slot) {
 /** Reconstruct the public load and optional materialization peaks from the original samples. */
 export function isolatedLoadReport(samples, protocol, identity, expected) {
   let mismatch = false;
+  const required = identity.definition?.requiredImportClosure;
   const diagnostic = Boolean(expected?.diagnostic);
+  const work = new Set();
   const summary = {};
   const witnesses = new Set();
   const ontologyIds = new Set();
@@ -368,9 +373,16 @@ export function isolatedLoadReport(samples, protocol, identity, expected) {
       );
       assert.equal(
         witness.closure !== undefined,
-        Boolean(expected && engine === "java"),
+        Boolean(required || (expected && engine === "java")),
         "Unexpected or missing isolated closure",
       );
+      assert.equal(
+        witness.unparsedRdfCount !== undefined,
+        Boolean(expected && engine === "java"),
+        "Unexpected or missing isolated Java diagnostic",
+      );
+      if (!expected && required && !matchesIsolatedClosure(witness, required))
+        mismatch = true;
       if (
         expected &&
         (comparisonIdentity(witness.identity) !==
@@ -383,14 +395,14 @@ export function isolatedLoadReport(samples, protocol, identity, expected) {
       )
         mismatch = true;
       // Preserve exact wire digests, but closure order does not change the work.
-      engineWitnesses.add(
-        witness.closure
-          ? comparisonIdentity({
-              ...witness,
-              closure: witness.closure.map(comparisonIdentity).sort(),
-            })
-          : digest,
-      );
+      const normalized = witness.closure
+        ? comparisonIdentity({
+            ...witness,
+            closure: witness.closure.map(comparisonIdentity).sort(),
+          })
+        : digest;
+      engineWitnesses.add(normalized);
+      work.add(normalized);
       witnesses.add(digest);
       ontologyIds.add(comparisonIdentity(sample.witness.identity));
     }
@@ -408,7 +420,7 @@ export function isolatedLoadReport(samples, protocol, identity, expected) {
     consistentTrials &&
     ontologyIds.size === 1 &&
     protocol.engines.length > 1 &&
-    witnesses.size > 1;
+    work.size > 1;
   const status = !complete
     ? "incomplete"
     : mismatch || !consistentTrials || ontologyIds.size !== 1
@@ -422,7 +434,11 @@ export function isolatedLoadReport(samples, protocol, identity, expected) {
       ? "allocation-profile"
       : "clean",
     ...(mismatch
-      ? { reason: "Isolated load differs from its required successful control" }
+      ? {
+          reason: expected
+            ? "Isolated load differs from its required successful control"
+            : "Isolated load differs from its required import closure",
+        }
       : diagnostic
         ? {
             reason:

@@ -417,6 +417,8 @@ export async function measureIsolated({
 }
 
 const privateName = "isolated-private.json";
+// Mapped successes now retain actual closure identities for either engine.
+const privateVersion = 4;
 
 async function evidence(output, runs, input) {
   const { start, cases } = input;
@@ -445,7 +447,7 @@ export async function retainIsolated(output, prepared, retained) {
     file: sha256,
   }));
   const bytes = JSON.stringify({
-    version: 3,
+    version: privateVersion,
     input: retained.input,
     attempt: retained.attempt,
     receipts: retained.receipts,
@@ -472,7 +474,7 @@ export async function reopenIsolated(output, paths, pin, receipt) {
   const saved = JSON.parse(bytes.toString("utf8"));
   const { input, attempt, version, receipts } = saved;
   if (
-    version !== 3 ||
+    version !== privateVersion ||
     !Array.isArray(receipts) ||
     !jsonEquals(Object.keys(saved).sort(), [
       "attempt",

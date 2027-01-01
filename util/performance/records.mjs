@@ -65,6 +65,7 @@ import {
 } from "./block-receipts.mjs";
 import {
   isolatedObservation,
+  matchesIsolatedClosure,
   readIsolatedObservation,
 } from "./isolated-observation.mjs";
 import {
@@ -1672,10 +1673,10 @@ export function verifyIsolatedRun(record, header, originals) {
 // Projection authenticates the actual seal, even after the last worker was
 // flushed before interruption. Never expose native samples for reporting.
 export function verifyIsolatedProjection(record, header, originals) {
-  verifyIsolatedEvidence(record, header, originals);
+  verifyIsolatedEvidence(record, header, originals, true);
 }
 
-function verifyIsolatedEvidence(record, header, originals) {
+function verifyIsolatedEvidence(record, header, originals, projection = false) {
   const { plan, cases, run } = header;
   assert(isolatedProtocol(plan));
   assert.deepEqual(record.plan, plan);
@@ -1703,6 +1704,14 @@ function verifyIsolatedEvidence(record, header, originals) {
         : isolatedWitness(row.observation, receipt),
     );
     if (receipt !== undefined) restoreIsolatedDiagnostics(native, receipt);
+    // Private replay retains mismatches for the failed report. Projection
+    // has no report stage and must not present them as successful loads.
+    const required = context.definition.requiredImportClosure;
+    if (projection && required && native.status === "completed")
+      assert.ok(
+        matchesIsolatedClosure(native.witness, required),
+        "Invalid isolated import closure",
+      );
     assert.deepEqual(
       row.observation,
       isolatedObservation(receipt === undefined ? sample : native, context),

@@ -525,7 +525,7 @@ windows("isolated protected owner", () => {
     }
     const privatePath = join(output, "isolated-private.json");
     const saved = await json(privatePath);
-    expect(saved.version).toBe(3);
+    expect(saved.version).toBe(4);
     expect(saved).not.toHaveProperty("samples");
     const { samples } = await json(join(root, "result.json"));
     expect(saved.receipts).toEqual(
@@ -557,6 +557,7 @@ windows("isolated protected owner", () => {
     );
     for (const obsolete of [
       { ...saved, version: 2 },
+      { ...saved, version: 3 },
       { ...saved, samples },
     ])
       await expect(verifyChanged(obsolete)).rejects.toThrow(
