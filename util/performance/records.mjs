@@ -1457,6 +1457,14 @@ function checkIsolatedPlan(plan, cases) {
   return Number(ids.size > 0);
 }
 
+function fitsWorkerBudget(count, bytes, limit) {
+  return (
+    Number.isSafeInteger(count) &&
+    count >= 0 &&
+    count * bytes <= Math.min(runLimit, limit)
+  );
+}
+
 /** Reject unbounded cold schedules before allocating the launch roster. */
 export function checkIsolatedSize(
   caseCount,
@@ -1465,11 +1473,7 @@ export function checkIsolatedSize(
   plan,
 ) {
   const count = caseCount * coldSamples;
-  if (
-    !Number.isSafeInteger(count) ||
-    count < 1 ||
-    count * isolatedWorkerBytes(plan) > Math.min(runLimit, limit)
-  )
+  if (count < 1 || !fitsWorkerBudget(count, isolatedWorkerBytes(plan), limit))
     throw Error("Invalid isolated roster or size limit");
   return count;
 }
@@ -1771,21 +1775,22 @@ function checkBlockPlan(plan, cases) {
   return 1;
 }
 
-/** One global position per process, even for byte-identical installations. */
-export function blockDispatch(plan, cases) {
-  const entries = cases.filter((row) => !row.control);
-  const mixed = plan.engine === "mixed";
-  const { balanced, performanceProtocol, sourceTiming } = plan;
-  const limit = Math.min(plan.rules.maxRunBytes, runLimit);
+/** Bound the launch and the retained header before expanding worker groups. */
+export function checkBlockSize(
+  cases,
+  performanceProtocol,
+  sourceTiming,
+  balanced,
+  limit = runLimit,
+) {
+  limit = Math.min(limit, runLimit);
   // Each candidate process reserves at least 4096 bytes plus 256 per
   // reading. Bound dimensions before constructing even one worker group.
   const count =
-    entries.length *
-      (performanceProtocol.coldSamples + 1) *
-      (sourceTiming ? 2 : 1) +
+    cases * (performanceProtocol.coldSamples + 1) * (sourceTiming ? 2 : 1) +
     (balanced ? balanced.blocks * balanced.processes : 0);
   if (
-    count * 4096 > limit ||
+    !fitsWorkerBudget(count, 4096, limit) ||
     [performanceProtocol, sourceTiming, balanced].some(
       (protocol) =>
         protocol &&
@@ -1795,6 +1800,19 @@ export function blockDispatch(plan, cases) {
     )
   )
     throw Error("Comparison roster exceeds size limit");
+}
+
+/** One global position per process, even for byte-identical installations. */
+export function blockDispatch(plan, cases) {
+  const entries = cases.filter((row) => !row.control);
+  const mixed = plan.engine === "mixed";
+  checkBlockSize(
+    entries.length,
+    plan.performanceProtocol,
+    plan.sourceTiming,
+    plan.balanced,
+    plan.rules.maxRunBytes,
+  );
   const owners = mixed ? planJavaLoadSeries(entries) : new Map();
   const environment = {
     jsPerformanceOnly: !mixed,

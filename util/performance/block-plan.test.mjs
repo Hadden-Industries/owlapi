@@ -13,6 +13,8 @@ import {
 } from "../owlapi-reference/comparison-evidence.mjs";
 import { campaignToolchain } from "../owlapi-reference/comparison-campaign.mjs";
 import * as java from "../owlapi-reference/comparison-oracle.mjs";
+import { assertJavaRdfLoadJob } from "../owlapi-reference/comparison-job.mjs";
+import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
 import { measurementMethod } from "./plan.mjs";
 import { blockDispatch } from "./records.mjs";
 import { admitBlockPacked } from "./block-packed.mjs";
@@ -47,6 +49,61 @@ const environment = {
   envelopeName: "standard",
   performanceProtocol: { coldSamples: 1, warmups: 0, repetitions: 2 },
 };
+
+// One candidate file fits 244 minimum-size workers. Reserve a warm slot
+// per clock and one candidate per balanced block before counting cold slots.
+test.each([
+  ["manager-load", false, 243],
+  ["source-through-load", false, 121],
+  ["manager-load", true, 241],
+  ["source-through-load", true, 120],
+])(
+  "bounds %s before roster allocation (balanced %s)",
+  async (loadClock, balanced, last) => {
+    const select = (coldSamples) =>
+      selectBlock(
+        { ...request, suite: "paired-corpus" },
+        {
+          ...environment,
+          campaignAttempt: "example",
+          loadClock,
+          ...(balanced && { balancedKind: "js-js", balancedBlocks: 2 }),
+          performanceProtocol: {
+            ...environment.performanceProtocol,
+            coldSamples,
+          },
+        },
+      );
+    await expect(select(last + 1)).rejects.toThrow(
+      "Comparison roster exceeds size limit",
+    );
+    const { expectedMeasurement } = await select(last);
+    expect(expectedMeasurement.roster).toHaveLength(488);
+  },
+);
+
+if (process.platform === "win32")
+  test("bounds a direct guarded Job before opening its launch", async () => {
+    const outputDirectory = join(tmpdir(), randomUUID());
+    const options = await selectComparisonEnvelope(
+      {
+        envelopeName: "javaRdfLoad",
+        campaignDirectory: outputDirectory,
+        outputDirectory,
+        measurementHostPath: join(outputDirectory, "host-observations.jsonl"),
+        expectedMeasurement: {},
+        measurement: {},
+        performanceProtocol: { coldSamples: 244 },
+      },
+      [],
+    );
+    await expect(
+      assertJavaRdfLoadJob(
+        { ...request, suite: "paired-corpus", jsPerformanceOnly: true },
+        options,
+      ),
+    ).rejects.toThrow("Comparison roster exceeds size limit");
+  });
 
 test.each(["direct-load", "strict-first"])(
   "selects the exact %s definition and original process order",

@@ -11,6 +11,7 @@ import {
   currentHarnessIdentity,
   sha256,
 } from "./comparison-evidence.mjs";
+import { checkBlockSize, checkIsolatedSize } from "../performance/records.mjs";
 import { planJavaLoadSeries } from "./comparison-performance.mjs";
 import {
   comparisonJobJavaHeap,
@@ -106,6 +107,16 @@ function assertSourceProtocol(request, environment, entry) {
 
 /** Enumerate the manager, optional source and balanced worker slots. */
 export function measurementRoster(entries, environment) {
+  const protocol = measurementProtocol(environment);
+  if (environment.isolatedLoad)
+    checkIsolatedSize(entries.length, protocol.coldSamples);
+  else
+    checkBlockSize(
+      entries.length,
+      protocol,
+      environment.sourceTiming,
+      environment.balanced?.plan,
+    );
   return entries.flatMap(({ caseId }) =>
     plannedLoadWorkers(caseId, environment).groups.flatMap(({ positions }) =>
       positions.map(({ sampleId }) => ({ caseId, sampleId })),
@@ -343,6 +354,15 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
   const maxBlocks = environment.maximumBlocks ?? 20;
   const delta = environment.minimumLogEffect ?? 0.03;
   const phase = environment.balancedPilot ? "pilot" : "control";
+  const blocks = environment.balancedBlocks ?? balancedPilotDesign.blocks;
+  const processes = phase === "pilot" ? balancedPilotDesign.processes : 1;
+  const protocol = measurementProtocol(environment);
+  checkBlockSize(
+    1,
+    protocol,
+    environment.sourceTiming,
+    environment.pilotAttempt ? undefined : { ...protocol, blocks, processes },
+  );
   if (!environment.pilotAttempt)
     return {
       balanced: {
@@ -353,14 +373,13 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
           maxBlocks,
           delta,
           mode: phase,
-          blocks: environment.balancedBlocks ?? balancedPilotDesign.blocks,
-          processes: phase === "pilot" ? balancedPilotDesign.processes : 1,
+          blocks,
+          processes,
           repetitions:
             phase === "pilot"
               ? balancedPilotDesign.repetitions
-              : measurementProtocol(environment).repetitions,
-          warmups:
-            phase === "pilot" ? 0 : measurementProtocol(environment).warmups,
+              : protocol.repetitions,
+          warmups: phase === "pilot" ? 0 : protocol.warmups,
         }),
       },
     };
