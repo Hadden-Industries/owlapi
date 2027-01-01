@@ -16,7 +16,8 @@ import {
   preflightRuns,
   requireCurrentPlan,
   planDigest,
-  participantIds,
+  preflightRoster,
+  runId,
   campaignRuns,
   readRun,
   recoverRuns,
@@ -29,7 +30,7 @@ import {
   completedCases,
 } from "./comparison.mjs";
 
-export const runId = /^\d{8}T\d{6}Z-[a-f0-9]{8}$/u;
+export { runId };
 
 /** Reject path traversal and records renamed to impersonate another local ID. */
 export async function localRun(directory, name) {
@@ -54,7 +55,6 @@ function campaignRecords(directories, campaign, operands) {
 /** Read committed evidence directly, even on a host that cannot measure. */
 export async function savedComparison({ values, positionals }, directory) {
   if (values.campaign) {
-    preflightRuns(directory);
     const records = campaignRecords([directory], values.campaign);
     if (!records.length)
       throw missingSelection(
@@ -73,23 +73,17 @@ export async function savedComparison({ values, positionals }, directory) {
   const dirs = new Set(
     local[0] ? [directory] : positionals.map((path) => dirname(resolve(path))),
   );
-  for (const dir of dirs) preflightRuns(dir);
+  preflightRoster(
+    positionals.map((value) =>
+      local[0] ? join(directory, value + ".jsonl") : resolve(value),
+    ),
+  );
   const [left, right] = await Promise.all(
     positionals.map((value) =>
       local[0] ? localRun(directory, value) : readRun(value),
     ),
   );
   const { campaign } = left.run;
-  if (
-    left.run.run === right.run.run &&
-    (left.run.plan !== right.run.plan || left.end.sha256 !== right.end.sha256)
-  )
-    throw Error("Conflicting run evidence");
-  if (campaign !== right.run.campaign) {
-    const claimed = new Set(participantIds(left.run));
-    if (participantIds(right.run).some((id) => claimed.has(id)))
-      throw Error("Conflicting campaign membership for dispatch participant");
-  }
   const companions = [];
   if (campaign && campaign === right.run.campaign) {
     for (const record of campaignRecords(dirs, campaign, [left, right])) {

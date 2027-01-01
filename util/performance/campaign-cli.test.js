@@ -19,6 +19,7 @@ import {
   defaultRunDirectory,
   newRunId,
   planDigest,
+  preflightRoster,
   readRun,
   recoverRuns,
 } from "./records.mjs";
@@ -551,6 +552,75 @@ async function snapshotRuns() {
     ]),
   );
 }
+test.each(["shared", "disjoint"])(
+  "a competing unfinished dispatch with %s peers blocks selection and recovery",
+  async (peers) => {
+    const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+    const [control, left, right] = await sealedShare(saved);
+    const renamed = join(directory, "z.jsonl");
+    await rename(control, renamed);
+    const paths = [renamed, left, right];
+    const campaign = () => invoke("compare", "--campaign", saved.campaign);
+    const roster = [
+      newRunId(),
+      ...(peers === "shared"
+        ? [left, right].map((path) => basename(path, ".jsonl"))
+        : [newRunId(), newRunId()]),
+    ];
+    const [other] = await writers(saved, 1, 1, roster, undefined, [0]);
+    const before = await snapshotRuns();
+    const conflict = /campaign membership|conflicting dispatch roster/i;
+    assert.throws(() => preflightRoster(paths), conflict);
+    await assert.rejects(campaign(), conflict);
+    await assert.rejects(invoke("compare", left, right), conflict);
+    for (const id of [saved.campaign, undefined])
+      await assert.rejects(recoverRuns(directory, undefined, id), conflict);
+    assert.deepEqual(await snapshotRuns(), before);
+
+    await rm(other.path);
+    await writers({ ...saved, campaign: newRunId() });
+    await copyFile(renamed, control);
+    preflightRoster(paths);
+    assert.equal((await campaign())[0].results[0].estimate.geometricMean, 1);
+    await rm(control);
+    await rm(renamed);
+    assert.equal((await campaign())[0].control.status, "unavailable");
+  },
+);
+
+test.each(["sealed", "pending"])(
+  "global recovery respects a %s reservation of an opening participant",
+  async (state) => {
+    const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+    const id = newRunId();
+    const [owner] = await writers(
+      saved,
+      1,
+      1,
+      [newRunId(), id, newRunId()],
+      undefined,
+      [0],
+    );
+    if (state === "sealed")
+      await rename(await owner.seal("interrupted"), join(directory, "0.jsonl"));
+    const [pending] = await writers(
+      { ...saved, campaign: newRunId() },
+      1,
+      1,
+      [id, newRunId(), newRunId()],
+      undefined,
+      [0],
+    );
+    await rename(
+      pending.path,
+      pending.path.replace(".partial.jsonl", ".opening"),
+    );
+    const before = await snapshotRuns();
+    await assert.rejects(recoverRuns(directory), /campaign membership/i);
+    assert.deepEqual(await snapshotRuns(), before);
+  },
+);
+
 test.each(["0.jsonl", "z.jsonl"])(
   "saved comparison refuses a flushed partial control beside %s",
   async (name) => {
@@ -942,7 +1012,7 @@ test("campaign discovery ignores unrelated damaged bodies and keeps global list 
     undefined,
     [0],
   );
-  await unrelated.seal("interrupted");
+  const conflicting = await unrelated.seal("interrupted");
   const interrupted = newRunId();
   const partial = await writers({ ...saved, campaign: interrupted });
   const damaged = [bad, partial[0].path];
@@ -966,6 +1036,18 @@ test("campaign discovery ignores unrelated damaged bodies and keeps global list 
   );
   await invoke("schedule", "--continue", saved.campaign);
   assert.deepEqual(await snapshot(), before);
+  // Routing must reject a selected conflict before opening even the
+  // damaged body. Remove just that conflict to test the body independently.
+  await assert.rejects(
+    invoke("compare", "--campaign", other.campaign),
+    /campaign membership/i,
+  );
+  await assert.rejects(
+    invoke("schedule", "--continue", other.campaign),
+    /campaign membership/i,
+  );
+  assert.deepEqual(await snapshot(), before);
+  await rm(conflicting);
   await assert.rejects(
     invoke("compare", "--campaign", other.campaign),
     /encoded data/i,

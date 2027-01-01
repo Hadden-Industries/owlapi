@@ -29,7 +29,9 @@ import {
   parserProgramCase,
 } from "./parser-contract.mjs";
 import {
+  claimConflict,
   clockIssue,
+  participantIds,
   workerClock,
   pairedRounds,
   plannedLoadWorkers,
@@ -3753,7 +3755,7 @@ export function commitPreparedRun(directory, expected, prepared, authority) {
 
 /** When routing, stop decoding at the run row. Even a growing file cannot
  * extend this snapshot past the schema limit or its initial size. */
-function readRunBytes(path, target) {
+function readRunBytes(path, headerOnly = false) {
   const info = lstatSync(path);
   requirePrivateFile(info);
   const fd = openSync(path, "r");
@@ -3765,9 +3767,8 @@ function readRunBytes(path, target) {
     const bytes = Buffer.allocUnsafe(Math.min(file.size, runLimit));
     let offset = 0,
       start = 0;
-    let routing = Boolean(target);
     while (offset < bytes.length) {
-      if (!routing && file.size > runLimit)
+      if (!headerOnly && file.size > runLimit)
         throw Error("Invalid run file or size");
       const count = readSync(
         fd,
@@ -3778,7 +3779,7 @@ function readRunBytes(path, target) {
       if (!count) throw Error("Run changed during read");
       const previous = offset;
       offset += count;
-      if (!routing) continue;
+      if (!headerOnly) continue;
       const chunk = bytes.subarray(0, offset);
       for (
         let lf = chunk.indexOf(10, previous);
@@ -3791,34 +3792,7 @@ function readRunBytes(path, target) {
         );
         if (start === 0) requireCurrentPlan(row);
         start = lf + 1;
-        if (row.t !== "run") continue;
-        if (target.headerOnly) return chunk.subarray(0, start);
-        if (row.campaign !== target.campaign) {
-          // Validate the entire header including the plan's own byte ceiling.
-          const header = chunk.subarray(0, start);
-          const { session } = parseBytes(header, true);
-          if (target.id && session.record.run.run !== target.id)
-            throw Error("Run name mismatch");
-          const { plan, run } = session.record;
-          // Ordinary campaigns can cite the same predecessor via --follows.
-          // Only a validated preserve confirmation joins the family.
-          if (
-            target.followers &&
-            followsPreserveCampaign(plan, target.campaign)
-          ) {
-            if (plan.mode === "scheduled") {
-              routing = false;
-              break;
-            }
-            // A trial has no campaign of its own. Its validated header can
-            // veto another attempt but cannot supply a reading or a seal.
-            target.followers.onTrial?.({ plan, run });
-          }
-          reserveParticipants(target.unrelated, run);
-          return undefined;
-        }
-        routing = false;
-        break;
+        if (row.t === "run") return chunk.subarray(0, start);
       }
     }
     if (file.size > runLimit) throw Error("Invalid run file or size");
@@ -3967,15 +3941,7 @@ export async function readRun(path) {
   return readSealedRun(path).record;
 }
 
-/** Validated rosters include the file's own ID. Standalone headers claim only themselves. */
-export function participantIds(run) {
-  return run.roster ?? [run.run];
-}
-
-// A surviving header also reserves IDs of absent participants.
-function reserveParticipants(ids, run) {
-  for (const id of participantIds(run)) ids.add(id);
-}
+export { participantIds };
 
 const recoveryGuide =
   "Use the recorded reader revision and original dependencies for read-only historical recovery (DEC-179).";
@@ -4049,6 +4015,7 @@ export function missingSelection(message, directory) {
   );
 }
 
+export const runId = /^\d{8}T\d{6}Z-[a-f0-9]{8}$/u;
 const localFile =
   /^(\d{8}T\d{6}Z-[a-f0-9]{8})\.(opening|partial\.jsonl|jsonl)$/;
 
@@ -4067,185 +4034,194 @@ function* localFiles(directory) {
   }
 }
 
-function inspectHeader(path, id) {
-  const bytes = readRunBytes(path, { headerOnly: true });
-  const { session } = parseBytes(bytes, true);
-  const { run, plan } = session.record;
+function inspectHeader(path, id, allowFragment = false) {
+  const bytes = readRunBytes(path, true);
+  const parsed = parseBytes(bytes, true, allowFragment);
+  if (!parsed) return;
+  const { run, plan } = parsed.session.record;
   if (id && run.run !== id) throw Error("Run name mismatch");
   return { run, plan };
 }
 
-/** Validate routing headers, never unrelated bodies. A global recovery
- * validates its own unfinished files including incomplete opening reports. */
-export function preflightRuns(directory, recovering = false, unfinished) {
+/** A torn opening can reserve its file name only during global recovery.
+ * Never infer a dispatch, an assignment or a completed run from it. */
+export function* localRunHeaders(directory, globalRecovery = false) {
   if (!lstatSync(directory, { throwIfNoEntry: false })) return;
-  for (const [name, id, kind] of localFiles(directory)) {
-    if (recovering && id && kind !== "jsonl") continue;
+  const files = [...localFiles(directory)];
+  if (globalRecovery) {
+    // Refuse conflicting destinations before interpreting any partial bytes.
+    for (const [, id, kind] of files) {
+      if (!id || kind === "jsonl") continue;
+      const stem = join(directory, id);
+      requireAbsent(stem + ".jsonl");
+      requireAbsent(
+        stem + (kind === "opening" ? ".partial.jsonl" : ".opening"),
+      );
+    }
+  }
+  for (const [name, id, kind] of files) {
     const path = join(directory, name);
     try {
-      const { run } = inspectHeader(path, id);
-      if (unfinished?.has(run.run))
-        throw Error("Conflicting run evidence: " + run.run);
+      const header = inspectHeader(
+        path,
+        id,
+        globalRecovery && kind === "opening",
+      );
       if (!id && kind !== "jsonl")
         throw Error("Unrecognized unfinished run name");
+      yield { path, kind, id, ...header };
     } catch (cause) {
       throw Error(path + ": " + cause.message, { cause });
     }
   }
 }
 
-// A roster reserves both its participants and its dispatch. The latter
-// cannot collide with a run ID, even when a sibling names no shared IDs.
-function* rosterClaims(run) {
-  yield* participantIds(run);
-  if (run.roster) yield [run.campaign, run.share, run.attempt].join("/");
+/** Validate routing headers without opening unrelated observation bodies. */
+export function preflightRuns(directory) {
+  const headers = localRunHeaders(directory);
+  while (!headers.next().done) {
+    // Exhaust the routing iterator before any effect.
+  }
 }
 
-/** Private selections admit only the named participants. A sibling header
- * can veto the whole selection before any participant body is consumed. */
+// Only conflicts involving this selection can veto it. Compare all headers
+// first. A duplicate sealed name must match every byte and an unfinished
+// name cannot be made admissible by copying its bytes to another file.
+function reconcile(selected, headers) {
+  const claimed = new Set(),
+    fragments = new Set();
+  for (const { run, id } of selected) {
+    if (!run) fragments.add(id);
+    else for (const key of participantIds(run)) claimed.add(key);
+  }
+  const conflict = claimConflict(selected.filter(({ run }) => run));
+  const names = new Map(),
+    copies = [];
+  for (const entry of headers) {
+    const { path, run, kind } = entry;
+    if (run) {
+      if (fragments.size && participantIds(run).some((id) => fragments.has(id)))
+        throw Error("Conflicting run evidence for incomplete opening");
+      const reason = conflict(run);
+      if (reason)
+        throw Error(
+          "Conflicting campaign membership for dispatch participant: " + reason,
+        );
+    }
+    const id = run?.run ?? entry.id;
+    if (!claimed.has(id)) continue;
+    const owner = names.get(id);
+    if (!owner) {
+      names.set(id, entry);
+      continue;
+    }
+    if (owner.path === path) continue;
+    if (kind !== "jsonl" || owner.kind !== "jsonl")
+      throw Error(
+        "Conflicting run evidence: " +
+          id +
+          ". Conflicting unfinished and sealed names",
+      );
+    copies.push([owner.path, path]);
+  }
+  for (const [first, other] of copies)
+    if (!readRunBytes(first).equals(readRunBytes(other)))
+      throw Error("Conflicting run copies");
+}
+
+/** Named evidence must exist at the selected paths. Sibling headers can
+ * veto a selection, never fill it in. */
 export function preflightRoster(paths) {
-  const claims = new Map();
-  const named = new Map();
-  const copies = new Map();
-  for (const path of new Set(paths)) {
+  const selected = [...new Set(paths)].map((path) => {
     requireSealedPath(path);
     const { run } = inspectHeader(path);
-    named.set(run.run, path);
-    for (const key of rosterClaims(run)) claims.set(key, run);
+    return { path, run, kind: "jsonl" };
+  });
+  function* headers() {
+    for (const dir of new Set(paths.map(dirname))) yield* localRunHeaders(dir);
   }
-  for (const directory of new Set(paths.map(dirname))) {
-    for (const { path, run, kind } of localRunHeaders(directory)) {
-      for (const key of rosterClaims(run)) {
-        const owner = claims.get(key);
-        if (
-          owner &&
-          (owner.campaign !== run.campaign ||
-            owner.plan !== run.plan ||
-            owner.share !== run.share ||
-            owner.attempt !== run.attempt ||
-            !jsonEquals(participantIds(owner), participantIds(run)))
-        )
-          throw Error(
-            "Conflicting campaign membership for dispatch participant",
-          );
+  reconcile(selected, headers());
+}
+
+/** Open the complete named set only after checking all claims. Reject names
+ * before constructing paths and recheck identity on the sealed snapshots. */
+export function readSelectedRuns(directory, ids) {
+  const paths = ids.map((id) => {
+    if (typeof id !== "string" || !runId.test(id))
+      throw Error("Expected a local run ID");
+    return join(directory, id + ".jsonl");
+  });
+  preflightRoster(paths);
+  return paths.map((path, i) => {
+    const { record } = readSealedRun(path);
+    if (record.run.run !== ids[i]) throw Error("Run name mismatch: " + ids[i]);
+    return record;
+  });
+}
+
+/** Read the selected headers first. Only the named campaign, authenticated
+ * preserve followers or pending recovery inputs can supply observations. */
+function discover(directories, campaign, operands, recovery, followers) {
+  const headers = [],
+    selected = [],
+    pending = [],
+    records = new Map();
+  for (const directory of new Set(directories)) {
+    for (const { plan, ...entry } of localRunHeaders(
+      directory,
+      !!recovery && !campaign,
+    )) {
+      headers.push(entry);
+      const { kind, run } = entry;
+      if (!campaign) {
+        if (kind !== "jsonl") selected.push(entry);
+      } else if (run.campaign === campaign) selected.push(entry);
+      else if (followers && followsPreserveCampaign(plan, campaign)) {
+        if (plan.mode === "scheduled") selected.push(entry);
+        else followers.onTrial?.({ plan, run });
       }
-      const selected = named.get(run.run);
-      if (!selected || selected === path) continue;
-      if (kind !== "jsonl") throw Error("Conflicting unfinished run");
-      if (!copies.has(selected)) copies.set(selected, []);
-      copies.get(selected).push(path);
     }
   }
-
-  // Only after every parent has passed routing, authenticate duplicates
-  // against the named seal. A copy never fills a missing roster slot.
-  for (const [selected, siblings] of copies) {
-    const { bytes } = readSealedRun(selected);
-    for (const path of siblings)
-      if (!readRunBytes(path).equals(bytes))
-        throw Error("Conflicting run copies");
-  }
-}
-
-/** Reserve existing identities under the host lock, including unfinished
- * dispatches. A header can veto a retry, never establish eligibility. */
-export function* localRunHeaders(directory) {
-  for (const [name, id, kind] of localFiles(directory)) {
-    const path = join(directory, name);
-    const { run, plan } = inspectHeader(path, id);
-    if (!id && kind !== "jsonl")
-      throw Error("Unrecognized unfinished run name");
-    yield { path, run, plan, kind };
-  }
-}
-
-/** Collect verified snapshots before any rename. Global recovery visits only
- * unfinished files. Targeted recovery must also reconcile sealed rosters. */
-function discover(
-  directories,
-  campaign,
-  operands,
-  recovery,
-  followers = false,
-) {
-  const unfinished = recovery?.unfinished ?? new Set(),
-    unrelated = new Set(),
-    records = new Map(),
-    pending = [];
+  reconcile(selected, headers);
   function add(record) {
     const { run, end } = record;
     const existing = records.get(run.run);
-    if (
-      existing &&
-      (unfinished.has(run.run) ||
-        !end ||
-        existing.run.plan !== run.plan ||
-        existing.end?.sha256 !== end.sha256)
-    )
+    if (existing && (!end || existing.end?.sha256 !== end.sha256))
       throw Error("Conflicting run evidence: " + run.run);
     records.set(run.run, record);
   }
   for (const record of operands) add(record);
-  for (const directory of directories) {
-    if (!lstatSync(directory, { throwIfNoEntry: false })) continue;
-    for (const [name, id, kind] of localFiles(directory)) {
-      const sealed = kind === "jsonl";
-      if (sealed && !campaign) continue;
-      const path = join(directory, name);
-      try {
-        if (!id && !sealed) {
-          inspectHeader(path, id);
-          throw Error("Unrecognized unfinished run name");
-        }
-        // A flushed end never releases an unfinished name. Read-only
-        // selection needs its claims, never its body or a recovery write.
-        if (!sealed) unfinished.add(id);
-        if (!sealed && !recovery && !followers) {
-          const { run } = inspectHeader(path, id);
-          if (run.campaign !== campaign) reserveParticipants(unrelated, run);
-          continue;
-        }
-        const bytes = readRunBytes(
-          path,
-          campaign && { campaign, id, unrelated, followers },
-        );
-        if (!bytes) continue;
-        if (followers && !sealed) throw Error("Unsealed campaign evidence");
-        const opening = kind === "opening";
-        const parsed = parseBytes(
-          bytes,
-          !sealed,
-          opening,
-          opening && !campaign,
-        );
-        const stem = join(directory, id ?? parsed.session.record.run.run);
-        const partial = stem + ".partial.jsonl";
-        if (!sealed) {
-          requireAbsent(stem + ".jsonl");
-          requireAbsent(opening ? partial : stem + ".opening");
-        }
-        if (!parsed) {
-          if (!recovery.onIncompleteOpening) throw Error("Incomplete header");
-          recovery.onIncompleteOpening(path);
-          continue;
-        }
-        const { session, prefix, end } = parsed;
-        if (id && session.record.run.run !== id)
-          throw Error("Run name mismatch");
-        if (campaign) add({ ...session.record, end });
-        if (!sealed) pending.push({ path, partial, session, prefix });
-      } catch (cause) {
-        throw Error(path + ": " + cause.message, { cause });
-      }
+  for (const { kind, path, run } of selected) {
+    const sealed = kind === "jsonl";
+    if (!sealed && !recovery) {
+      if (followers) throw Error("Unsealed campaign evidence");
+      continue;
     }
-  }
-  for (const { run } of records.values()) {
-    if (participantIds(run).some((id) => unrelated.has(id)))
-      throw Error("Conflicting campaign membership for dispatch participant");
-    // Missing peers still give an unavailable comparison. A second name
-    // for the unfinished peer must never turn it into a committed one.
-    if (!recovery && unfinished.has(run.run))
-      throw Error("Conflicting run evidence: " + run.run);
+    try {
+      if (!run) {
+        if (!recovery.onIncompleteOpening) throw Error("Incomplete header");
+        recovery.onIncompleteOpening(path);
+        continue;
+      }
+      const { session, prefix, end } = parseBytes(
+        readRunBytes(path),
+        !sealed,
+        kind === "opening",
+        false,
+      );
+      if (!jsonEquals(session.record.run, run))
+        throw Error("Run changed during read");
+      if (campaign) add({ ...session.record, end });
+      if (!sealed) {
+        const stem = join(dirname(path), run.run);
+        const partial = stem + ".partial.jsonl";
+        requireAbsent(stem + ".jsonl");
+        requireAbsent(kind === "opening" ? partial : stem + ".opening");
+        pending.push({ path, partial, session, prefix });
+      }
+    } catch (cause) {
+      throw Error(path + ": " + cause.message, { cause });
+    }
   }
   return { records: [...records.values()], pending };
 }
@@ -4269,13 +4245,9 @@ export function campaignFamily(directory, campaign, onTrial) {
 }
 
 function recoveryPlan(directory, onIncompleteOpening, campaign) {
-  const unfinished = new Set();
-  const { records, pending } = discover([directory], campaign, [], {
+  return discover([directory], campaign, [], {
     onIncompleteOpening,
-    unfinished,
   });
-  if (!campaign) preflightRuns(directory, true, unfinished);
-  return { records, pending };
 }
 
 // Check under the lock before acquiring inputs. Discard the snapshot:

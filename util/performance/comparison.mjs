@@ -1,6 +1,7 @@
 import { median } from "../owlapi-reference/comparison-statistics.mjs";
 import { pairedEstimate } from "./calculations.mjs";
 import {
+  claimConflict,
   clockIssue,
   isCurrentLoad,
   isScheduled,
@@ -8,6 +9,7 @@ import {
   methodForRun,
   pairedRounds,
   same,
+  sameDispatch,
   timingMethodIssue,
   validCampaignControls,
 } from "./pairing.mjs";
@@ -20,10 +22,6 @@ const packageFailure = (row) =>
   row && row.status !== "loaded" && row.status !== "lost";
 const slots = (plan) =>
   Array.from({ length: plan.packages.length + 1 }, (_, i) => i);
-const matching = (a, b) =>
-  a.run.campaign === b.run.campaign &&
-  a.run.share === b.run.share &&
-  a.run.attempt === b.run.attempt;
 
 /** One predecessor for the entire campaign, including interrupted attempts. */
 export function checkFollows({ campaign, follows }, records) {
@@ -33,21 +31,6 @@ export function checkFollows({ campaign, follows }, records) {
   )
     throw Error("Invalid or conflicting campaign follows");
 }
-/** Reserve even absent participants before selecting a share or attempt. */
-function checkRosterIds(records) {
-  const owners = new Map();
-  for (const record of records) {
-    const { run } = record;
-    const reserve = (id, slot) => {
-      const owner = [run.share, run.attempt, slot].join("/");
-      if (owners.has(id) && owners.get(id) !== owner)
-        throw Error("Conflicting run ID in campaign");
-      owners.set(id, owner);
-    };
-    if (run.roster) run.roster.forEach(reserve);
-    else reserve(run.run, position(record));
-  }
-}
 function rosterIssue(records) {
   const [{ plan }] = records;
   const roster = records.find((r) => r.run.roster)?.run.roster;
@@ -55,11 +38,7 @@ function rosterIssue(records) {
     roster &&
     (roster.length !== plan.packages.length + 1 ||
       new Set(roster).size !== roster.length ||
-      records.some(
-        (r) =>
-          (r.run.roster && !same(r.run.roster, roster)) ||
-          roster[position(r)] !== r.run.run,
-      ))
+      records.some((r) => roster[position(r)] !== r.run.run))
   )
     return "conflicting dispatch roster";
   if (records.some((r) => !r.run.roster)) return "missing dispatch roster";
@@ -73,15 +52,20 @@ export function validateCampaign(
 ) {
   if (!prior) return [];
   checkFollows(prior.run, records);
-  checkRosterIds(records);
+  const conflict = claimConflict(records);
   const groups = new Map();
-  const ids = new Map();
   for (const record of records) {
     const { run, plan } = record;
     const key = run.share + "/" + run.attempt;
-    if (ids.has(run.run) && ids.get(run.run) !== key)
-      throw Error("Conflicting run ID in campaign");
-    ids.set(run.run, key);
+    const issue = conflict(run);
+    if (
+      issue &&
+      (!contextual ||
+        !["conflicting dispatch roster", "missing dispatch roster"].includes(
+          issue,
+        ))
+    )
+      throw Error(issue);
     const preserve =
       allowPreserve &&
       plan.schema === 3 &&
@@ -103,13 +87,12 @@ export function validateCampaign(
     const slot = position(record);
     if (roster.has(slot))
       throw Error("conflicting dispatch roster: duplicate slot " + slot);
-    if (files.length && !same(run.assignment, files[0].run.assignment))
-      throw Error("Conflicting dispatch assignment");
+    if (issue) groups.get(key).issue = issue;
     roster.set(slot, record);
     files.push(record);
   }
   for (const group of groups.values()) {
-    group.issue = rosterIssue(group.files);
+    group.issue ??= rosterIssue(group.files);
     if (
       group.issue === "conflicting dispatch roster" &&
       (!contextual || groups.size > 1)
@@ -556,7 +539,7 @@ export function compareRuns(left, right, companions = []) {
     ],
     { contextual: true },
   );
-  if (!matching(left, right)) return separate(left, right);
+  if (!sameDispatch(left.run, right.run)) return separate(left, right);
   // The left operand opens the first group.
   const state = replay(groups[0]);
   const rows = state.rows.filter((row) => !row.control);

@@ -100,6 +100,55 @@ export function same(left, right) {
   );
 }
 
+/** A checked roster reserves even absent participants. A standalone
+ * record claims only its own run and never creates a dispatch. */
+export function participantIds(run) {
+  return run.roster ?? [run.run];
+}
+
+export function sameDispatch(a, b) {
+  return (
+    a.campaign === b.campaign && a.share === b.share && a.attempt === b.attempt
+  );
+}
+
+function* rosterClaims(run) {
+  // An in-memory comparison can receive a substituted slot even when
+  // the roster still names the original participant.
+  if (run.roster && !run.roster.includes(run.run)) yield run.run;
+  yield* participantIds(run);
+  if (run.roster) yield [run.campaign, run.share, run.attempt].join("/");
+}
+
+/** Reconcile every header, including the selected ones, against the
+ * selection. Unrelated disputes have no bearing on the selected runs.
+ * The wire reader checks the role at its assigned position. Descriptive
+ * comparisons must also distinguish a missing roster from a conflict. */
+export function claimConflict(selected) {
+  const owners = new Map();
+  for (const { run } of selected)
+    for (const key of rosterClaims(run)) owners.set(key, run);
+  return (run) => {
+    let rosterIssue;
+    for (const key of rosterClaims(run)) {
+      const owner = owners.get(key);
+      if (!owner || owner === run) continue;
+      if (!sameDispatch(owner, run)) return "Conflicting run ID in campaign";
+      if (owner.plan !== run.plan) return "Expected one frozen campaign";
+      if (owner.follows !== run.follows)
+        return "Invalid or conflicting campaign follows";
+      if (!same(owner.assignment, run.assignment))
+        return "Conflicting dispatch assignment";
+      if (!same(owner.roster, run.roster))
+        rosterIssue =
+          owner.roster && run.roster
+            ? "conflicting dispatch roster"
+            : "missing dispatch roster";
+    }
+    return rosterIssue;
+  };
+}
+
 /** Qualification contrasts two resolvers on the exact same installation. */
 export function timingMethodIssue({ methods, packages }) {
   if (!methods) return;
