@@ -163,7 +163,6 @@ function take(files, purpose) {
 // identities (including sparse block positions) and the portable heap bounds.
 function checkJava(record, files, prefix = "") {
   const { plan, cases, run, workers } = record;
-  if (!workers.some((worker) => worker.jvm)) return;
   // The controller pins every completed Java load, even if a network
   // attempt disqualifies its settings. Keep the full launch order.
   const rows = workers.filter(
@@ -172,6 +171,7 @@ function checkJava(record, files, prefix = "") {
       (observation?.engine === "java" &&
         observation.sample.status === "completed"),
   );
+  if (!rows.length) return;
   const load = !!rows[0].observation;
   const launch = privateJson(take(files, prefix + "jvm-launch"));
   shape(launch, ["jdk", "javaVmName", load ? "pins" : "javaSha256"]);

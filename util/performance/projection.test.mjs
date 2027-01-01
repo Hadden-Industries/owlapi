@@ -1321,9 +1321,11 @@ const worker = (n) => ({
   outside: null,
 });
 test.each([
-  [false, false],
-  [true, false],
-  [true, true],
+  [false, "none"],
+  [true, "none"],
+  [true, "cold"],
+  [true, "all"],
+  [true, "failed"],
 ])(
   "drained block retains the interrupted predecessor and failed reserve without credit (mixed %s, adverse %s)",
   async (mixed, adverse) => {
@@ -1355,7 +1357,8 @@ test.each([
     for (const { slot, role } of turns) {
       n++;
       const java = role === "java";
-      const attempted = java && adverse && slot.mode === "cold";
+      const attempted = java && (adverse === "all" || adverse === slot.mode);
+      const failed = java && adverse === "failed";
       const i = java ? 2 : 1;
       const { sampleId } = slot;
       const sample = {
@@ -1374,15 +1377,27 @@ test.each([
         wallNanos: [12],
         axioms: 6,
       };
+      const attachment = {};
+      if (failed) {
+        delete sample.networkAttempts;
+        delete sample.wallNanos;
+        delete sample.axioms;
+        attachment.failure = { category: "ABORT_ERR" };
+        Object.assign(sample, {
+          kind: "worker-error",
+          status: "failed",
+          ...attachment.failure,
+        });
+      }
       const reading = blockWorker(
         headers[i],
         n,
         sample,
         0,
         turns,
-        java && !attempted ? effective : undefined,
+        java && !attempted && !failed ? effective : undefined,
       );
-      if (java) retainLoad(extras, pins, headers[i].run, n, sample);
+      if (java && !failed) retainLoad(extras, pins, headers[i].run, n, sample);
       bodies[i].push(reading);
       const sampleSha256 = comparisonIdentity(sample);
       const scopeSha256 = comparisonIdentity({
@@ -1392,10 +1407,13 @@ test.each([
       extras.push([
         headers[i].run.run,
         "block-" + n,
-        json({ attachment: { scopeSha256, sampleSha256 }, sampleSha256 }),
+        json({
+          attachment: { scopeSha256, sampleSha256, ...attachment },
+          sampleSha256,
+        }),
       ]);
     }
-    if (mixed)
+    if (pins.length)
       extras.push([
         headers[2].run.run,
         "jvm-launch",
@@ -1453,12 +1471,18 @@ test.each([
     expect(result.records.at(-1).receipt.reserve).toBe("failed");
     if (mixed) {
       expect(result.records.at(-1).workers.map((w) => w.jvm)).toEqual([
-        adverse ? undefined : effective,
-        effective,
+        adverse === "none" ? effective : undefined,
+        ["none", "cold"].includes(adverse) ? effective : undefined,
       ]);
+    }
+    if (pins.length) {
+      const missing = extras.filter(([, role]) => !role.startsWith("jvm-"));
+      expect(() => replay(all, missing)).toThrow(/attachments/);
       const altered = extras.map((entry) => [...entry]);
-      altered.find(([, purpose]) => purpose.startsWith("jvm-request-"))[2] =
-        json({});
+      const [first, second] = altered.filter(([, purpose]) =>
+        purpose.startsWith("jvm-request-"),
+      );
+      first[2] = second[2];
       expect(() => replay(all, altered)).toThrow(/attachments/);
     }
     expect(result.eligible).toBe(false);
