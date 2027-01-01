@@ -123,6 +123,7 @@ async function runComparisonSuite(request, environment, owner) {
         "campaignLock",
         "benchmarkMode",
         "javaBaselinePath",
+        "javaBuildCacheDirectory",
         "javaHome",
         "javaSelection",
         "classpathFile",
@@ -233,7 +234,13 @@ async function runExpandedComparison(request, raw, owner, campaign, intent) {
       return acquire(
         selection,
         owner,
-        { comparisonSubject, plan, verify, intent },
+        {
+          comparisonSubject,
+          plan,
+          verify,
+          intent,
+          javaBuildCacheDirectory: options.javaBuildCacheDirectory,
+        },
         update,
       );
     }),
@@ -347,6 +354,11 @@ async function acquire(
       ...shared,
       request: {
         ...admission,
+        // Only the semantic helper may reuse a compilation across runs.
+        ...(batchStage === "witness" &&
+          comparison && {
+            javaBuildCacheDirectory: comparison.javaBuildCacheDirectory,
+          }),
         directory,
         scratch: root,
         plan: sources[0].plan,

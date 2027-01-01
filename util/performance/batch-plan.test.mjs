@@ -921,6 +921,8 @@ test.each(["archive", "npm"])(
       ...job,
       async runWindowsComparisonJob(input, environment) {
         const { grant, ...request } = JSON.parse(JSON.stringify(input));
+        if (request.batchStage !== "witness")
+          expect(request).not.toHaveProperty("javaBuildCacheDirectory");
         stages.push(request.batchStage ?? request.plan.engine);
         const { runInstalledSchedule } = await import("./runner.mjs");
         if (changeJob) environment.nodeHeapMiB++;
@@ -1100,6 +1102,7 @@ test.each(["archive", "npm"])(
         {
           envelopeName: "standard",
           cacheDirectory,
+          javaBuildCacheDirectory: join(scratch, "selected-helpers"),
           mavenDirectory: scratch,
           javaSelection,
           classpathFile,
@@ -1110,6 +1113,7 @@ test.each(["archive", "npm"])(
       const comparison = !!options;
       const frozen = name === "frozen";
       reference.mockClear();
+      semantics.mockClear();
       packed.mockClear();
       observed.mockClear();
       witness = undefined;
@@ -1197,6 +1201,17 @@ test.each(["archive", "npm"])(
         expect(reference).not.toHaveBeenCalled();
         continue;
       }
+      const runs = semantics.mock.calls.filter(
+        ([call]) => call.action === "run",
+      );
+      expect(runs).toHaveLength(1);
+      expect(runs[0][1].javaBuildCacheDirectory).toBe(
+        name === "named"
+          ? join(scratch, "selected-helpers")
+          : comparison
+            ? join(scratch, "java-helpers")
+            : undefined,
+      );
       if (!options?.classpathFile)
         expect(reference.mock.calls[0][0].mavenDirectory).toBe(expectedMaven);
       else expect(reference.mock.calls[0][0].mavenDirectory).toBeUndefined();
@@ -1227,6 +1242,9 @@ test.each(["archive", "npm"])(
           expect(settings.javaSelection).toBe(options.javaSelection);
           expect(settings.classpathFile).toBe(options.classpathFile);
         }
+        expect(JSON.stringify(header)).not.toMatch(
+          /selected-helpers|java-helpers/u,
+        );
         expect(JSON.stringify(header)).not.toContain("private-classpath");
         expect(JSON.stringify(header)).not.toContain(javaSelection);
         if (name === "original") {

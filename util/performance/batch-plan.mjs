@@ -606,6 +606,7 @@ export async function verifyBatchTrial(request) {
 export async function admitBatchSources({
   sources,
   witnessDirectory,
+  javaBuildCacheDirectory,
   comparisonSubject,
 }) {
   assert.ok(
@@ -691,6 +692,7 @@ export async function admitBatchSources({
     fixtureSha256,
     selected,
     environment,
+    javaBuildCacheDirectory,
     reference,
   };
 }
@@ -709,6 +711,7 @@ export async function validateBatchWitness(context, action) {
     { ...selection, action },
     {
       ...environment,
+      javaBuildCacheDirectory: context.javaBuildCacheDirectory,
       benchmarkSubject: async () => selected,
       benchmarkFixtures: fixtures,
     },
