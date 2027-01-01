@@ -239,12 +239,10 @@ const importIdentities = (imports) =>
   }));
 
 const pinnedScenarioInputs = (() => {
-  const canonicalInputs = new Map(
-    [...comparisonCatalogue.fixtures, ...comparisonWitnesses].map((input) => [
-      input.id,
-      input,
-    ]),
-  );
+  const canonicalInputs = comparisonFixtureIndex([
+    ...comparisonCatalogue.fixtures,
+    ...comparisonWitnesses,
+  ]);
   // Alternate catalogues can supply documents, never their own exceptions.
   // Snapshot reviewed obligations with the canonical graph before selection.
   const scoped = comparisonCatalogue.fixtures.filter(

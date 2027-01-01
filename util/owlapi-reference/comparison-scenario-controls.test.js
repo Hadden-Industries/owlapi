@@ -1,3 +1,4 @@
+import { jest } from "@jest/globals";
 import { comparisonCases, javaProfile } from "./comparison-cases.mjs";
 import { comparisonCatalogue } from "./comparison-fixtures.mjs";
 
@@ -70,3 +71,42 @@ test.each(["replacement", "original"])(
     }
   },
 );
+
+test("aliased pinned imports retain the declared closure and exact writer only for the reviewed bytes", async () => {
+  const request = {
+    input: "universal-ontology/extended",
+    scenario: "closure-roundtrip",
+    imports: "recorded",
+  };
+  const [original] = comparisonCases(request);
+  expect(original.definition.expectedClosure).toHaveLength(7);
+  expect(original.definition.javaRdfXml).toEqual({
+    addMissingTypes: false,
+    observeDefault: true,
+  });
+  // Pin the alias edge at module initialization, before selecting any case.
+  await jest.isolateModulesAsync(async () => {
+    const { comparisonCatalogue: pinned } =
+      await import("./comparison-fixtures.mjs");
+    expect(pinned).not.toBe(comparisonCatalogue);
+    const fixture = (id) => pinned.fixtures.find((row) => row.id === id);
+    const root = fixture(request.input);
+    const core = fixture("universal-ontology/core");
+    core.aliases = [...(core.aliases ?? []), "core-alias"];
+    root.imports = ["core-alias"];
+    const { comparisonCases: select } = await import("./comparison-cases.mjs");
+    const [aliased] = select(request);
+    expect(aliased.imports.map(([iri, row]) => [iri, row.id])).toEqual(
+      original.imports.map(([iri, row]) => [iri, row.id]),
+    );
+    expect(aliased.imports.some(([, row]) => row === core)).toBe(true);
+    expect(aliased.definition).toEqual(original.definition);
+    expect(aliased.caseId).toBe(original.caseId);
+
+    core.sha256 = "0".repeat(64);
+    const [changed] = select(request);
+    expect(changed.caseId).not.toBe(original.caseId);
+    expect(changed.definition.expectedClosure).toBeUndefined();
+    expect(changed.definition.javaRdfXml).toBeUndefined();
+  });
+});
