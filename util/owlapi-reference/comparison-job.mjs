@@ -3,7 +3,7 @@ import {
   currentComparisonRevision,
 } from "./comparison-campaign.mjs";
 import { jsonEquals } from "../../scripts/canonical-json.mjs";
-import { comparisonCases } from "./comparison-cases.mjs";
+import { comparisonCases, measurementCases } from "./comparison-cases.mjs";
 import {
   comparisonIdentity,
   currentHarnessIdentity,
@@ -118,9 +118,15 @@ function requestedCpuLimit(environment) {
     : environment.backgroundCpuLimit;
 }
 
+function jobCases(request, environment) {
+  const select =
+    request.action === "verify" ? comparisonCases : measurementCases;
+  return select(request, environment.catalogue);
+}
+
 /** Freeze or reconstruct the requested measurement before any candidate work. */
 export function earlyMeasurementPlan(request, environment) {
-  const entries = comparisonCases(request, environment.catalogue);
+  const entries = jobCases(request, environment);
   const jsPerformanceOnly = request.jsPerformanceOnly === true;
   const performanceProtocol = measurementProtocol(environment);
   const guarded = usesJavaRdfLoad(request, environment);
@@ -246,7 +252,7 @@ export function balancedSelection(request, environment) {
     throw Error(
       "Select a packed paired-corpus measurement and one balanced pilot, prior pilot or control block count",
     );
-  const entries = comparisonCases(request, environment.catalogue);
+  const entries = jobCases(request, environment);
   if (entries.length !== 1)
     throw Error(
       "Select one fixture, profile and parsing mode for a balanced measurement",
@@ -271,7 +277,7 @@ export async function assertJavaRdfLoadJob(request, environment) {
       environment.measurementHostPath
     )
       throw Error("Invalid javaRdfLoad preparation");
-    if (!entries) comparisonCases(request, environment.catalogue);
+    if (!entries) jobCases(request, environment);
     return;
   }
   if (request.action !== "run")

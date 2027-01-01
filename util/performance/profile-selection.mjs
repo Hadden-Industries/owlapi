@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
-  comparisonCases,
+  measurementCases,
   javaProfile,
   normativeProfile,
 } from "../owlapi-reference/comparison-cases.mjs";
@@ -158,7 +158,7 @@ export function chooserRows(bytes) {
 }
 
 function corpus(profile, input) {
-  return comparisonCases({
+  return measurementCases({
     suite: "paired-corpus",
     scenario: "direct-load",
     profile,

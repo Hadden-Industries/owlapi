@@ -1,4 +1,7 @@
 /** Internal load-only admission. No installed OWLAPI or Java is needed here. */
+import { publicBlockSelection } from "../performance/block-host.mjs";
+import { comparisonCases } from "./comparison-cases.mjs";
+import { comparisonCatalogue } from "./comparison-fixtures.mjs";
 import {
   isolatedOutcomes,
   selectIsolatedInvocation,
@@ -146,3 +149,42 @@ test("isolated selection rejects excessive cold counts before expanding slots", 
     }),
   ).rejects.toThrow(/size limit/);
 });
+
+function publicCases(selection, catalogue) {
+  return publicBlockSelection(
+    { action: "run", measurements: ["performance"], ...selection },
+    { candidateDirectory: process.cwd(), catalogue },
+  ).entries;
+}
+
+test("mapped measurement rejects an unresolved edge before either launch", async () => {
+  const selection = { input: ["gleif-lei/00"], imports: "mapped" };
+  expect(comparisonCases(selection)).toHaveLength(1);
+  expect(() =>
+    publicCases({ ...selection, requireMappedImports: false }),
+  ).toThrow(/Missing mapped import/);
+  await expect(
+    selectIsolatedInvocation({ ...request, ...selection }, options),
+  ).rejects.toThrow(/Missing mapped import/);
+});
+
+test("default mapped corpus selection checks the declared closure", () => {
+  const catalogue = structuredClone(comparisonCatalogue);
+  const selection = { suite: "paired-corpus", input: ["ontovibe"] };
+  expect(publicCases(selection, catalogue)).toEqual(comparisonCases(selection));
+  catalogue.fixtures.find(({ id }) => id === "ontovibe").imports = [];
+  expect(() => publicCases(selection, catalogue)).toThrow(
+    /Invalid mapped closure/,
+  );
+});
+
+test.each(["recorded", "none"])(
+  "measurement keeps the %s policy without imposing mapped closure",
+  async (imports) => {
+    const selection = { input: ["gleif-lei/00"], imports };
+    expect(publicCases(selection)).toEqual(comparisonCases(selection));
+    const isolated = { ...request, ...selection };
+    const { entries } = await selectIsolatedInvocation(isolated, options);
+    expect(entries).toEqual(comparisonCases(isolated));
+  },
+);

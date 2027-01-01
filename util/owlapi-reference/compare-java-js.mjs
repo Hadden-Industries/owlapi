@@ -170,6 +170,7 @@ import {
   comparisonCases,
   documentIdentity,
   literalScenarios,
+  measurementCases,
   normativeProfile,
   selectsPublicBehavior,
   selectsVowl,
@@ -3496,7 +3497,8 @@ async function executeSelectedComparison(request, environment = {}, block) {
       (request.scenario && !ontologyScenarios.includes(request.scenario))
     )
       throw new Error(selectionError);
-    const entries = comparisonCases(request, environment.catalogue);
+    const entries =
+      block?.entries ?? comparisonCases(request, environment.catalogue);
     if (
       entries.some(
         ({ definition }) => !ontologyScenarios.includes(definition.scenario),
@@ -4049,7 +4051,7 @@ export async function selectIsolatedInvocation(request, settings) {
       "Unexpected isolated option " + key,
     );
   }
-  const entries = comparisonCases(request);
+  const entries = measurementCases(request);
   const isolatedLoad = isolatedSelection(request, entries);
   assert.ok(
     entries.length &&

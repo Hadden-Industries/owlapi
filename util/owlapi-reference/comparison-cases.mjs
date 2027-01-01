@@ -330,7 +330,17 @@ function literalCases(request) {
 }
 
 /** Expand named inputs, operations and exact loader settings independently of run evidence. */
-export function comparisonCases(request, catalogue = comparisonCatalogue) {
+export function comparisonCases(request, catalogue) {
+  return selectCases(request, catalogue, false);
+}
+
+/** Current measurements must resolve every mapped edge, including suite defaults.
+ * Historical and behavior selections can describe incomplete inputs. */
+export function measurementCases(request, catalogue) {
+  return selectCases(request, catalogue, true);
+}
+
+function selectCases(request, catalogue = comparisonCatalogue, measurement) {
   if (request.suite === recordedIfcowlSuite) {
     if (
       [
@@ -547,7 +557,7 @@ export function comparisonCases(request, catalogue = comparisonCatalogue) {
       all,
       catalogue.standIns,
       policy,
-      request.requireMappedImports,
+      measurement && policy === "mapped",
     );
     const admittedInputs = {
       input: documentIdentity(input),

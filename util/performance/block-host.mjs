@@ -10,7 +10,7 @@ import {
   campaignToolchain,
   comparisonCampaignPaths,
 } from "../owlapi-reference/comparison-campaign.mjs";
-import { comparisonCases } from "../owlapi-reference/comparison-cases.mjs";
+import { measurementCases } from "../owlapi-reference/comparison-cases.mjs";
 import {
   measuresCampaign,
   comparisonLoadSettings,
@@ -178,7 +178,7 @@ export function publicBlockSelection(request, environment) {
     : packed
       ? "INSTALLED_CANDIDATE"
       : "SOURCE";
-  const entries = comparisonCases(request, environment.catalogue);
+  const entries = measurementCases(request, environment.catalogue);
   assert.ok(
     entries.length &&
       entries.every(

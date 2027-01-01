@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { currentComparisonRevision } from "../owlapi-reference/comparison-campaign.mjs";
 import {
-  comparisonCases,
+  measurementCases,
   documentIdentity,
   javaProfile,
   normativeProfile,
@@ -103,13 +103,12 @@ function fixtureDocument(fixture) {
 function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
   if (!["preserve", "compatible", "strict"].includes(parsingMode))
     throw Error("Unknown parsing mode " + parsingMode);
-  const [entry] = comparisonCases(
+  const [entry] = measurementCases(
     {
       input: fixture,
       profile,
       scenario: "direct-load",
       imports: "mapped",
-      requireMappedImports: true,
       ...(parsingMode === "preserve" ? {} : { parsingMode }),
     },
     catalogue,
@@ -123,7 +122,7 @@ function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
   const request = {
     document,
     imports,
-    // comparisonCases recursively visits only the mapped fixture dependencies.
+    // measurementCases recursively visits only the mapped fixture dependencies.
     // Multiple aliases (and cycles back to the root) add no document.
     requiredDocuments: [
       ...new Set(imports.map(({ documentIRI }) => documentIRI)),
