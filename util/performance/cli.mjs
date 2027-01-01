@@ -704,10 +704,17 @@ export async function batchSuiteCommand(
       async preflight() {
         if (mode !== "frozen") return;
         const { readFrozenBaseline } = await import("./batch-baseline.mjs");
-        await readFrozenBaseline({
+        const { checkFrozenBenchmarkRows } =
+          await import("../owlapi-reference/comparison-benchmarks.mjs");
+        const { javaSuite } = await readFrozenBaseline({
           path: environment.javaBaselinePath,
           directory,
         });
+        checkFrozenBenchmarkRows(
+          request,
+          environment.benchmarkParameters,
+          javaSuite,
+        );
       },
     },
   );

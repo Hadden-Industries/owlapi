@@ -448,6 +448,20 @@ function freshGroupMedian(engine, row, runCount) {
   return groupedMedian(engine, row.measurements, runCount);
 }
 
+function checkBenchmarkSummary(row, definition, engine) {
+  const heap =
+    engine === "java" ? "retainedHeapDeltaBytes" : "sampledHeapDeltaBytes";
+  if (
+    row?.id !== definition.input ||
+    !Number.isFinite(row.verificationCount) ||
+    !Number.isFinite(row.median?.wallMs) ||
+    row.median.wallMs < 0 ||
+    !Number.isFinite(row.median[heap])
+  )
+    throw new Error(`Invalid timing samples for ${definition.input}`);
+  return heap;
+}
+
 export function benchmarkVerdict(
   { workload, definition },
   java,
@@ -455,23 +469,11 @@ export function benchmarkVerdict(
   basis,
   witness,
 ) {
-  for (const [row, engine, fresh, heap] of [
-    [
-      java,
-      "java",
-      basis.kind === "fresh-observation",
-      "retainedHeapDeltaBytes",
-    ],
-    [js, "js", true, "sampledHeapDeltaBytes"],
+  for (const [row, engine, fresh] of [
+    [java, "java", basis.kind === "fresh-observation"],
+    [js, "js", true],
   ]) {
-    if (
-      row?.id !== definition.input ||
-      !Number.isFinite(row.verificationCount) ||
-      !Number.isFinite(row.median?.wallMs) ||
-      row.median.wallMs < 0 ||
-      !Number.isFinite(row.median[heap])
-    )
-      throw new Error(`Invalid timing samples for ${definition.input}`);
+    const heap = checkBenchmarkSummary(row, definition, engine);
     if (fresh) {
       const expected = freshGroupMedian(engine, row, definition.runCount);
       if (
@@ -736,17 +738,30 @@ export async function* prepareBenchmarkMemory({
   }
 }
 
+function benchmarkObservation(suite, input) {
+  const row = suite.results.find((item) => item.id === input);
+  if (!row) throw new Error(`Missing worker observation for ${input}`);
+  return row;
+}
+
+// Frozen baselines can contain only the selected summaries, without raw trials.
+export function checkFrozenBenchmarkRows(request, parameters, javaSuite) {
+  for (const { definition } of benchmarkComparisonCases(request, parameters)) {
+    const java = benchmarkObservation(javaSuite, definition.input);
+    checkBenchmarkSummary(java, definition, "java");
+  }
+}
+
 function benchmarkRows(
   entries,
   { javaSuite, jsSuites, javaBasis, witness, protocol, memory },
 ) {
   return entries.map(({ caseId, definition, workload }, index) => {
-    const java = javaSuite.results.find((row) => row.id === definition.input);
-    const js = jsSuites
-      .get(definition.behaviorProfileId)
-      .results.find((row) => row.id === definition.input);
-    if (!java || !js)
-      throw new Error(`Missing worker observation for ${definition.input}`);
+    const java = benchmarkObservation(javaSuite, definition.input);
+    const js = benchmarkObservation(
+      jsSuites.get(definition.behaviorProfileId),
+      definition.input,
+    );
     return {
       caseId,
       input: definition.input,

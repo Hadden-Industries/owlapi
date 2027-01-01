@@ -498,7 +498,7 @@ test("frozen batch admission precedes recovery and acquisition", async () => {
   try {
     await jest.isolateModulesAsync(async () => {
       const { performanceCommand } = await import("./cli.mjs");
-      const select = (path) =>
+      const select = (path, ...filters) =>
         performanceCommand(
           [
             "measure",
@@ -512,15 +512,17 @@ test("frozen batch admission precedes recovery and acquisition", async () => {
             "0.1.0",
             "--java-baseline",
             path,
+            ...filters,
             "--directory",
             directory,
           ],
           lock,
         );
-      async function refuse(reason) {
+      async function refuse(reason, target = baseline, ...filters) {
         const originals = [pointer, body, sealed, partial];
+        if (target !== baseline) originals.push(target);
         const before = originals.map((path) => readFileSync(path));
-        await expect(select(baseline)).rejects.toThrow(reason);
+        await expect(select(target, ...filters)).rejects.toThrow(reason);
         expect(acquire).not.toHaveBeenCalled();
         expect(originals.map((path) => readFileSync(path))).toEqual(before);
         expect(readdirSync(directory)).not.toContain(pending + ".jsonl");
@@ -537,8 +539,33 @@ test("frozen batch admission precedes recovery and acquisition", async () => {
       await refuse(/java-1\.pin/u);
 
       const seed = join(directory, "seed.json");
-      writeFileSync(seed, JSON.stringify({ results: receipt.phases }));
-      await expect(select(seed)).resolves.toBe("admitted");
+      const [first, second] = receipt.phases;
+      const row = {
+        id: second.id,
+        verificationCount: second.verificationCount,
+        median: { wallMs: 0, retainedHeapDeltaBytes: -512 },
+      };
+      const save = (...results) =>
+        writeFileSync(seed, JSON.stringify({ results }));
+      const focus = ["--fixture", row.id];
+      const missing = /Missing worker observation/u;
+      save(row);
+      await refuse(missing, seed);
+      await refuse(missing, seed, ...focus, "--fixture", first.id);
+      for (const change of [
+        { verificationCount: null },
+        { median: null },
+        { median: { ...row.median, wallMs: -1 } },
+        { median: { ...row.median, wallMs: "0" } },
+        { median: { wallMs: 1 } },
+      ]) {
+        save({ ...row, id: first.id }, { ...row, ...change });
+        await refuse(/Invalid timing samples/u, seed, ...focus);
+      }
+
+      // Historical summaries need no raw samples or complete roster.
+      save(first, row);
+      await expect(select(seed, ...focus)).resolves.toBe("admitted");
       expect(acquire).toHaveBeenCalledTimes(1);
       const recovered = await readRun(join(directory, pending + ".jsonl"));
       expect(recovered.end.state).toBe("interrupted");
