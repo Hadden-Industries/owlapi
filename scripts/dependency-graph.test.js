@@ -1198,6 +1198,24 @@ describe("native dependency graph contract", () => {
         await expect(checkPerformance(root)).rejects.toThrow(
           "Independent subject installation via scripts/tool.js",
         );
+        // A timed Java bundle check follows an import and a local helper.
+        // Only the second helper invokes a parser supplied by the caller.
+        const bundle = (parameters) =>
+          'import { parse } from "node:path"; ' +
+          "export function verify(input, parser){ return root(input, parser); } " +
+          "function root(" +
+          parameters +
+          "){ return parse(input).root; }";
+        write(
+          driver,
+          'import { verify } from "../other/evidence.mjs"; const start = Date.now(); verify(input, parser); print(Date.now() - start);',
+        );
+        write(helper, bundle("input"));
+        expect((await checkPerformance(root)).errors).toEqual([]);
+        write(helper, bundle("input, parse"));
+        await expect(checkPerformance(root)).rejects.toThrow(
+          "Independent measurement clock: scripts/tool.js",
+        );
         write(
           helper,
           "export function read(){ return api.loadOntologyFromOntologyDocument(input); }",
@@ -1213,6 +1231,37 @@ describe("native dependency graph contract", () => {
         await expect(checkPerformance(root)).rejects.toThrow(
           "Independent measurement clock: scripts/tool.js",
         );
+        const loadBody = "manager.loadOntologyFromOntologyDocument(input)";
+        const clock =
+          "const t = performance.now(); await go(); print(performance.now() - t);";
+        for (const body of [
+          clock + " function go() { return " + loadBody + "; }",
+          "const read = () => " +
+            loadBody +
+            "; const alias = read; const go = () => alias(); " +
+            clock,
+          "async function run(){ function read(n){ return n ? go() : " +
+            loadBody +
+            "; } const go = () => read(0); " +
+            clock +
+            " } run();",
+          'import { read } from "../other/evidence.mjs"; const go = function () { return read(); }; ' +
+            clock,
+        ]) {
+          write(driver, body);
+          await expect(checkPerformance(root)).rejects.toThrow(
+            "Independent measurement clock: scripts/tool.js",
+          );
+        }
+        write(
+          driver,
+          "function go(){ return " +
+            loadBody +
+            "; } go(); async function verify(){ const go = () => true; " +
+            clock +
+            " } verify();",
+        );
+        expect((await checkPerformance(root)).errors).toEqual([]);
         publish([{ ...row, id: "parser-example" }]);
         const workload = [
           'import { pathToFileURL } from "node:url";',

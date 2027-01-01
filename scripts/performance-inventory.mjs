@@ -1383,6 +1383,44 @@ export function checkProducerInventory(
   const operations = new Set();
   const calls = new Map();
   const timedCalls = new Map();
+  // Imports address module bindings by name. Give nested functions their
+  // own identities, even when they shadow a module binding or are anonymous.
+  function scopeKey(source, scope) {
+    if (scope.type === "Program") return source + "#<program>";
+    const variable = scope.parent.type === "VariableDeclarator";
+    const declaration = variable ? scope.parent.parent : scope;
+    const name = variable ? scope.parent.id.name : scope.id?.name;
+    if (
+      name &&
+      (variable || scope.type === "FunctionDeclaration") &&
+      [
+        "Program",
+        "ExportNamedDeclaration",
+        "ExportDefaultDeclaration",
+      ].includes(declaration.parent.type)
+    )
+      return source + "#" + name;
+    return source + "#@" + scope.range[0];
+  }
+  function callTarget(source, callee, imported, definition) {
+    const seen = new Set();
+    while (callee && !seen.has(callee)) {
+      seen.add(callee);
+      const binding = imported(callee);
+      if (files.has(binding?.module))
+        return binding.module + "#" + binding.name;
+      if (/Function/u.test(callee.type)) return scopeKey(source, callee);
+      if (callee.type !== "Identifier") return;
+      const entry = definition(callee);
+      if (entry?.type === "FunctionName") return scopeKey(source, entry.node);
+      if (
+        entry?.node.type !== "VariableDeclarator" ||
+        entry.node.id.type !== "Identifier"
+      )
+        return;
+      callee = entry.node.init;
+    }
+  }
   const scopeCalls = new WeakMap();
   const work = new WeakSet();
   const durations = new WeakSet();
@@ -1426,23 +1464,26 @@ export function checkProducerInventory(
           const operation =
             /^(?:loadOntology\w*|parseOntology\w*|benchmark\w*|operation|workload|loadTimed|loadPreparedDocument|runCanonicalVowlOperation)$/iu.test(
               name,
-            ) || node.callee.name === "parse";
+            ) ||
+            // Java bundle verification parses filesystem roots. Resolve the
+            // binding so a shadowing parser still counts as work.
+            (node.callee.name === "parse" &&
+              !(binding?.module === "path" && binding.name === "parse"));
           const parent = node.parent;
           const elapsed =
             /^(?:now|hrtime|bigint)$/u.test(name) &&
             parent.operator === "-" &&
             parent.left === node &&
             !["<", ">", "<=", ">="].includes(parent.parent.operator);
-          const key = (file, name) => file + "#" + (name ?? "");
+          const called = callTarget(source, node.callee, imported, definition);
           const scope = enclosingFunction(node);
-          const caller = key(source, implementation(scope));
+          const caller = scopeKey(source, scope);
           if (operation) operations.add(caller);
-          if (operation || elapsed || files.has(binding?.module)) {
+          if (operation || elapsed || called) {
             if (operation) work.add(scope);
             if (elapsed) durations.add(scope);
-            if (files.has(binding?.module)) {
+            if (called) {
               if (!scopeCalls.has(scope)) scopeCalls.set(scope, new Set());
-              const called = key(binding.module, binding.name);
               scopeCalls.get(scope).add(called);
               if (!calls.has(caller)) calls.set(caller, new Set());
               calls.get(caller).add(called);
@@ -1546,7 +1587,7 @@ export function checkProducerInventory(
         /\.(?:[cm]?js|java|ps1|py|sh)$/iu.test(file))
     )
       starts.add(file);
-  // Join a clock with calls in the same function, following imported calls
+  // Join a clock with calls in the same function, following local and imported calls
   // through helper layers. Mere imports or timers in sibling functions do not
   // establish that an operation was measured.
   for (const [source, helpers] of timedCalls)
