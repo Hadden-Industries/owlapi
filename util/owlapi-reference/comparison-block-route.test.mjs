@@ -121,9 +121,32 @@ async function launch(file, args) {
   scratch = Array.isArray(input.scratch)
     ? input.scratch
     : [join(input.scratch, "arm-0"), join(input.scratch, "arm-1")];
-  const stream = observations(environment).map(
-    (event) => JSON.stringify(event) + "\n",
-  );
+  const native = observations(environment);
+  if (fault.startsWith("cpu-")) {
+    native[1].cpu = {
+      accountingSampleStartedAtMs: 1000,
+      accountingSampleFinishedAtMs: 1000,
+    };
+    native[2].cpu = {
+      accountingSampleStartedAtMs: 2000,
+      accountingSampleFinishedAtMs: 2000,
+      aggregatePercent: 50,
+      byClass: [
+        { efficiencyClass: 1, percent: 50 },
+        { efficiencyClass: 0, percent: 50 },
+      ],
+      ...(fault !== "cpu-missing" && {
+        performanceCoreActivity: {
+          mask: "0x1",
+          elapsed100ns: 10_000_000,
+          busy100ns: fault === "cpu-busy" ? 7_500_001 : 7_500_000,
+          jobLower100ns: fault === "cpu-quiet" ? 7_500_000 : 5_000_000,
+          jobUpper100ns: 7_500_000,
+        },
+      }),
+    };
+  }
+  const stream = native.map((event) => JSON.stringify(event) + "\n");
   await writeFile(environment.measurementHostPath, stream.slice(0, 2).join(""));
   const replace = jest.replaceProperty(process, "env", {
     ...process.env,
@@ -542,6 +565,7 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
       );
     }
     expect(request.performance.sampleId).toBe(sampleId);
+    if (fault.startsWith("cpu-")) jest.advanceTimersByTime(10);
     if (
       (fault === "worker-error" && mode === "cold") ||
       (fault === "incomplete" && sampleId === "source-js-cold-1")
@@ -945,6 +969,97 @@ windows.each([
           packed ? 0 : 1,
         );
     } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  60000,
+);
+
+windows.each([
+  ["cpu-quiet", 0, null],
+  ["cpu-limit", 25, null],
+  ["cpu-busy", 25.00001, "background-cpu-limit-exceeded"],
+  ["cpu-missing", null, "host-accounting-incomplete"],
+])(
+  "ordinary paired replay assesses sealed activity: %s",
+  async (kind, peak, reason) => {
+    root = await mkdtemp(join(await realpath(tmpdir()), "block-activity-"));
+    events = [];
+    phase = "job";
+    fault = kind;
+    // Roster IDs use new Date(), while worker windows use Date.now().
+    jest.useFakeTimers({
+      now: 1500,
+      doNotFake: [
+        "nextTick",
+        "performance",
+        "hrtime",
+        "setImmediate",
+        "queueMicrotask",
+      ],
+    });
+    try {
+      fixtureConsumer(root);
+      const reply = await runBlockCampaign(
+        {
+          action: "run",
+          suite: "paired-corpus",
+          scenario: "direct-load",
+          input: "goodrelations",
+          profile: "normative-v1",
+          parsingMode: "compatible",
+          measurements: ["performance"],
+        },
+        {
+          campaignDirectory: root,
+          campaignAttempt: "activity",
+          campaignPacked: true,
+          offline: true,
+          envelopeName: "standard",
+          reservedHost: true,
+          backgroundCpuLimit: 25,
+          performanceProtocol: { coldSamples: 1, warmups: 0, repetitions: 1 },
+        },
+        join(root, "records"),
+      );
+      jest.useRealTimers();
+      const reopen = () =>
+        reopenProtectedBlock(reply.runs, reply.output, reply.pin);
+      const view = await reopen();
+      expect(view.eligible).toBe(false);
+      expect(view.measurement).toMatchObject({
+        status: reason ? "diagnostic" : "timing-review",
+        reasons: reason ? [reason] : [],
+        plannedWorkers: 4,
+        observedWorkers: 4,
+        completedWorkers: 4,
+        missing: [],
+        hostEvidenceSha256: view.receipt.telemetry,
+        backgroundActivity: {
+          limit: 25,
+          intervals: 1,
+          coveredIntervals: peak === null ? 0 : 1,
+          complete: peak !== null,
+          meanCorePercent: peak,
+          peakCorePercent: peak,
+        },
+      });
+      expect(JSON.stringify(view.measurement)).not.toMatch(
+        /processor|workerWindow|observations|producers/u,
+      );
+      const receipt = join(
+        reply.output,
+        view.cases[0].caseId,
+        "js-cold-0-observed.json",
+      );
+      const sample = await read(receipt);
+      delete sample.workerWindow;
+      await save(receipt, sample);
+      await expect(reopen()).rejects.toThrow("Changed private block evidence");
+      await rm(receipt);
+      await expect(reopen()).rejects.toThrow("Changed private block evidence");
+    } finally {
+      jest.useRealTimers();
       await rm(root, { recursive: true, force: true });
     }
   },

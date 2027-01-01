@@ -2034,6 +2034,29 @@ async function replayBlockView(
       eligible: false,
     });
   }
+  // The protected owner matched this seal to the native stream and the
+  // launch receipts to replay.ordered. Direct handoffs have no host proof.
+  // Balanced completion verifies its own pilot/confirmation disposition.
+  let measurement;
+  if (host && !plan.balanced) {
+    assert.equal(host.sha256, replay.receipt.telemetry);
+    measurement = assessCampaignMeasurement({
+      executionId: attempt.executionId,
+      plan: protocols.measurement,
+      seal: host,
+      samples: replay.ordered,
+      pairedWork:
+        replay.control.status === "pass" &&
+        replay.issues.length === 0 &&
+        views.every(
+          ({ verdict, performance }) =>
+            verdict.status === "passed" &&
+            performance.comparison.status === "qualified",
+        ),
+    });
+    // The local view needs aggregate diagnostics, not the native processor record.
+    delete measurement.processor;
+  }
   verifiedWorkers?.(replay.ordered);
   return frozenSnapshot({
     run: replay.run,
@@ -2042,6 +2065,7 @@ async function replayBlockView(
     control: replay.control,
     issues: replay.issues,
     cases: views,
+    ...(measurement && { measurement }),
     eligible: false,
   });
 }
