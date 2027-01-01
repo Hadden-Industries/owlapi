@@ -141,7 +141,10 @@ test("delegates the selected format to the standalone command without a legacy a
       ),
     ).rejects.toThrow("Stop before Job");
     expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(dispatch.mock.calls[0][2]).toEqual({ requireConsumption: true });
+    expect(dispatch.mock.calls[0][2]).toStrictEqual({
+      requireConsumption: true,
+      onDrained: expect.any(Function),
+    });
     expect(execute).not.toHaveBeenCalled();
   },
   60000,
