@@ -8083,6 +8083,10 @@ test("replay an adapted four-open WebVOWL observation through the writer", async
   for (const change of [
     (item) => (item.operation = "open-canonical-model"),
     (item) => delete item.samples[0].viewSha256,
+    (item) => delete item.samples[0].previewMs,
+    (item) => (item.samples[0].previewMs = 0),
+    (item) => (item.samples[0].occurrences = 0),
+    (item) => (item.samples[0].totalMs = 0),
     (item) => (item.totalSamples = 1),
   ]) {
     const bad = structuredClone(phase);

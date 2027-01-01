@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { serialize } from "node:v8";
+import { validOpenWork } from "./results.mjs";
 import { createSampler } from "./v8-samples.mjs";
 
 const hash = (value) => createHash("sha256").update(value).digest("hex");
@@ -123,8 +124,10 @@ export async function measureApplication(
               },
             },
       );
-      rows ??= value.inspection?.occurrences?.length;
-      if (compareView) inspection ??= value.inspection;
+      if (!compareView || entry.asset) {
+        rows ??= value.inspection?.occurrences?.length;
+        if (compareView) inspection = value.inspection;
+      }
       assert.equal(typeof rows, "number", "No admitted inspection");
       const totalMs = performance.now() - start,
         phases = {};
@@ -140,13 +143,15 @@ export async function measureApplication(
             )
             .digest("hex")
         : undefined;
-      result.runs.push({
+      const sample = {
         totalMs,
         previewMs,
         occurrences: rows,
         phases,
         viewSha256,
-      });
+      };
+      assert.ok(validOpenWork({ operation, compareView }, sample));
+      result.runs.push(sample);
     }
     if (sampler) result.cpu = sampler.finish();
     await writeFile(output, JSON.stringify(result) + "\n", { flag: "wx" });

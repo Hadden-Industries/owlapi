@@ -17,6 +17,22 @@ export function profileRepetitionPolicy(baselineMs, count) {
       : "historical-baseline";
 }
 
+// An OWL comparison fingerprints the published preview. A canonical open
+// has only a final inspection, and ordinary opens need no preview.
+export function validOpenWork(
+  { operation, compareView },
+  { previewMs, totalMs, occurrences },
+) {
+  if (operation === "open-canonical-model") return previewMs === undefined;
+  if (previewMs === undefined) return !compareView;
+  return (
+    Number.isFinite(previewMs) &&
+    previewMs >= 0 &&
+    previewMs <= totalMs &&
+    (!compareView || (previewMs > 0 && occurrences > 0))
+  );
+}
+
 // Only exclusive phases partition the load. Raw stages can nest.
 export function exclusivePhasesAgree(phaseMs, totalMs) {
   const sum = Object.values(phaseMs).reduce((a, b) => a + b, 0);

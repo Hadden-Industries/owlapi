@@ -1,6 +1,10 @@
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
-import { readFileSync } from "node:fs";
+import { jest } from "@jest/globals";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { measureApplication } from "../owlapi-reference/profiling/webvowl-operations.mjs";
 import { cpuSummary } from "../owlapi-reference/profiling/results.mjs";
 import {
   profileObservation,
@@ -126,6 +130,111 @@ test("WebVOWL keeps preview, work and view with private per-open phases", () => 
     expect(() =>
       profileObservation(open, binding, bytes, { ...application, ...change }),
     ).toThrow();
+});
+
+test.each([
+  { previewMs: undefined },
+  { previewMs: 0 },
+  { previewMs: 1000 },
+  { occurrences: 0 },
+  { totalMs: 0, previewMs: 0 },
+])("reject rehashed OWL comparison without preview work %j", (change) => {
+  const report = JSON.parse(JSON.stringify(historical.application.locked));
+  Object.assign(report.runs[0], change);
+  const files = { report: encode(report) };
+  expect(() =>
+    profileObservation(open, binding, files.report, application),
+  ).toThrow("Invalid private profile evidence");
+  const { operation, inputBytes, owlapi } = report;
+  const phase = {
+    id: "load-profile",
+    operation,
+    inputBytes,
+    samples: JSON.parse(files.report).runs.map(
+      ({ phases, ...sample }) => sample,
+    ),
+  };
+  const manifest = profileManifest(open.method, false, files);
+  phase.trace = profileTrace(binding, phase, open.method, manifest);
+  const worker = { binding, phases: [phase] };
+  verifyProfileFiles(worker, files);
+  const record = {
+    plan: { packages: [{ version: owlapi }] },
+    cases: [{ definition: open }],
+    workers: [worker],
+  };
+  expect(() => verifyProfileObservation(record, files)).toThrow(
+    "Invalid private profile evidence",
+  );
+});
+
+test("OWL comparison consumes the preview before the final inspection", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "owlapi-preview-"));
+  const path = import.meta.filename;
+  const entry = { imports: [], document: { path, syntax: "turtle" } };
+  const final = { inspection: { records: [4], occurrences: [5] } };
+  let now = 0;
+  const clock = jest.spyOn(performance, "now").mockImplementation(() => now);
+  try {
+    async function run(name, compareView, publish, canonical = false) {
+      const output = join(directory, name);
+      await measureApplication(
+        { entry: canonical ? { ...entry, asset: path } : entry, compareView },
+        output,
+        async (_, resolver, hooks) => {
+          now += 2;
+          if (publish) await hooks.publishPreview({ inspection: publish });
+          now += 3;
+          return final;
+        },
+        application.owlapi,
+      );
+      const bytes = readFileSync(output);
+      const operation = canonical ? "open-canonical-model" : "open-owl-model";
+      const { samples } = profileObservation(
+        { ...open, compareView, operation },
+        binding,
+        bytes,
+        {
+          ...application,
+          compareView,
+          operation,
+          inputBytes: readFileSync(path).length,
+        },
+      );
+      return samples[0];
+    }
+    await expect(run("missing", true)).rejects.toThrow(
+      "No admitted inspection",
+    );
+    await expect(run("incomplete", true, {})).rejects.toThrow(
+      "No admitted inspection",
+    );
+    await expect(
+      run("empty", true, { records: [], occurrences: [] }),
+    ).rejects.toThrow();
+    expect(
+      await run("comparison", true, { records: [1], occurrences: [2, 3] }),
+    ).toEqual({
+      previewMs: 2,
+      totalMs: 5,
+      occurrences: 2,
+      viewSha256:
+        "7b0dd71b55b2e66fb3a890d3a1ac99dacb6d9b854cdd2fbef1dcba717b94d6b7",
+    });
+    expect(await run("ordinary", false)).toEqual({
+      totalMs: 5,
+      occurrences: 1,
+    });
+    expect(await run("canonical", true, undefined, true)).toEqual({
+      totalMs: 5,
+      occurrences: 1,
+      viewSha256: expect.any(String),
+    });
+  } finally {
+    clock.mockRestore();
+    rmSync(directory, { recursive: true });
+  }
 });
 
 const asset = {

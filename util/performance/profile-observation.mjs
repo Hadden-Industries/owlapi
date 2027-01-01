@@ -5,6 +5,7 @@ import {
   exclusivePhasesAgree,
   profileRepetitions,
   profileRepetitionPolicy,
+  validOpenWork,
 } from "../owlapi-reference/profiling/results.mjs";
 import { profileTrace } from "./records.mjs";
 import { validateJavaSettings } from "../owlapi-reference/comparison-java-observation.mjs";
@@ -353,10 +354,7 @@ function applicationObservation(definition, report, admitted) {
       Object.keys(phases).every((key) => key.startsWith("webvowl.")) &&
         count(row.occurrences) &&
         duration(row.totalMs) &&
-        (row.previewMs === undefined ||
-          (!canonical &&
-            duration(row.previewMs) &&
-            row.previewMs <= row.totalMs)) &&
+        validOpenWork(definition, row) &&
         (admitted.compareView
           ? digest(row.viewSha256)
           : row.viewSha256 === undefined),

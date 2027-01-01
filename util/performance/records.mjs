@@ -81,6 +81,7 @@ import {
   validateJavaSettings,
 } from "../owlapi-reference/comparison-java-observation.mjs";
 import { comparisonJobMemory } from "../owlapi-reference/comparison-measurement.mjs";
+import { validOpenWork } from "../owlapi-reference/profiling/results.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 const schemaPath = "../../docs/performance/readings/run-3.schema.json";
 const schemaUrl = new URL(schemaPath, import.meta.url);
@@ -988,9 +989,7 @@ function checkProfileWorker(row, definition, subject, run) {
           ? sample.windowMs === undefined
           : method === "webvowl-open"
             ? sample.occurrences === undefined ||
-              sample.previewMs > sample.totalMs ||
-              (definition.operation === "open-canonical-model" &&
-                sample.previewMs !== undefined) ||
+              !validOpenWork(definition, sample) ||
               Object.hasOwn(sample, "viewSha256") !== definition.compareView
             : sample.open === undefined ||
               Object.keys(sample)[0] !== (i % 2 ? "recover" : "open")

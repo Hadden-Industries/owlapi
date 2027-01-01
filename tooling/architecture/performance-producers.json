@@ -1320,21 +1320,22 @@
         "util/performance/in-memory-load.mjs",
         "util/owlapi-reference/comparison-clock.mjs"
       ],
-      "callers": "JS load workers and RDF/XML end-to-end workload",
+      "callers": "JS load workers, RDF/XML end-to-end workload, blockObservation, profileLoad and profileObservation",
       "subject": "npm or archive JS consumer or explicit source, including checkout-only parser",
-      "operation": "Prepare transport and execute manager load, preserving one-argument parser defaults",
+      "operation": "Prepare transport and execute manager load, preserving one-argument parser defaults. Check effective document limits against requested budgets for load observations and both V8 workers.",
       "metrics": "process.hrtime.bigint ns for workers, enclosing parser wall ms and heap bytes for RDF/XML, sampleEventLoop ms and heap bytes for preserve loads",
       "output": "Load and model observations",
       "readers": "Worker readers",
       "replacement": "Common JS loader with explicit protocol",
-      "parity": "Preserve strict-first failure and source-through-load start. Catalogue tests remove root and mapped files before the in-memory warm-up.",
+      "parity": "Preserve strict-first failure and source-through-load start. Catalogue tests remove root and mapped files before the in-memory warm-up. profile-load-worker.test.js and profile-observation.test.mjs check effective limits on the warm profile and separate control.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity.",
       "owns": {
         "loadTimed": "util/owlapi-reference/comparison-load.mjs",
         "loadPreparedDocument": "util/owlapi-reference/comparison-load.mjs",
         "prepareComparisonLoad": "util/owlapi-reference/comparison-load.mjs",
         "readSourceLoadTrial": "util/owlapi-reference/comparison-clock.mjs",
-        "hasMemoryCheckpoints": "util/owlapi-reference/comparison-clock.mjs"
+        "hasMemoryCheckpoints": "util/owlapi-reference/comparison-clock.mjs",
+        "checkedDocumentLimits": "util/owlapi-reference/comparison-clock.mjs"
       }
     },
     {
@@ -1952,15 +1953,20 @@
         "util/performance/profile-reader.mjs",
         "util/owlapi-reference/profiling/results.mjs"
       ],
-      "callers": "V8 stage worker, profileObservation and performance profile --read",
-      "subject": "V8 exclusive phase totals and sealed standalone v3 diagnostic with matching originals",
-      "operation": "Recheck the application receipt and native traces, then project the sealed worker and CPU observations",
+      "callers": "V8 stage worker, profile selection, profile-owner, profileLoad, measureApplication, profileObservation, records.mjs and performance profile --read",
+      "subject": "JFR and V8 repetition counts and policies, V8 exclusive phase totals, WebVOWL opens and sealed standalone v3 diagnostics with matching originals",
+      "operation": "Size repetitions and identify explicit, packed default or historical baseline policy. Require a positive preview duration and occurrence count for compared OWL opens at capture, replay and record validation. Recheck the application receipt and native traces, then project the sealed worker and CPU observations.",
       "metrics": "Sample counts and ms",
       "output": "Local JSON view",
       "readers": "Profile study maintainers",
       "replacement": "Common calculations and typed projection",
-      "parity": "profile-observation.test.mjs checks nested spans and rehashed phase totals against CLI attribution. profile-controller.test.mjs checks application receipt substitution and stage replay without launching another worker.",
-      "retirement": "Keep one owner while referenced. Remove duplicates after parity."
+      "parity": "profile-observation.test.mjs checks nested spans and rehashed phase totals against CLI attribution. profile-controller.test.mjs checks application receipt substitution and stage replay without launching another worker. profile-selection.test.mjs and profile-observation.test.mjs check repetition sizing and policy. profile-observation.test.mjs and records.test.mjs reject missing or empty compared previews.",
+      "retirement": "Keep one owner while referenced. Remove duplicates after parity.",
+      "owns": {
+        "profileRepetitions": "util/owlapi-reference/profiling/results.mjs",
+        "profileRepetitionPolicy": "util/owlapi-reference/profiling/results.mjs",
+        "validOpenWork": "util/owlapi-reference/profiling/results.mjs"
+      }
     },
     {
       "id": "profile-archive",
