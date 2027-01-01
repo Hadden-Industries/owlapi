@@ -31,7 +31,7 @@ import {
   verifyProfileFiles,
   verifyBatchMemoryLinks,
   verifyBatchSubject,
-  verifyIsolatedRun,
+  verifyIsolatedProjection,
   decodeSealedRun,
   digest,
   planDigest,
@@ -306,7 +306,7 @@ function checkAttachments(records, byRun) {
           }
           return original;
         });
-        verifyIsolatedRun(record, { plan, cases, run }, originals);
+        verifyIsolatedProjection(record, { plan, cases, run }, originals);
         break;
       }
       case "comparison-load/1":

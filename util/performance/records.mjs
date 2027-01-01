@@ -1578,6 +1578,16 @@ function checkIsolatedProjection(row, context) {
  * Only these verified native samples may feed isolatedLoadReport. */
 export function verifyIsolatedRun(record, header, originals) {
   assert.equal(record.end.state, "complete", "Incomplete isolated evidence");
+  return verifyIsolatedEvidence(record, header, originals);
+}
+
+// Projection authenticates the actual seal, even after the last worker was
+// flushed before interruption. Never expose native samples for reporting.
+export function verifyIsolatedProjection(record, header, originals) {
+  verifyIsolatedEvidence(record, header, originals);
+}
+
+function verifyIsolatedEvidence(record, header, originals) {
   const { plan, cases, run } = header;
   assert(isolatedProtocol(plan));
   assert.deepEqual(record.plan, plan);
@@ -1585,11 +1595,10 @@ export function verifyIsolatedRun(record, header, originals) {
   assert.deepEqual(record.run, { ...run, plan: planDigest(plan, cases) });
   const session = begin(plan, cases, record.run);
   const turns = isolatedDispatch(plan, cases);
-  assert.equal(record.workers.length, turns.length);
-  assert.equal(originals.length, turns.length);
+  assert.equal(originals.length, record.workers.length);
   let previous = 0;
-  const samples = turns.map((turn, index) => {
-    const row = record.workers[index];
+  const samples = record.workers.map((row, index) => {
+    const turn = turns[index];
     session.accept(row);
     const { sample, receipt, verifiedProfiles, jvm } = originals[index];
     assert.deepEqual(row.jvm, jvm);
@@ -1613,7 +1622,7 @@ export function verifyIsolatedRun(record, header, originals) {
     previous = native.workerWindow.finishedAtMs;
     return native;
   });
-  assert.deepEqual(record.end, session.end("complete"));
+  assert.deepEqual(record.end, session.end(record.end.state));
   return samples;
 }
 

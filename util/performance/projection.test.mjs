@@ -10,6 +10,7 @@ import {
   blockHeaders,
   blockDispatch,
   isolatedWorker,
+  verifyIsolatedRun,
   nativeDispatch,
   blockWorker,
   batchMemoryDispatch,
@@ -969,6 +970,81 @@ function isolatedOriginal(header, i) {
     },
   };
 }
+
+test.each(["js", "java"])(
+  "isolated %s verifies only sealed interrupted workers without report credit",
+  async (engine) => {
+    const header = await isolatedExample(engine);
+    tagComparison(header, "isolated");
+    const { plan, run } = header;
+    const pins = [];
+    const originals = [0, 1].map((i) => isolatedOriginal(header, i));
+    const attachments = [];
+    const rows = originals.map((original, i) => {
+      const n = i + 1;
+      const { sample, verifiedProfiles } = original;
+      const files = [[run.run, "sample-" + n, json(original)]];
+      attachments.push(files);
+      if (engine === "java") {
+        retainLoad(files, pins, run, n, sample);
+        original.jvm = effective;
+      }
+      verifiedProfiles.forEach(({ name }, j) =>
+        files.push([run.run, "profile-" + n + "-" + j, Buffer.from(name)]),
+      );
+      return isolatedWorker(header, n, sample, verifiedProfiles, original.jvm);
+    });
+    for (const count of [0, 1, 2]) {
+      const prefix = rows.slice(0, count);
+      const files = attachments.slice(0, count).flat();
+      if (count && pins.length)
+        files.push([
+          run.run,
+          "jvm-launch",
+          json({ ...privateVm, pins: pins.slice(0, count) }),
+        ]);
+      const bytes = seal(header, prefix, 2, "interrupted");
+      const view = single(plan, bytes, files);
+      const [record] = view.records;
+      expect(view.eligible).toBe(false);
+      expect(view.originals[0].equals(bytes)).toBe(true);
+      expect(record.workers).toEqual(prefix);
+      expect(record.end).toMatchObject({
+        state: "interrupted",
+        recorded: count,
+      });
+      expect(() =>
+        verifyIsolatedRun(record, header, originals.slice(0, count)),
+      ).toThrow();
+      if (count < 2) {
+        expect(() => single(plan, seal(header, prefix, 2), files)).toThrow(
+          /Incomplete isolated/,
+        );
+        expect(() =>
+          single(plan, bytes, [...files, ...attachments[count]]),
+        ).toThrow(/attachments/);
+      }
+      const relabelled = Buffer.from(
+        bytes.toString().replace('"state":"interrupted"', '"state":"complete"'),
+      );
+      expect(() => single(plan, relabelled, files)).toThrow(
+        count === 2 ? /Invalid run digest/ : /Incomplete isolated/,
+      );
+      if (!count) continue;
+      for (const [i] of files.entries())
+        expect(() => single(plan, bytes, files.toSpliced(i, 1))).toThrow(
+          /attachments/,
+        );
+      for (const [i, [, role]] of attachments[0].entries()) {
+        const swapped = files.with(i, [run.run, role, attachments[1][i][2]]);
+        expect(() => single(plan, bytes, swapped)).toThrow(/attachments/);
+      }
+      expect(() =>
+        single(plan, seal(header, [rows[1]], 2, "interrupted"), files),
+      ).toThrow(/Invalid isolated launch/);
+    }
+  },
+);
 
 test("isolated JS samples retain private witnesses", async () => {
   const header = await isolatedExample("js");
