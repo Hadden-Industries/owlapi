@@ -1508,6 +1508,23 @@ async function blockFixture(mixed, adverse) {
   return { empty, replay, retry, first: () => attempt(dispatch) };
 }
 
+test("projection requires a possible global precheck prefix before retry", async () => {
+  const { replay, retry, first } = await blockFixture(true, "none");
+  function project(copy, candidate) {
+    const { bodies, sealAttempt } = first();
+    bodies[0].length = copy;
+    bodies[1].length = candidate;
+    bodies[2].length = 0;
+    const prior = sealAttempt(0);
+    const next = retry(prior);
+    return replay([...prior, ...next.sealAttempt()], next.extras);
+  }
+  expect(project(2, 1).eligible).toBe(false);
+  expect(project(1, 1).eligible).toBe(false);
+  expect(() => project(2, 0)).toThrow(/attachments/);
+  expect(() => project(0, 1)).toThrow(/attachments/);
+});
+
 test("recovery between block renames keeps authenticated pre-retry work without credit", async () => {
   const { replay, retry, first } = await blockFixture(true, "none");
   const { sealAttempt, extras, bodies } = first();

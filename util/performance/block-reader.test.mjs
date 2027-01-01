@@ -868,6 +868,30 @@ it("checks the selected predecessor before public and private retry replay", asy
   });
   await expect(readBlock(paths, previous)).rejects.toThrow();
 
+  // Each pair of counts is locally valid. Only the interleaving of the
+  // two files distinguishes a real interruption from an impossible retry.
+  for (const [copy, candidate, valid] of [
+    [0, 0, true],
+    [1, 0, true],
+    [1, 1, true],
+    [2, 1, true],
+    [2, 2, true],
+    [0, 1, false],
+    [0, 2, false],
+    [1, 2, false],
+    [2, 0, false],
+  ]) {
+    await bind((rows, end, i) => {
+      end.state = "interrupted";
+      end.recorded = 0;
+      const start = rows.findIndex(({ t }) => t === "run") + 1;
+      rows.splice(start + [copy, candidate, 0][i]);
+    });
+    const retry = readBlock(paths, previous);
+    if (valid) expect((await retry).run.attempt).toBe(3);
+    else await expect(retry).rejects.toThrow(/block precheck order/);
+  }
+
   // A local first worker can still leave a gap in the global order.
   for (const first of [1, 2]) {
     await bind((rows, end) => {

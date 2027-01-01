@@ -2138,7 +2138,13 @@ function verifyBlockWork(records, prepared) {
   }
   // With no terminal yet, recovery may retain only prechecks or a strict
   // prefix of the global worker order. Any receipt requires the whole schedule.
-  if (!prepared && records.every((record) => !record.workers.length)) return;
+  if (!prepared && records.every((record) => !record.workers.length)) {
+    // Each file already contains a prefix of control cases in plan order.
+    // runPairedSchedule appends the copy then the candidate for each case.
+    const lead = records[0].outcomes.length - records[1].outcomes.length;
+    if (lead !== 0 && lead !== 1) throw Error("Invalid block precheck order");
+    return;
+  }
   const controls = cases.filter((row) => row.control);
   for (const record of records.slice(0, 2)) {
     assert.equal(record.outcomes.length, controls.length);
