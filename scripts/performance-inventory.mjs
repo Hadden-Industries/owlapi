@@ -1092,34 +1092,6 @@ function dispatchChecks(rows, complete, scopeKey, callTarget) {
     }
     return true;
   }
-  function dynamicImportTarget(source, callee, definition, evaluate) {
-    const member = callee.type === "MemberExpression";
-    const entry = definition(member ? callee.object : callee);
-    if (entry?.parent?.kind !== "const") return;
-    const { id, init } = entry.node;
-    const load =
-      init?.type === "ConditionalExpression" &&
-      init.consequent.name === "undefined" &&
-      !definition(init.consequent) &&
-      !evaluate(init.test)
-        ? init.alternate
-        : init;
-    if (
-      load?.type !== "AwaitExpression" ||
-      load.argument.type !== "ImportExpression"
-    )
-      return;
-    const specifier = literal(load.argument.source);
-    if (typeof specifier !== "string" || !specifier.startsWith(".")) return;
-    const name =
-      member && id.type === "Identifier"
-        ? callee.computed
-          ? literal(callee.property)
-          : callee.property.name
-        : id.properties?.find((p) => p.value === entry.name && !p.computed)?.key
-            .name;
-    if (name) return posix.join(posix.dirname(source), specifier) + "#" + name;
-  }
   function observe(
     source,
     node,
@@ -1156,9 +1128,7 @@ function dispatchChecks(rows, complete, scopeKey, callTarget) {
     const binding = imported(node.callee);
     const target =
       called ??
-      (binding?.module
-        ? binding.module + "#" + binding.name
-        : dynamicImportTarget(source, node.callee, definition, evaluate));
+      (binding?.module ? binding.module + "#" + binding.name : undefined);
     link(caller, target);
     // Only callback positions in the production dispatch contracts are
     // entry edges. Passing an unused helper as data does not invoke it.
@@ -1187,14 +1157,20 @@ function dispatchChecks(rows, complete, scopeKey, callTarget) {
         if (preflight?.kind === "init" && !preflight.computed)
           link(
             caller,
-            callTarget(source, preflight.value, imported, definition),
+            callTarget(source, preflight.value, imported, definition, evaluate),
           );
       }
     }
     if (slot !== undefined)
       link(
         caller,
-        callTarget(source, node.arguments[slot], imported, definition),
+        callTarget(
+          source,
+          node.arguments[slot],
+          imported,
+          definition,
+          evaluate,
+        ),
       );
   }
   function verify(errors) {
@@ -2214,15 +2190,33 @@ function runCompatibility(node, evaluate, selector) {
   if (!version) return;
   const parent = node.parent;
   const number = evaluate(version);
-  if (
-    number === 3 &&
-    parent.type === "ConditionalExpression" &&
-    parent.test === node
-  ) {
-    const fallback = ["==", "==="].includes(node.operator)
-      ? parent.alternate
-      : parent.consequent;
-    if (fallback.type === "CallExpression") return "Run schema dispatch";
+  if (number === 3 && parent.test === node) {
+    const equal = ["==", "==="].includes(node.operator);
+    const fallback = equal ? parent.alternate : parent.consequent;
+    if (
+      parent.type === "ConditionalExpression" &&
+      fallback.type === "CallExpression"
+    )
+      return "Run schema dispatch";
+    if (
+      parent.type === "IfStatement" &&
+      (equal || ["!=", "!=="].includes(node.operator))
+    ) {
+      let first = fallback?.body?.[0] ?? fallback;
+      // A returning current branch also makes the next statement its implicit else.
+      if (equal && !fallback && parent.parent.type === "BlockStatement") {
+        const { consequent } = parent;
+        if ((consequent.body?.[0] ?? consequent).type === "ReturnStatement") {
+          const { body } = parent.parent;
+          first = body[body.indexOf(parent) + 1];
+        }
+      }
+      if (
+        first?.type === "ReturnStatement" &&
+        first.argument?.type === "CallExpression"
+      )
+        return "Run schema dispatch";
+    }
   }
   if (![1, 2].includes(number)) return;
   if (
@@ -2385,7 +2379,35 @@ export function checkProducerInventory(
       return source + "#" + name;
     return source + "#@" + scope.range[0];
   }
-  function callTarget(source, callee, imported, definition) {
+  function dynamicImportTarget(source, callee, definition, evaluate) {
+    const member = callee.type === "MemberExpression";
+    const entry = definition(member ? callee.object : callee);
+    if (entry?.parent?.kind !== "const") return;
+    const { id, init } = entry.node;
+    const load =
+      init?.type === "ConditionalExpression" &&
+      init.consequent.name === "undefined" &&
+      !definition(init.consequent) &&
+      !evaluate(init.test)
+        ? init.alternate
+        : init;
+    if (
+      load?.type !== "AwaitExpression" ||
+      load.argument.type !== "ImportExpression"
+    )
+      return;
+    const specifier = literal(load.argument.source);
+    if (typeof specifier !== "string" || !specifier.startsWith(".")) return;
+    const name =
+      member && id.type === "Identifier"
+        ? callee.computed
+          ? literal(callee.property)
+          : callee.property.name
+        : id.properties?.find((p) => p.value === entry.name && !p.computed)?.key
+            .name;
+    if (name) return posix.join(posix.dirname(source), specifier) + "#" + name;
+  }
+  function callTarget(source, callee, imported, definition, evaluate) {
     const seen = new Set();
     while (callee && !seen.has(callee)) {
       seen.add(callee);
@@ -2393,6 +2415,8 @@ export function checkProducerInventory(
       if (files.has(binding?.module))
         return binding.module + "#" + binding.name;
       if (/Function/u.test(callee.type)) return scopeKey(source, callee);
+      const dynamic = dynamicImportTarget(source, callee, definition, evaluate);
+      if (dynamic) return dynamic;
       if (callee.type !== "Identifier") return;
       const entry = definition(callee);
       if (entry?.type === "FunctionName") return scopeKey(source, entry.node);
@@ -2648,7 +2672,13 @@ export function checkProducerInventory(
             // binding so a shadowing parser still counts as work.
             (node.callee.name === "parse" &&
               !(binding?.module === "path" && binding.name === "parse"));
-          const called = callTarget(source, node.callee, imported, definition);
+          const called = callTarget(
+            source,
+            node.callee,
+            imported,
+            definition,
+            evaluate,
+          );
           const scope = enclosingFunction(node);
           const caller = scopeKey(source, scope);
           if (called)

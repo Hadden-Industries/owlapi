@@ -927,6 +927,8 @@ describe("native dependency graph contract", () => {
           'if (plan.schema === 2) throw Error("Recover the original revision");',
           'const saved = record.plan; if (saved.schema === 2) throw Error("Recover the original revision");',
           'function refuse({plan: {schema: version}}) { if (version === 2) throw Error("Unsupported run version"); }',
+          'function current(plan) { if (plan.schema === 3) return decode(plan, policy); else { throw Error("Unsupported run version"); } }',
+          "function readPolicy(policy) { if (policy.schema !== 3) return previous(policy); }",
           "function policyVersion({policy: {schema: version}}) { return version === 2; }",
           "function scoped({plan: {schema: version}}) { return (version) => version === 2; }",
           'const policy = {protocol: "release-policy", schema: 2, strict: true};',
@@ -969,6 +971,12 @@ describe("native dependency graph contract", () => {
     tree.set(reader, 'import "./example.test.js";');
     expect(check).toThrow("Retired run selector: " + helper);
     tree.delete(testCaller);
+    const dynamicReader =
+      'const {decode} = await import("../shared/helper.mjs");';
+    tree.set(reader, dynamicReader + " decode(policy);");
+    expect(check).not.toThrow();
+    tree.set(reader, dynamicReader + " decode(record.plan);");
+    expect(check).toThrow("Retired run selector: " + helper);
     tree.set(reader, caller);
     tree.set(helper, originalHelper);
     for (const [file, text, reason] of [
@@ -1098,6 +1106,21 @@ describe("native dependency graph contract", () => {
       [
         helper,
         "const run = plan.schema === 3 ? decode(row) : readOther(row);",
+        "Run schema dispatch",
+      ],
+      [
+        helper,
+        "function read(plan) { if (plan.schema !== 3) return readOld(plan); }",
+        "Run schema dispatch",
+      ],
+      [
+        helper,
+        "function read(plan) { if (3 === plan.schema) return current(plan); else { return readOld(plan); } }",
+        "Run schema dispatch",
+      ],
+      [
+        helper,
+        "function read(plan) { if (plan.schema === 3) return current(plan); return readOld(plan); }",
         "Run schema dispatch",
       ],
       [
