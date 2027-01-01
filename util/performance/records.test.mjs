@@ -839,7 +839,7 @@ async function nativeExample(metric = "both", fixture = "mapped") {
   const sample = {
     n: 1,
     round: 1,
-    start: 1000,
+    start: Date.UTC(2026, 11, 24, 18, 15),
     ms: 30,
     checkpoints: ["before", "after"].map((phase, i) => ({
       phase,
@@ -1028,6 +1028,56 @@ test("native reserve every replacement before opening a run", async () => {
   expect(readdirSync(directory)).toEqual([]);
 });
 
+test("native replay checks serial windows on interrupted runs", async () => {
+  const { header, selected, admission, sample } = await nativeExample();
+  const file = await createRun(directory, header);
+  await file.append(admission);
+  for (let n = 1; n <= 3; n++) {
+    const row = nativeWorker(header.run, selected, {
+      n,
+      round: n,
+      reason: "sampler",
+      start: sample.start,
+      ms: 0.5,
+    });
+    if (n === 1)
+      await expect(
+        file.append({ ...row, start: sample.start - 1 }),
+      ).rejects.toThrow(/predates/);
+    if (n === 3) {
+      await expect(file.append(row)).rejects.toThrow(/overlapping/);
+      row.start++;
+    }
+    await file.append(row);
+    if (n < 3) await file.append({ t: "activity", n, outside: null });
+  }
+  const path = await file.seal("interrupted");
+  expect((await readRun(path)).workers).toHaveLength(3);
+  const original = readFileSync(path);
+  resealFixture(path, (lines) => {
+    const first = JSON.parse(lines[4]);
+    lines[4] = JSON.stringify({ ...first, start: sample.start - 1 });
+  });
+  await expect(readRun(path)).rejects.toThrow(/predates/);
+  writeFileSync(path, original);
+  resealFixture(path, (lines) => {
+    const last = JSON.parse(lines.pop());
+    lines.push(JSON.stringify({ ...last, start: sample.start }));
+  });
+  await expect(readRun(path)).rejects.toThrow(/overlapping/);
+});
+
+test("native launch refusal has no worker window", async () => {
+  const { header, selected, admission } = await nativeExample();
+  const file = await createRun(directory, header);
+  await file.append(admission);
+  await file.append(
+    nativeWorker(header.run, selected, { n: 1, round: 1, reason: "launch" }),
+  );
+  await file.append({ t: "activity", n: 1, outside: null });
+  expect((await readRun(await file.seal())).workers[0].start).toBeUndefined();
+});
+
 test("native cap sampler replacements after two extra attempts", async () => {
   const { header, selected, admission } = await nativeExample();
   const file = await createRun(directory, header);
@@ -1038,7 +1088,7 @@ test("native cap sampler replacements after two extra attempts", async () => {
       n,
       round: n,
       reason: "sampler",
-      start: n * 1000,
+      start: Date.UTC(2026, 11, 24, 18, 15) + n * 1000,
       ms: 10,
     });
     await file.append(lost);

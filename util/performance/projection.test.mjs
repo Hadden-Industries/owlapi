@@ -1697,7 +1697,7 @@ test("standalone native load checks sparse private launches", async () => {
     case: 1,
     round: 1,
     ...dispatch(1),
-    start: 1000,
+    start: Date.UTC(2026, 11, 24, 18, 15),
     ms: 1,
     status: "lost",
     reason: "sampler",
@@ -1713,8 +1713,8 @@ test("standalone native load checks sparse private launches", async () => {
     case: 1,
     round: 2,
     ...dispatch(2),
-    start: 2000,
-    ms: 1,
+    start: lost.start + 1,
+    ms: 0.000017, // The native load tolerance permits the 18 ns total below.
     status: "loaded",
     peak: [4, 8],
     observations: [observation, observation],
@@ -1749,6 +1749,23 @@ test("standalone native load checks sparse private launches", async () => {
     expect(() => single(plan, bytes, extras)).toThrow(/attachments/);
   const result = single(plan, bytes, evidence());
   expect(result.records[0].workers[1].jvm).toEqual(jvm);
+  for (const [start, issue] of [
+    [lost.start - 1, /predates/],
+    [loaded.start, /overlapping/],
+  ]) {
+    const altered = seal(
+      header,
+      [
+        admission,
+        { ...lost, start },
+        programPoll,
+        loaded,
+        { ...programPoll, n: 2 },
+      ],
+      1,
+    );
+    expect(() => single(plan, altered, evidence())).toThrow(issue);
+  }
   const refused = {
     ...loaded,
     status: "refused",

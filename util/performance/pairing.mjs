@@ -501,7 +501,7 @@ function rosterStart(id) {
   return (((days * 24 + hour) * 60 + minute) * 60 + second) * 1000;
 }
 
-export function clockIssue(workers, roster) {
+export function clockIssue(workers, roster, advance = workerClock()) {
   // Missing participants can explain gaps, never two claims on one slot.
   for (let i = 1; i < workers.length; i++)
     if (workers[i].n === workers[i - 1].n)
@@ -512,13 +512,22 @@ export function clockIssue(workers, roster) {
     if (!Number.isFinite(start)) return "invalid dispatch roster timestamp";
     if (workers[0]?.start < start) return "worker predates dispatch roster";
   }
+  for (const worker of workers) {
+    const issue = advance(worker);
+    if (issue) return issue;
+  }
+}
+
+// Keep one cursor per serial stream. A rejected row consumes no time.
+export function workerClock() {
   // Carry the earliest finish relative to each integer start bin. Subtract
   // epochs before converting to ns so fractional overlaps survive replay.
   const nsPerMs = 1e6;
-  let previous = workers[0]?.start;
+  let previous;
   let finish = 0;
-  for (const worker of workers) {
-    const start = Math.max(0, finish - (worker.start - previous) * nsPerMs);
+  return (worker) => {
+    const gap = worker.start - (previous ?? worker.start);
+    const start = Math.max(0, finish - gap * nsPerMs);
     if (start >= nsPerMs) return "reversed or overlapping worker clocks";
     // performance.now() subtraction can leave fractional nanosecond noise.
     // Each manager interval is already inside its source-through-load clock.
@@ -530,5 +539,5 @@ export function clockIssue(workers, roster) {
     if (measured > elapsed) return "load clocks exceed worker duration";
     finish = start + elapsed;
     previous = worker.start;
-  }
+  };
 }

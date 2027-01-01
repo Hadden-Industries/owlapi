@@ -30,6 +30,7 @@ import {
 } from "./parser-contract.mjs";
 import {
   clockIssue,
+  workerClock,
   pairedRounds,
   plannedLoadWorkers,
   checkPairedRounds,
@@ -2981,6 +2982,7 @@ function begin(plan, cases, run) {
           yield { number, round };
   }
   const turnsNative = native && nativeTurns();
+  const nativeClock = native && workerClock();
   let nextNative;
   if (native) {
     const attempts = selected.length * (rounds + 2);
@@ -3378,6 +3380,16 @@ function begin(plan, cases, run) {
         if (native) {
           beforeLaunch(row.case, row.round);
           checkNativeRow(row, selected[row.case - 1], run, plan, slot.expected);
+          if (row.start !== undefined) {
+            // checkNativeRow owns native load precision. Compare windows only.
+            const { n, start, ms } = row;
+            const issue = clockIssue(
+              [{ n, start, ms }],
+              [run.run],
+              nativeClock,
+            );
+            if (issue) throw Error(issue);
+          }
         } else checkReadings(row, slot);
         slot.round++;
         if (row.status === "lost") slot.lost++;
