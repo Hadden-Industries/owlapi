@@ -6,7 +6,7 @@ import {
   rmdirSync,
 } from "node:fs";
 import { registerHooks } from "node:module";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import nativePath, { basename, dirname, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
 
@@ -109,13 +109,45 @@ export function resolutionMonitor(path) {
   };
 }
 
+// Keep the signed package outside the application's namespace. Only the
+// profile binding supplies its separately verified physical location.
+export const signedRuntimeRoot = "#signed-source";
+
+export function runtimeDirectory(
+  web,
+  { dir, root },
+  signedPackage,
+  paths = nativePath,
+) {
+  if (root !== signedRuntimeRoot) return paths.join(web, dir);
+  if (!signedPackage || !paths.isAbsolute(signedPackage))
+    throw new RuntimeResolutionError("Missing signed package binding");
+  if (dir === root) return signedPackage;
+  const suffix = dir.slice(root.length + 1);
+  if (
+    !dir.startsWith(root + "/") ||
+    suffix
+      .split("/")
+      .some(
+        (part) => !part || part === "." || part === ".." || /[\\:]/u.test(part),
+      )
+  )
+    throw new RuntimeResolutionError("Unexpected signed package directory");
+  return paths.join(signedPackage, suffix);
+}
+
 /** The private installation must have no other writers. The controller checks
  * it between workers, which cannot detect a substitution restored between
  * scans. Keep native lazy resolution inside the load and check its actual
  * result in memory before Node can execute it. The physical comparison arm
  * additionally verifies live paths against the same indexed identities. */
 export function guardRuntimeResolution(
-  { consumerDirectory, runtimeIndex, resolutionMethod = "indexed" },
+  {
+    consumerDirectory,
+    runtimeIndex,
+    resolutionMethod = "indexed",
+    signedPackage,
+  },
   reject,
   consumerURL,
   resolveImport,
@@ -136,9 +168,9 @@ export function guardRuntimeResolution(
     packages.get(from).set(name, to);
   }
   const index = new Map(
-    directories.map(({ dir, root, names }) => [
-      join(consumerDirectory, dir),
-      { root, files: new Set(names) },
+    directories.map((entry) => [
+      runtimeDirectory(consumerDirectory, entry, signedPackage),
+      { root: entry.root, files: new Set(entry.names) },
     ]),
   );
   const loaderURL = new URL(

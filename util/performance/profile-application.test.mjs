@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { win32 } from "node:path";
+import { runtimeDirectory } from "./runtime-resolution.mjs";
 import {
+  signedApplicationRoot,
   bindApplication,
   invocationIdentity,
   localGitEnvironment,
@@ -132,4 +135,51 @@ test("an untimed compatibility invocation cannot stand in for a profile", () => 
     { method: "webvowl-open" },
   ])
     assert.throws(() => invocationIdentity({ ...operation, ...change }));
+});
+
+test("signed application directories use the verified stage on either Windows volume", () => {
+  const web = win32.normalize("D:/active/WebVOWL");
+  const installed = "node_modules/owlapi";
+  function bind(
+    consumerDirectory,
+    packageDirectory = win32.join(consumerDirectory, installed),
+  ) {
+    return signedApplicationRoot(
+      web,
+      { consumerDirectory, packageDirectory },
+      win32,
+    );
+  }
+  for (const drive of ["D:", "C:"]) {
+    const stage = win32.join(drive + "/", "Temp", "stage");
+    const pkg = win32.join(stage, installed);
+    const root = bind(stage);
+    const lookup = (dir, signed) =>
+      runtimeDirectory(web, { dir, root }, signed, win32);
+    assert.equal(lookup(root, pkg), pkg);
+    assert.equal(lookup(root + "/dist/api", pkg), win32.join(pkg, "dist/api"));
+    const local = { dir: installed, root: installed };
+    assert.equal(
+      runtimeDirectory(web, local, pkg, win32),
+      win32.join(web, installed),
+    );
+    assert.throws(() => lookup(root), /binding/u);
+    assert.throws(() => lookup(root, "relative"), /binding/u);
+    for (const dir of [
+      root + "/../escape",
+      root + "/dist\\..",
+      root + "/D:/other",
+      root + "-other/dist",
+    ])
+      assert.throws(() => lookup(dir, pkg), /directory/u);
+    assert.throws(() => bind(stage, win32.join(web, installed)));
+  }
+  for (const stage of [
+    web,
+    win32.join(web, "stage"),
+    "relative",
+    "C:stage",
+    "C:\\temp\\..\\stage",
+  ])
+    assert.throws(() => bind(stage));
 });

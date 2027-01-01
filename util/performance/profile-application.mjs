@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { createRequire, registerHooks } from "node:module";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import nativePath, { dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   comparisonIdentity,
@@ -15,6 +15,7 @@ import {
 import {
   guardRuntimeResolution,
   resolutionSignals,
+  signedRuntimeRoot,
 } from "./runtime-resolution.mjs";
 import { restrictWorkerEnvironment } from "./worker-environment.mjs";
 import {
@@ -326,6 +327,30 @@ export function invocationIdentity({
   });
 }
 
+// The signed stage and application have independent physical proofs. A
+// different drive has no relative spelling, but must still be disjoint.
+export function signedApplicationRoot(web, signed, paths = nativePath) {
+  const { consumerDirectory, packageDirectory } = signed;
+  for (const dir of [web, consumerDirectory]) {
+    assert.ok(
+      paths.isAbsolute(dir) && paths.resolve(dir) === dir,
+      "Unexpected application installation root",
+    );
+  }
+  assert.equal(packageDirectory, paths.join(consumerDirectory, installed));
+  for (const [from, to] of [
+    [web, packageDirectory],
+    [packageDirectory, web],
+  ]) {
+    const offset = paths.relative(from, to);
+    assert.ok(
+      paths.isAbsolute(offset) || offset.startsWith(".." + paths.sep),
+      "Unexpected signed package placement",
+    );
+  }
+  return signedRuntimeRoot;
+}
+
 // Call after applicationSources and selection, on every admission and drain.
 // The trusted workspace admission supplies authenticated registry files and
 // patch-adjusted bytes, never a caller-provided inventory from the CLI.
@@ -396,16 +421,7 @@ export async function bindApplication(sources, options, graph, signed) {
       ];
       if (signed) {
         assert.equal(await signed.verify(), signed.identity.installed);
-        assert.equal(
-          signed.packageDirectory,
-          join(signed.consumerDirectory, installed),
-        );
-        const root = relative(web, signed.packageDirectory)
-          .split(sep)
-          .join("/");
-        assert.ok(
-          root.startsWith("../") && join(web, root) === signed.packageDirectory,
-        );
+        const root = signedApplicationRoot(web, signed);
         const exported = await verifiedRuntimeFiles(
           signed.consumerDirectory,
           signed.controlDigest,
@@ -499,7 +515,11 @@ export function protectApplication(requestFile, request, workerURL) {
       },
     });
   guardRuntimeResolution(
-    { consumerDirectory: web, runtimeIndex: application.runtimeIndex },
+    {
+      consumerDirectory: web,
+      runtimeIndex: application.runtimeIndex,
+      signedPackage: application.owlSource,
+    },
     stop,
   );
   registerHooks({
