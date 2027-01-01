@@ -21,6 +21,7 @@ import {
   webVowlRuntimeFiles,
 } from "./runtime-index.mjs";
 import { verifyWebVowlResolution } from "./resolution.mjs";
+import { runtimeDirectory } from "./runtime-resolution.mjs";
 import { bindApplication } from "./profile-application.mjs";
 import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
 
@@ -78,7 +79,7 @@ async function fixture() {
 }
 
 test("signed-source binds its own version and redirects both application edges to the verified export", async () => {
-  const { root, packages, subject, digest } = await fixture();
+  const { root, packages, workspace, subject, digest } = await fixture();
   const { runtimeEdges } = await verifyWebVowlResolution(root, packages);
   const files = await webVowlRuntimeFiles(root, [subject], digest);
   const path = join(scratch, "fixture");
@@ -150,18 +151,31 @@ test("signed-source binds its own version and redirects both application edges t
   const application = await bound.prepare(join(scratch, "index"));
   assert.equal(application.version, "2.0.0");
   assert.equal(application.owlSource, packageDirectory);
-  const index = JSON.parse(await readFile(application.runtimeIndex.path));
-  const target = "../signed/node_modules/owlapi";
-  assert.deepEqual(
-    index.runtimeEdges
-      .filter((edge) => edge.name === "owlapi")
-      .map((edge) => edge.to),
-    [target, target],
+  const bytes = await readFile(application.runtimeIndex.path);
+  assert.equal(sha256(bytes), application.runtimeIndex.sha256);
+  const index = JSON.parse(bytes);
+  // Only the separate worker binding may carry the physical signed path.
+  const target = "#signed-source";
+  assert.deepEqual(index, {
+    runtimeEdges: [
+      { from: "", name: "owlapi", to: target },
+      { from: "", name: "vowl", to: workspace },
+      { from: workspace, name: "owlapi", to: target },
+      { from: "src", name: "vowl", to: workspace },
+    ],
+    directories: [
+      { dir: subject, root: subject, names: ["package.json"] },
+      { dir: target, root: target, names: ["index.js"] },
+    ],
+  });
+  const exported = index.directories[1];
+  assert.equal(
+    runtimeDirectory(root, exported, application.owlSource),
+    packageDirectory,
   );
-  assert.ok(
-    index.directories.some(
-      (dir) => dir.root === target && dir.names.includes("index.js"),
-    ),
+  assert.throws(
+    () => runtimeDirectory(root, exported),
+    /Missing signed package binding/,
   );
   assert.ok(
     runtimeEdges.every((edge) => edge.name !== "owlapi" || edge.to === subject),
