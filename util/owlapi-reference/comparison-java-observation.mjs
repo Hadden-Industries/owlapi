@@ -35,10 +35,9 @@ export function validateJavaSettings(settings, expected) {
           regionBytes <= 32 * MiB &&
           Number.isInteger(Math.log2(regionBytes)))),
   );
-  // On the qualified Windows HotSpot, G1 aligns both heap flags to a region
-  // and a card-table page (4096 cards of 512 bytes). Preserve the requested
-  // MiB separately from these effective VM flag values.
-  const alignment = collector === "G1" ? Math.max(2 * MiB, regionBytes) : MiB;
+  // On the qualified Windows HotSpot both collectors align heap flags to a
+  // card-table page (4096 cards of 512 bytes). G1 also aligns to its region.
+  const alignment = Math.max(2 * MiB, regionBytes);
   function heap(requested, effective) {
     requireObservation(effective % alignment === 0);
     if (requested === undefined) return;
@@ -106,6 +105,15 @@ export function validateJavaObservation(receipt, expected) {
       ),
   );
   const settings = observedJavaSettings(receipt, expected);
+  // Serial excludes a survivor space from the capacity reported at readiness.
+  // Keep that observation private and distinct from the aligned heap flags.
+  const { runtimeMaxBytes } = receipt;
+  requireObservation(
+    positive(runtimeMaxBytes) &&
+      (settings.collector === "Serial"
+        ? runtimeMaxBytes < settings.maxHeapBytes
+        : runtimeMaxBytes === settings.maxHeapBytes),
+  );
   const options = [];
   if (javaHeapMiB !== undefined) options.push(`-Xmx${javaHeapMiB}m`);
   if (javaInitialHeapMiB !== undefined)
@@ -123,6 +131,7 @@ export function validateJavaObservation(receipt, expected) {
       vmVersion: jdk.runtime,
       javaVmName,
       ...settings,
+      runtimeMaxBytes,
       options,
     }),
   );

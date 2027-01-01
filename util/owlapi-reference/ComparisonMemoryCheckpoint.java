@@ -56,6 +56,7 @@ final class ComparisonMemoryCheckpoint {
     receipt.put("vmVersion", runtime.getVmVersion());
     receipt.put("javaVmName", runtime.getVmName());
     receipt.put("maxHeapBytes", Long.parseLong(vm.getVMOption("MaxHeapSize").getValue()));
+    receipt.put("runtimeMaxBytes", Runtime.getRuntime().maxMemory());
     receipt.put("initialHeapBytes", Long.parseLong(vm.getVMOption("InitialHeapSize").getValue()));
     receipt.put("collector", g1 ? "G1" : "Serial");
     receipt.put("regionBytes", Long.parseLong(vm.getVMOption("G1HeapRegionSize").getValue()));

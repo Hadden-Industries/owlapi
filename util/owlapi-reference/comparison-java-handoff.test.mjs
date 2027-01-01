@@ -32,6 +32,7 @@ function bytes(pid, changes = {}) {
     vmVersion: jdk.runtime,
     javaVmName,
     ...settings,
+    runtimeMaxBytes: settings.maxHeapBytes,
     options: [],
     ...changes,
   });
@@ -91,7 +92,10 @@ test("only successful direct completion hands off a PID, without reading inside 
   await expect(observer.take()).rejects.toThrow(/consumed/);
   const replay = () => readPinnedJavaSettings(path, expected, pins[0]);
   expect(await replay()).toStrictEqual(settings);
-  await writeFile(file, bytes(pid, { maxHeapBytes: 1024 ** 3 }));
+  await writeFile(
+    file,
+    bytes(pid, { maxHeapBytes: 1024 ** 3, runtimeMaxBytes: 1024 ** 3 }),
+  );
   await expect(replay()).rejects.toThrow(/Changed private/);
 }, 15000);
 
@@ -163,6 +167,40 @@ test("grouped launches retain independent proof across a reused request", async 
       readPinnedJavaSettings(path, { ...request, javaHeapMiB: 512 }, pin),
     ).rejects.toThrow(/Invalid comparison JVM/);
   }
+});
+
+test("Serial capacity reaches the grouped callback and pin but stays out of portable replay", async () => {
+  const request = {
+    ...expected,
+    executionId: "20270101T002233Z-ab123456",
+    javaHeapMiB: 256,
+  };
+  const observer = javaWorkerObservation(path, request);
+  const portable = {
+    ...settings,
+    collector: "Serial",
+    regionBytes: 0,
+    maxHeapBytes: 268435456,
+  };
+  const changes = {
+    ...portable,
+    executionId: request.executionId,
+    options: ["-Xmx256m"],
+    runtimeMaxBytes: 259522560,
+  };
+  const file = path + ".41.jvm.json";
+  await writeFile(file, bytes(41, changes));
+  observer.onWorkerClose(41);
+  let retained;
+  const result = await observer.take((pin, receipt) => {
+    expect(Math.floor(receipt.runtimeMaxBytes / 1024 ** 2)).toBe(247);
+    retained = pin;
+  });
+  expect(result).toStrictEqual(portable);
+  const replay = () => readPinnedJavaSettings(path, request, retained);
+  expect(await replay()).toStrictEqual(portable);
+  await writeFile(file, bytes(41, { ...changes, runtimeMaxBytes: 259522559 }));
+  await expect(replay()).rejects.toThrow(/Changed private/);
 });
 
 test("failed private retention withholds settings and consumes completion", async () => {

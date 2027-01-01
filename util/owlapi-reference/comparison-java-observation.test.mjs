@@ -42,6 +42,7 @@ const observation = {
   ...jdk,
   vmVersion: jdk.runtime,
   ...settings,
+  runtimeMaxBytes: settings.maxHeapBytes,
   options: ["-Xmx1537m", "-Xms65m", "-XX:+UseG1GC"],
 };
 
@@ -69,6 +70,7 @@ test("keeps effective aligned heaps separate from requested options and worker-s
     ...grouped,
     options: [],
     maxHeapBytes: 8514437120,
+    runtimeMaxBytes: 8514437120,
     initialHeapBytes: 532676608,
     regionBytes: 4194304,
   };
@@ -82,11 +84,55 @@ test("keeps effective aligned heaps separate from requested options and worker-s
     ...cold,
     options: ["-Xmx1536m"],
     maxHeapBytes: 1610612736,
+    runtimeMaxBytes: 1610612736,
   };
   expect(
     validateJavaObservation(overridden, { ...cold, jdk, javaHeapMiB: 1536 }),
   ).toBe(overridden);
 });
+
+// Untimed Temurin 25.0.5.1+2-LTS probes with -Xms65m on Windows.
+test.each([
+  ["Serial", 256, 268435456, 259522560],
+  ["Serial", 513, 538968064, 521011200],
+  ["G1", 256, 268435456, 268435456],
+  ["G1", 513, 538968064, 538968064],
+])(
+  "%s keeps runtime capacity separate from -Xmx%im and aligned flags",
+  (collector, javaHeapMiB, maxHeapBytes, runtimeMaxBytes) => {
+    const expected = { ...identity, jdk, javaHeapMiB, javaInitialHeapMiB: 65 };
+    const portable = {
+      ...settings,
+      collector,
+      regionBytes: collector === "Serial" ? 0 : settings.regionBytes,
+      maxHeapBytes,
+    };
+    const receipt = {
+      ...observation,
+      ...portable,
+      runtimeMaxBytes,
+      options: [`-Xmx${javaHeapMiB}m`, "-Xms65m"],
+    };
+    expect(validateJavaObservation(receipt, expected)).toBe(receipt);
+    expect(observedJavaSettings(receipt, expected)).toStrictEqual(portable);
+    for (const change of [
+      { initialHeapBytes: 65 * 1048576 },
+      { maxHeapBytes: 513 * 1048576 },
+      {
+        runtimeMaxBytes:
+          collector === "Serial" ? maxHeapBytes : maxHeapBytes - 1,
+      },
+      { runtimeMaxBytes: maxHeapBytes + 1 },
+      { runtimeMaxBytes: 0 },
+      { runtimeMaxBytes: 1.5 },
+      { runtimeMaxBytes: undefined },
+    ]) {
+      expect(() =>
+        validateJavaObservation({ ...receipt, ...change }, expected),
+      ).toThrow();
+    }
+  },
+);
 
 test.each([
   { pid: 13 },
