@@ -208,6 +208,23 @@ const {
   batchJavaEnvironment,
   batchJobSettings,
 } = await import("./batch-plan.mjs");
+let onScratchRemoval;
+jest.unstable_mockModule("node:fs/promises", () => ({
+  ...jest.requireActual("node:fs/promises"),
+  async rm(path, options) {
+    if (
+      onScratchRemoval &&
+      typeof path === "string" &&
+      path.startsWith(join(tmpdir(), "owlapi-measure-"))
+    ) {
+      try {
+        await onScratchRemoval();
+      } finally {
+        await rm(path, options);
+      }
+    } else await rm(path, options);
+  },
+}));
 const { performanceCommand, batchSuiteCommand } = await import("./cli.mjs");
 const { planDigest } = await import("./records.mjs");
 const { benchmarkPolicy, measurementMethod } = await import("./plan.mjs");
@@ -405,8 +422,10 @@ test("internal suite owns the exclusive lock through acquisition and cleanup", a
   const lockPath = join(scratch, "lock.sqlite");
   const directory = join(scratch, "runs");
   let owned;
+  const primary = Error("suite failed");
   jest.unstable_mockModule("./batch-suite.mjs", () => ({
     async runSealedBenchmarkComparison(request, environment, owner) {
+      if (request.fail) throw primary;
       expect(owner).toMatchObject({ lockPath, directory });
       owned = owner.scratch;
       await access(owned);
@@ -423,6 +442,23 @@ test("internal suite owns the exclusive lock through acquisition and cleanup", a
     "sealed",
   );
   await expect(access(owned)).rejects.toMatchObject({ code: "ENOENT" });
+  const cleanup = Error("scratch busy");
+  const diagnostic = jest.spyOn(console, "error").mockImplementation(() => {});
+  onScratchRemoval = () => {
+    throw cleanup;
+  };
+  try {
+    await expect(
+      batchSuiteCommand({ fail: true }, {}, { directory, lockPath }),
+    ).rejects.toBe(primary);
+    expect(diagnostic).toHaveBeenCalledWith(
+      "Measurement scratch cleanup failed",
+      cleanup,
+    );
+  } finally {
+    onScratchRemoval = undefined;
+    diagnostic.mockRestore();
+  }
 }, 30000);
 
 test("CLI requires the guarded runner before live admission and refuses mixed batch requests", async () => {
@@ -1043,7 +1079,38 @@ test.each(["archive", "npm"])(
         expect(witness).toBeUndefined();
         continue;
       }
-      const view = await pending;
+      let view;
+      if (name === "numeric") {
+        const cleanup = Error("scratch busy");
+        let published;
+        onScratchRemoval = jest.fn(async () => {
+          const other = new DatabaseSync(lockPath, { timeout: 0 });
+          try {
+            expect(() => other.exec("BEGIN EXCLUSIVE")).toThrow(/locked/u);
+          } finally {
+            other.close();
+          }
+          published = await links.readLinkedHeader(environment.outputDirectory);
+          throw cleanup;
+        });
+        try {
+          await expect(pending).rejects.toMatchObject({
+            message: "Measurement scratch cleanup failed",
+            cause: cleanup,
+          });
+          expect(onScratchRemoval).toHaveBeenCalledTimes(1);
+        } finally {
+          onScratchRemoval = undefined;
+        }
+        const header = await links.readLinkedHeader(
+          environment.outputDirectory,
+        );
+        expect(header).toEqual(published);
+        ({ report: view } = await links.reopenLinkedComparison(
+          header,
+          witness,
+        ));
+      } else view = await pending;
       if (frozen) {
         expect(stages).toEqual(["javascript", "javascript"]);
         expect(view.receipts.cold).toEqual([]);

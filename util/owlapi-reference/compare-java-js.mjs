@@ -2334,11 +2334,12 @@ async function installComparisonSubject(options, measurementCache) {
 const originalMemory = Symbol("original grouped memory options");
 
 // Both entry points use the same subject owner and the command's lock.
-async function runComparisonBatch(request, environment, directory) {
+async function runComparisonBatch(request, environment, directory, publish) {
   ({ request, environment } = structuredClone({ request, environment }));
   const { batchSuiteCommand } = await import("../performance/cli.mjs");
   return batchSuiteCommand(request, environment, {
     directory,
+    publish,
     javascript: { source: "comparison" },
     owners: { benchmarkEnvironment, captureInstalledIdentity },
   });

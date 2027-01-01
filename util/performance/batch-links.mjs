@@ -56,11 +56,15 @@ export async function runLinkedComparison(
   const { comparisonCampaignPaths } =
     await import("../owlapi-reference/comparison-campaign.mjs");
   const { output } = comparisonCampaignPaths(options, repository);
-  const view = await runComparisonBatch(
+  return runComparisonBatch(
     request,
     options,
     defaultRunDirectory(homedir()),
+    (view) => publishLinkedComparison(output, view),
   );
+}
+
+async function publishLinkedComparison(output, view) {
   if (view.mode === "live")
     assert.ok(view.javaVmName?.trim(), "Missing admitted Java VM");
   const { cases, ...binding } = view;

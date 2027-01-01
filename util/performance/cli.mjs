@@ -230,15 +230,22 @@ async function listRuns(directory) {
 
 async function withMeasurementScratch(operation) {
   const scratch = await mkdtemp(join(tmpdir(), "owlapi-measure-"));
-  let drained = true;
+  let result, failure;
   try {
-    return await operation(scratch);
+    result = await operation(scratch);
   } catch (error) {
-    if (error instanceof ControllerDrainError) drained = false;
-    throw error;
-  } finally {
-    if (drained) await rm(scratch, { recursive: true, force: true });
+    if (error instanceof ControllerDrainError) throw error;
+    failure = { error };
   }
+  try {
+    await rm(scratch, { recursive: true, force: true });
+  } catch (cause) {
+    const message = "Measurement scratch cleanup failed";
+    if (!failure) throw Error(message, { cause });
+    console.error(message, cause);
+  }
+  if (failure) throw failure.error;
+  return result;
 }
 
 async function readProfile(directory, id) {
@@ -662,11 +669,13 @@ async function suiteSelection(values, directory) {
 export async function batchSuiteCommand(
   request,
   environment,
-  { directory: requested, lockPath, javascript, owners, prompt },
+  { directory: requested, lockPath, javascript, owners, prompt, publish },
 ) {
   const directory = runDirectory({ directory: requested });
   const { batchMode, checkBatchSelection } = await import("./batch-plan.mjs");
   const comparison = javascript?.source === "comparison";
+  if (comparison && typeof publish !== "function")
+    throw Error("Missing comparison receipt publisher");
   const mode = batchMode(environment, comparison);
   if (mode === "live")
     await checkBatchSelection(request, environment, comparison);
@@ -679,7 +688,7 @@ export async function batchSuiteCommand(
       withMeasurementScratch(async (scratch) => {
         const { runSealedBenchmarkComparison } =
           await import("./batch-suite.mjs");
-        return runSealedBenchmarkComparison(request, environment, {
+        const view = await runSealedBenchmarkComparison(request, environment, {
           method,
           scratch,
           directory,
@@ -688,6 +697,8 @@ export async function batchSuiteCommand(
           owners,
           prompt,
         });
+        // Make sealed receipts discoverable before scratch or lock teardown.
+        return comparison ? publish(view) : view;
       }),
     {
       async preflight() {
