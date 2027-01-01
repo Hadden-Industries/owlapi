@@ -523,6 +523,33 @@ test("the controller refuses changed original options and substituted cold heade
   await expect(batchJobSettings(request)).rejects.toThrow();
 });
 
+test("explicit Java locators survive private replay without a Maven cache", async () => {
+  const values = { ...java };
+  delete values["maven-directory"];
+  values["java-selection"] = "25.0.5+1.2";
+  values["classpath-file"] = join(scratch, "private-classpath");
+  const { plan, cases, requests, subject } = await planBatchTrial(
+    values,
+    scratch,
+  );
+  const request = JSON.parse(JSON.stringify({ plan, cases, requests }));
+  const settings = await batchJavaEnvironment(request);
+  expect(settings).toMatchObject({
+    javaSelection: values["java-selection"],
+    classpathFile: values["classpath-file"],
+  });
+  expect(settings).not.toHaveProperty("mavenDirectory");
+  const limits = await batchJobSettings(request);
+  expect(limits).not.toHaveProperty("classpathFile");
+  expect(limits).not.toHaveProperty("javaSelection");
+  await subject.verify(request);
+  expect(reference.mock.lastCall[0]).toEqual(settings);
+  request.requests[0].values["classpath-file"] += ".changed";
+  await expect(subject.verify(request)).rejects.toThrow(
+    "Batch handoff changed",
+  );
+}, 30_000);
+
 test("grouped JVM defaults remain distinct from explicit heaps on timing and cold replay", async () => {
   const { plan, cases } = await planBatchTrial(java, scratch);
   const { newRunId, validateAppend } = await import("./records.mjs");
@@ -1006,6 +1033,42 @@ test.each(["archive", "npm"])(
       await import("../owlapi-reference/compare-java-js.mjs");
     const cacheDirectory = join(scratch, "explicit-cache");
     const grouped = { action: "run", suite: "api-benchmarks" };
+    const javaSelection = "25.0.5+1.2";
+    const classpathFile = join(scratch, "private-classpath");
+    await writeFile(classpathFile, "wrong-order");
+    for (const [option, check, reason] of [
+      [
+        { javaSelection: "invalid" },
+        oracle.comparisonJavaTools,
+        "exact Temurin",
+      ],
+      [{ classpathFile }, oracle.admitReleasedClasspath, "differs in length"],
+    ]) {
+      stages.length = 0;
+      reference.mockImplementationOnce((settings, directory) => {
+        expect(settings).toMatchObject(option);
+        return option.classpathFile
+          ? check(settings)
+          : check(settings, directory);
+      });
+      await expect(
+        runComparison(
+          { ...grouped, input: [second] },
+          {
+            benchmarkMode: "live",
+            outputDirectory: join(scratch, Object.keys(option)[0]),
+            javaHome: scratch,
+            mavenDirectory: scratch,
+            offline: true,
+            candidateDirectory: join(scratch, "candidate"),
+            campaignDirectory: scratch,
+            campaignRevision: identity.candidate.sourceCommit,
+            ...option,
+          },
+        ),
+      ).rejects.toThrow(reason);
+      expect(stages).toEqual([]);
+    }
     await expect(
       runComparison(grouped, {
         outputDirectory: join(scratch, "rejected"),
@@ -1015,12 +1078,17 @@ test.each(["archive", "npm"])(
     ).rejects.toThrow("Unsupported benchmark option privateCache");
     for (const [name, options, expectedMaven = scratch] of [
       ["standalone", null],
-      ["frozen", { cacheDirectory }],
+      ["frozen", { cacheDirectory, javaSelection, classpathFile }],
+      [
+        "classpath",
+        { classpathFile, javaHeapMiB: 2048, memoryBudgetMiB: 4096 },
+      ],
       ["original", {}, join(scratch, "cache", "maven")],
       [
         "numeric",
         {
           cacheDirectory,
+          javaSelection,
           memoryBudgetMiB: 4096,
           nodeHeapMiB: 2048,
           javaHeapMiB: 2048,
@@ -1029,7 +1097,13 @@ test.each(["archive", "npm"])(
       ],
       [
         "named",
-        { envelopeName: "standard", cacheDirectory, mavenDirectory: scratch },
+        {
+          envelopeName: "standard",
+          cacheDirectory,
+          mavenDirectory: scratch,
+          javaSelection,
+          classpathFile,
+        },
       ],
       ["changed", {}],
     ]) {
@@ -1121,7 +1195,9 @@ test.each(["archive", "npm"])(
         expect(reference).not.toHaveBeenCalled();
         continue;
       }
-      expect(reference.mock.calls[0][0].mavenDirectory).toBe(expectedMaven);
+      if (!options?.classpathFile)
+        expect(reference.mock.calls[0][0].mavenDirectory).toBe(expectedMaven);
+      else expect(reference.mock.calls[0][0].mavenDirectory).toBeUndefined();
       expect(stages).toEqual([
         "witness",
         "java",
@@ -1141,6 +1217,12 @@ test.each(["archive", "npm"])(
         const verify = () =>
           runComparison({ ...request, action: "verify" }, environment);
         expect(await verify()).toEqual({ ...view, action: "verify" });
+        for (const [settings] of reference.mock.calls) {
+          expect(settings.javaSelection).toBe(options.javaSelection);
+          expect(settings.classpathFile).toBe(options.classpathFile);
+        }
+        expect(JSON.stringify(header)).not.toContain("private-classpath");
+        expect(JSON.stringify(header)).not.toContain(javaSelection);
         if (name === "original") {
           for (const row of report.cases) {
             expect(row.java.measurements).toEqual([

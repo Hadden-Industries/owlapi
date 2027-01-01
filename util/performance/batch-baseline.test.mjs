@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { batchJavaValues } from "./batch-plan.mjs";
 import fixtures from "../generate-owlapi-benchmark-fixtures.cjs";
 import {
   BENCHMARK_DEFINITIONS,
@@ -47,6 +48,7 @@ jest.unstable_mockModule("../owlapi-reference/comparison-oracle.mjs", () => ({
   admitBenchmarkReference: admit,
 }));
 jest.unstable_mockModule("./batch-plan.mjs", () => ({
+  batchJavaValues,
   batchTimeoutMs: 120_000,
   planBatchTrial: plan,
 }));
@@ -96,7 +98,7 @@ function run(
   mode = "missing",
   fail = false,
   implicit = false,
-  { intent, fixture = [first, second] } = {},
+  { intent, fixture = [first, second], tools } = {},
 ) {
   return withBaselineLock(path, implicit, async (update) => {
     const view = await prepareBaseline(update, {
@@ -108,6 +110,7 @@ function run(
         mavenDirectory: root,
         benchmarkParameters: parameters,
         ...intent?.options,
+        ...tools,
       },
       fixtureSha256: "fixture",
       scratch: await mkdtemp(join(root, "session-")),
@@ -161,9 +164,22 @@ test("grouped baseline replay requires original intent even for numerically iden
     ...(await measure.getMockImplementation()()),
     javaSha256,
   });
+  const tools = {
+    javaSelection: "25.0.5+1.2",
+    classpathFile: join(root, "explicit"),
+    mavenDirectory: undefined,
+  };
   const view = await run("missing", false, false, {
     intent: { options, memory },
+    tools,
   });
+  expect(admit.mock.calls[0][0]).toMatchObject(tools);
+  expect(plan.mock.calls[0][0]).toMatchObject({
+    "java-home": root,
+    "java-selection": tools.javaSelection,
+    "classpath-file": tools.classpathFile,
+  });
+  expect(plan.mock.calls[0][0]).not.toHaveProperty("maven-directory");
   const read = (memoryOptions) =>
     readSelectedBaseline({
       path,

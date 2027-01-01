@@ -28,7 +28,11 @@ import {
   admitBenchmarkReference,
   oracleVersion,
 } from "../owlapi-reference/comparison-oracle.mjs";
-import { batchTimeoutMs, planBatchTrial } from "./batch-plan.mjs";
+import {
+  batchJavaValues,
+  batchTimeoutMs,
+  planBatchTrial,
+} from "./batch-plan.mjs";
 import { readBatchSuite } from "./batch-reader.mjs";
 import { releasedJavaIdentity } from "./plan.mjs";
 import { planDigest } from "./records.mjs";
@@ -293,8 +297,7 @@ export async function prepareBaseline(
   },
 ) {
   const { path, implicit } = update;
-  const { javaHome, mavenDirectory } = environment;
-  assert.ok(isAbsolute(javaHome ?? "") && isAbsolute(mavenDirectory ?? ""));
+  const java = batchJavaValues(environment);
   assert.ok(["refresh", "missing"].includes(mode));
   const refresh = mode === "refresh";
   const target = roster.filter((id) => options.fixture.includes(id));
@@ -360,9 +363,7 @@ export async function prepareBaseline(
     const trial = await planBatchTrial(
       {
         ...options,
-        source: "java-release",
-        "java-home": javaHome,
-        "maven-directory": mavenDirectory,
+        ...java,
         fixture: missing,
       },
       directory,

@@ -888,8 +888,10 @@ export async function runBenchmarkComparison(
     baselinePath,
     output,
     javaHome: environment.javaHome,
+    javaSelection: environment.javaSelection,
+    classpathFile: environment.classpathFile,
     mavenDirectory:
-      mode === "frozen"
+      mode === "frozen" || environment.classpathFile !== undefined
         ? environment.mavenDirectory
         : resolveMavenDirectory(environment),
     limits: {

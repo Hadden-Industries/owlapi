@@ -1,7 +1,7 @@
 /** Select a standalone native suite. No clocks, cross-engine pairing or verdicts. */
 import assert from "node:assert/strict";
 import { readFile, realpath } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { canonicalJson, jsonEquals } from "../../scripts/canonical-json.mjs";
 import { PACKAGE_NAME } from "../../scripts/package-identity.mjs";
 import {
@@ -67,6 +67,40 @@ export function batchParameters(values) {
   return parameters;
 }
 
+// Keep the chosen locator in the private handoff. Never offer the worker
+// a Maven fallback when the caller supplied an ordered classpath.
+export function batchJavaValues({
+  javaHome,
+  javaSelection,
+  classpathFile,
+  mavenDirectory,
+}) {
+  const values = {
+    source: "java-release",
+    "java-home": javaHome,
+    ...(javaSelection !== undefined && { "java-selection": javaSelection }),
+    ...(classpathFile === undefined
+      ? { "maven-directory": mavenDirectory }
+      : { "classpath-file": resolve(classpathFile) }),
+  };
+  checkJavaValues(values);
+  return values;
+}
+
+function checkJavaValues(values) {
+  const file = values["classpath-file"];
+  const maven = values["maven-directory"];
+  assert.ok(
+    isAbsolute(values["java-home"] ?? "") &&
+      (file === undefined
+        ? isAbsolute(maven ?? "")
+        : maven === undefined && isAbsolute(file)),
+    "Expected absolute --java-home and --maven-directory or --classpath-file",
+  );
+  if (values["java-selection"] !== undefined)
+    assert.equal(typeof values["java-selection"], "string");
+}
+
 function select(values, comparison = false) {
   const {
     source = values.archive ? "archive" : undefined,
@@ -81,7 +115,7 @@ function select(values, comparison = false) {
     "fixture",
     ...Object.keys(counts),
     ...(java
-      ? ["java-home", "maven-directory"]
+      ? ["java-home", "java-selection", "classpath-file", "maven-directory"]
       : comparison
         ? ["profile"]
         : ["profile", "package", source === "npm" ? "version" : "archive"]),
@@ -93,11 +127,7 @@ function select(values, comparison = false) {
     "Expected api.batch options and --fixture",
   );
   if (java) {
-    assert.ok(
-      isAbsolute(values["java-home"] ?? "") &&
-        isAbsolute(values["maven-directory"] ?? ""),
-      "Expected absolute --java-home and --maven-directory",
-    );
+    checkJavaValues(values);
   } else {
     assert.ok(
       comparison ||
@@ -160,7 +190,12 @@ async function envelope(values, definition, memory, memoryOptions) {
     definition.engine === "java"
       ? {
           javaHome: values["java-home"],
-          mavenDirectory: values["maven-directory"],
+          ...(values["java-selection"] !== undefined && {
+            javaSelection: values["java-selection"],
+          }),
+          ...(values["classpath-file"] !== undefined
+            ? { classpathFile: values["classpath-file"] }
+            : { mavenDirectory: values["maven-directory"] }),
         }
       : {};
   if (memory === undefined) {
@@ -235,6 +270,8 @@ export async function batchJobSettings(request) {
   const settings = await batchEnvironment(first);
   if (!plan.comparisonMemory) {
     delete settings.javaHome;
+    delete settings.javaSelection;
+    delete settings.classpathFile;
     delete settings.mavenDirectory;
     return settings;
   }

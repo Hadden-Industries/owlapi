@@ -14,6 +14,7 @@ import {
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import {
   admitBatchSources,
+  batchJavaValues,
   batchMemoryKeys,
   batchMode,
   batchRoster,
@@ -123,6 +124,8 @@ async function runComparisonSuite(request, environment, owner) {
         "benchmarkMode",
         "javaBaselinePath",
         "javaHome",
+        "javaSelection",
+        "classpathFile",
         "cacheDirectory",
         "mavenDirectory",
         "benchmarkParameters",
@@ -267,6 +270,8 @@ async function acquire(
     baselinePath,
     output,
     javaHome,
+    javaSelection,
+    classpathFile,
     mavenDirectory,
     limits,
   },
@@ -296,17 +301,14 @@ async function acquire(
     warmups: String(warmupCount),
     repetitions: String(runCount),
   };
+  const tools = { javaHome, javaSelection, classpathFile, mavenDirectory };
   const trials = [];
   for (const [i, role] of roles.entries()) {
     const root = join(scratch, "role-" + i);
     await mkdir(root);
     const source =
       role === "java"
-        ? {
-            source: "java-release",
-            "java-home": javaHome,
-            "maven-directory": mavenDirectory,
-          }
+        ? batchJavaValues(tools)
         : { ...javascript, profile: [role] };
     const plan = comparison?.plan ?? planBatchTrial;
     const trial = await plan({ ...source, ...options }, root, method);
@@ -364,7 +366,7 @@ async function acquire(
       ({ baseline, javaSuite } = await prepareBaseline(update, {
         mode,
         options,
-        environment: { ...environment, javaHome, mavenDirectory },
+        environment: { ...environment, ...tools },
         intent: comparison?.intent,
         fixtureSha256,
         scratch,
