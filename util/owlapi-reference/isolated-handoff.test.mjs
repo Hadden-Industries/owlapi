@@ -251,6 +251,30 @@ jest.unstable_mockModule("./comparison-job.mjs", () => ({
   },
 }));
 const owner = await import("./compare-java-js.mjs");
+const { performanceCommand } = await import("../performance.mjs");
+const { PACKAGE_VERSION } = await import("../../scripts/package-identity.mjs");
+const isolated = (action, ...args) =>
+  performanceCommand([action, "--test", "isolated-load", ...args]);
+
+test("isolated commands refuse substitutions before acquisition", async () => {
+  for (const [args, reason] of [
+    [["schedule"], /measure and verify only/],
+    [["measure", "--load-engine", "js"], /Select one/],
+    [["measure", "--candidate", "relative"], /absolute/],
+    [["measure", "--load-engine", "java", "--candidate", "x"], /Java-only/],
+    [["measure", "--candidate", "x", "--subject-commit", "y"], /Select one/],
+    [["measure", "--no-memory-guard"], /Windows memory job/],
+    [
+      ["measure", "--registry-version", PACKAGE_VERSION, "--offline"],
+      /metadata access/,
+    ],
+    [["verify", "--output", tmpdir()], /Expected one --pin/],
+  ])
+    await expect(isolated(...args)).rejects.toThrow(reason);
+  await expect(
+    owner.runComparison({ action: "run", loadOnly: true }),
+  ).rejects.toThrow(/Select one/);
+});
 const { readRun } = await import("../performance/records.mjs");
 
 const windows = process.platform === "win32" ? describe : describe.skip;
@@ -304,7 +328,63 @@ windows("isolated protected owner", () => {
       ],
     ],
   ])("seals %s independently after drain", async (engine, expected) => {
-    const { paths, cases, measurement } = await run(engine);
+    const output = join(root, "out");
+    const { paths, cases, measurement, pin, protocol } = await isolated(
+      "measure",
+      "--envelope",
+      "standard",
+      "--input",
+      "syntax-jsonld",
+      "--scenario",
+      "direct-load",
+      "--load-engine",
+      engine,
+      "--materialize-axioms",
+      ...(engine === "js" ? ["--allocation-profile"] : []),
+      ...(engine === "java" ? [] : ["--registry-version", PACKAGE_VERSION]),
+      "--output",
+      output,
+      "--directory",
+      join(root, "runs"),
+      "--cache",
+      join(root, "cache"),
+      "--cold-samples",
+      "2",
+    );
+    const verify = (files) =>
+      isolated(
+        "verify",
+        "--output",
+        output,
+        "--pin",
+        pin,
+        ...files.flatMap((file) => ["--run", file]),
+      );
+    expect(protocol).toBe("isolated-load/1");
+    expect(await verify(paths)).toMatchObject({ protocol, cases });
+    if (paths.length === 2) {
+      await expect(verify(paths.slice(1))).rejects.toThrow();
+      await expect(verify([...paths].reverse())).rejects.toThrow();
+    }
+    const privatePath = join(output, "isolated-private.json");
+    if (engine !== "js") {
+      const { input } = await json(privatePath);
+      const [{ pin }] = input.javaEvidence.pins;
+      const file = join(
+        output,
+        pin.caseId,
+        pin.sampleId + "-request.json." + pin.pid + ".jvm.json",
+      );
+      const original = await readFile(file);
+      await save(file, { ...(await json(file)), regionBytes: 2 * 1024 ** 2 });
+      await expect(verify(paths)).rejects.toThrow(/Changed private JVM/);
+      await writeFile(file, original);
+      expect((await verify(paths)).cases).toEqual(cases);
+    }
+    await save(privatePath, {});
+    await expect(verify(paths)).rejects.toThrow(
+      /Changed isolated private evidence/,
+    );
     expect(calls).toEqual(expected);
     expect(measurement.status).toBe("diagnostic");
     expect(cases[0].status).toBe(
@@ -345,7 +425,44 @@ windows("isolated protected owner", () => {
   ])("private Job %p retains no budget credit", async (flags, job, heap) => {
     process.env.OWLAPI_COMPARISON_JOB_MIB = String(job);
     process.env.OWLAPI_COMPARISON_NODE_HEAP_MIB = "1536";
-    const { paths, cases } = await run("java", flags);
+    const output = join(root, "out");
+    const { paths, cases, pin } = await performanceCommand([
+      "measure",
+      "--input",
+      "syntax-jsonld",
+      "--load-engine",
+      "java",
+      "--test=isolated-load",
+      "--materialize-axioms",
+      "--output",
+      output,
+      "--directory",
+      join(root, "runs"),
+      "--cache",
+      join(root, "cache"),
+      "--cold-samples",
+      "2",
+      ...(flags.memoryBudgetMiB
+        ? [
+            "--memory-budget-mib",
+            "2304",
+            "--node-heap-mib",
+            "1536",
+            "--java-heap-mib",
+            "1024",
+          ]
+        : []),
+    ]);
+    const view = await isolated(
+      "verify",
+      "--run",
+      paths[0],
+      "--pin",
+      pin,
+      "--output",
+      output,
+    );
+    expect(view.cases).toEqual(cases);
     expect(calls).toEqual(["classpath", "java-cold-0", "java-cold-1"]);
     expect(cases[0].budget).toStrictEqual({ status: "unassessed" });
     const record = await readRun(paths[0]);

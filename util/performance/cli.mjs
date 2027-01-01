@@ -305,7 +305,9 @@ export async function performanceCommand(
   [command, ...args],
   lockPath,
   parserLimits,
+  interactive = import.meta.main,
 ) {
+  const prompt = retryPrompt(interactive);
   const parsed = argumentsFor(command, args);
   const { values } = parsed;
   const directory = runDirectory(values);
@@ -318,6 +320,7 @@ export async function performanceCommand(
       directory,
       lockPath,
       javascript,
+      prompt,
     });
   }
   if (command === "compare") return savedComparison(parsed, directory);
@@ -327,7 +330,7 @@ export async function performanceCommand(
       directory,
       values.cache ?? join(home, "cache"),
       lockPath,
-      retryPrompt(),
+      prompt,
     );
   const { measurementMethod, planMeasurement } = await import("./plan.mjs");
   const method = command === "measure" ? await measurementMethod() : undefined;
@@ -353,7 +356,7 @@ export async function performanceCommand(
             lockPath,
             directory,
             scratch,
-            prompt: retryPrompt(),
+            prompt,
           });
         const { plan, cases } = trial;
         return { plan, cases, digest: planDigest(plan, cases) };
@@ -378,7 +381,7 @@ export async function performanceCommand(
           directory,
           lockPath,
           scratch: requests[0].scratch,
-          prompt: retryPrompt(),
+          prompt,
         });
       });
     }
@@ -398,7 +401,7 @@ export async function performanceCommand(
           lockPath,
           directory,
           scratch,
-          prompt: retryPrompt(),
+          prompt,
         });
         return parserDiagnostic(path, digest);
       });
@@ -432,7 +435,7 @@ export async function performanceCommand(
         subject,
         directory,
         scratch,
-        prompt: retryPrompt(),
+        prompt,
       });
     });
   });
@@ -524,7 +527,7 @@ async function suiteSelection(values, directory) {
 export async function batchSuiteCommand(
   request,
   environment,
-  { directory: requested, lockPath, javascript, owners },
+  { directory: requested, lockPath, javascript, owners, prompt },
 ) {
   const directory = runDirectory({ directory: requested });
   const { measurementMethod } = await import("./plan.mjs");
@@ -540,14 +543,14 @@ export async function batchSuiteCommand(
         lockPath,
         javascript,
         owners,
-        prompt: retryPrompt(),
+        prompt,
       });
     }),
   );
 }
 
-function retryPrompt() {
-  return import.meta.main && process.stdin.isTTY && process.stderr.isTTY
+function retryPrompt(interactive = import.meta.main) {
+  return interactive && process.stdin.isTTY && process.stderr.isTTY
     ? promptRetry
     : undefined;
 }
@@ -571,14 +574,22 @@ function promptRetry(path, cause) {
   });
 }
 
-export async function printPerformanceCommand(args) {
+export async function printPerformanceCommand(
+  args,
+  execute = performanceCommand,
+) {
   try {
-    const result = await performanceCommand(args);
+    const result = await execute(args);
     const table = args[0] === "compare" && !args.slice(1).includes("--json");
     if (
-      args[0] === "measure" &&
-      result.status &&
-      result.status !== "diagnostic-only"
+      (result.protocol === "isolated-load/1" &&
+        result.cases.some(
+          ({ status }) => status === "failed" || status === "incomplete",
+        )) ||
+      (args[0] === "measure" &&
+        result.status &&
+        result.status !== "diagnostic-only" &&
+        result.status !== "verification-required")
     )
       process.exitCode = 1;
     process.stdout.write(
@@ -595,4 +606,5 @@ export async function printPerformanceCommand(args) {
   }
 }
 
+// Keep direct invocations of the original operations on the same handlers.
 if (import.meta.main) await printPerformanceCommand(process.argv.slice(2));

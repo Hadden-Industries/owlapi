@@ -13,7 +13,10 @@ import {
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { PACKAGE_VERSION } from "../../scripts/package-identity.mjs";
+import {
+  PACKAGE_NAME,
+  PACKAGE_VERSION,
+} from "../../scripts/package-identity.mjs";
 import { admitInstalledCandidate } from "../performance/subject.mjs";
 import { readConsumerControls } from "../performance/runtime-index.mjs";
 import {
@@ -106,7 +109,6 @@ import {
   backgroundCpuProtocol,
   declaresPerformanceAffinity,
   normalizeBackgroundCpuLimit,
-  observeLoadWorkers,
   plannedLoadWorkers,
   sealMeasurementHost,
 } from "./comparison-measurement.mjs";
@@ -1002,12 +1004,15 @@ export function publicLoadSampler({
 }) {
   const { caseId, executionId } = jsRequest;
   const isolated = environment.isolatedLoad;
+  assert.ok(
+    block && environment.measurement && environment.comparisonMemory,
+    "Public timing requires a comparison block",
+  );
   return async (slot, retainJvm) => {
     const { engine, mode, sampleId: name, protocol: sampling } = slot;
-    const memory = block && engine === "java" && environment.comparisonMemory;
+    const memory = engine === "java" && environment.comparisonMemory;
     let observer, javaRequest;
     if (memory) {
-      assert.ok(environment.measurement);
       assert.equal(typeof retainJvm, "function");
       assert.equal(slot.caseId, caseId);
       observer = javaWorkerObservation(
@@ -1128,7 +1133,6 @@ export function publicLoadSampler({
         caseId,
         executionId,
         sampleId: name,
-        ...(!block && { sample: result }),
       });
     }
     return result;
@@ -1145,93 +1149,6 @@ function workerProtocol({ protocol, mode, sampleId }, isolated) {
       materializeAxioms: isolated.materializeAxioms,
       allocationProfile: isolated.allocationProfile,
     }),
-  };
-}
-
-async function observeLoadPerformance(options) {
-  const { definition, js, native, jsRequest, environment } = options;
-  const { caseId, executionId } = jsRequest;
-  const protocol = environment.performanceProtocol;
-  const group = environment.javaLoadSeries?.get(caseId);
-  const reuse = group && group.caseId !== caseId;
-  if (reuse && !group.reference)
-    throw new Error("The Java load series for this ontology is unavailable");
-  const source = environment.sourceTiming;
-  async function sealJava(samples, sourceSamples) {
-    if (!group || reuse) return;
-    const artifact = await publishComparisonJson(
-      options.directory,
-      "java-performance.json",
-      {
-        schemaVersion: 1,
-        executionId,
-        caseId,
-        nativeLoadKey: group.key,
-        protocol,
-        samples: samples.java,
-        ...(sourceSamples
-          ? {
-              sourceThroughLoad: {
-                protocol: source,
-                samples: sourceSamples.java,
-              },
-            }
-          : {}),
-      },
-    );
-    group.reference = { caseId, artifact };
-    group.samples = samples.java;
-    group.sourceSamples = sourceSamples?.java;
-  }
-  const { samples, sourceSamples, balanced } = await observeLoadWorkers(
-    caseId,
-    environment,
-    publicLoadSampler(options),
-    sealJava,
-  );
-  return {
-    ...summarizeLoadPerformance(
-      definition,
-      js,
-      native,
-      group ? { js: samples.js, java: group.samples } : samples,
-      protocol,
-      { caseId, executionId },
-      group?.caseId,
-      environment.jsPerformanceOnly,
-    ),
-    ...(group
-      ? { samples: { js: samples.js }, javaBaseline: group.reference }
-      : {}),
-    ...(balanced ? { balanced: { samples: balanced } } : {}),
-    ...(sourceSamples
-      ? {
-          sourceThroughLoad: {
-            ...summarizeSourcePerformance(
-              definition,
-              js,
-              native,
-              group
-                ? { js: sourceSamples.js, java: group.sourceSamples }
-                : sourceSamples,
-              source,
-              { caseId, executionId },
-              group?.caseId,
-            ),
-            samples: group ? { js: sourceSamples.js } : sourceSamples,
-            ...(group ? { javaBaseline: group.reference } : {}),
-          },
-        }
-      : {}),
-    ...(jsRequest.scenario === "strict-first"
-      ? {
-          boundary: "strict-then-compatible-load",
-          nativeBoundary: "loadOntologyFromOntologyDocument",
-        }
-      : {}),
-    caseId,
-    executionId,
-    protocol,
   };
 }
 
@@ -1486,59 +1403,7 @@ async function observeCase(
     measurements,
     executionId,
   );
-  if (environment.isolatedLoad) {
-    const { samples } = await observeLoadWorkers(
-      caseId,
-      environment,
-      publicLoadSampler({
-        directory,
-        environment,
-        java,
-        jsRequest,
-        nativeRequest,
-      }),
-    );
-    const protocol = {
-      ...environment.isolatedLoad,
-      coldSamples: environment.performanceProtocol.coldSamples,
-    };
-    const observed = isolatedLoadReport(samples, protocol, {
-      caseId,
-      executionId,
-    });
-    const profiles = [];
-    if (protocol.allocationProfile) {
-      for (const [i, sample] of samples.js.cold.entries()) {
-        if (sample.status !== "completed") continue;
-        const live = sample.allocationProfile;
-        if (
-          live?.name !== `js-cold-${i}-load.heapprofile` ||
-          !(await verifyPinnedFile(join(directory, live.name), live))
-        )
-          throw new Error("Missing live allocation profile");
-        profiles.push(live);
-        const name = `js-cold-${i}.heapprofile`;
-        const bytes = await readFile(join(directory, name));
-        profiles.push({
-          name,
-          sha256: sha256(bytes),
-          byteLength: bytes.length,
-        });
-      }
-    }
-    for (const document of [jsRequest.document, ...jsRequest.imports])
-      if (!(await verifyPinnedFile(document.path, document)))
-        throw new Error("Isolated load input changed during measurement");
-    const evidence = await publishComparisonJson(directory, "load-only.json", {
-      schemaVersion: 1,
-      caseId,
-      executionId,
-      samples,
-      protocol,
-      profiles,
-    });
-    return { caseId, ...observed, evidence };
-  }
+  assert.ok(!environment.isolatedLoad, "Use the protected isolated controller");
   const { js, native, jsEvidence, nativeEvidence } = await observeCaseSemantics(
     {
       definition,
@@ -1549,30 +1414,10 @@ async function observeCase(
       nativeRequest,
     },
   );
-  let performance;
-  let performanceEvidence;
-  if (measurements.includes("performance")) {
-    performance = await observeLoadPerformance({
-      definition,
-      directory,
-      environment,
-      java,
-      jsRequest,
-      nativeRequest,
-      js,
-      native,
-    });
-    performanceEvidence = await publishComparisonJson(
-      directory,
-      "performance.json",
-      performance,
-    );
-  }
   await verifyCaseInputs(nativeRequest);
   return {
     caseId,
-    ...caseVerdict(definition, measurements, js, native, performance),
-    ...(performanceEvidence ? { performance: performanceEvidence } : {}),
+    ...caseVerdict(definition, measurements, js, native),
     js: {
       load: js.load.status,
       evidence: jsEvidence ?? null,
@@ -3610,12 +3455,8 @@ async function executeSelectedComparison(request, environment = {}, block) {
     throw new Error(
       "Java timing baseline controls require the api-benchmarks suite",
     );
-  if (
-    request.loadOnly &&
-    (!request.input ||
-      request.suite ||
-      (request.scenario && request.scenario !== "direct-load"))
-  )
+  if (request.loadOnly) assertIsolatedRoute(request);
+  if (request.loadOnly && !request.input)
     throw new Error(
       "Phase-isolated measurements require an explicit direct-load input",
     );
@@ -4105,6 +3946,14 @@ async function initializeCase(output, entry) {
   return directory;
 }
 
+function assertIsolatedRoute({ suite, scenario }) {
+  if (
+    suite !== undefined ||
+    (scenario !== undefined && scenario !== "direct-load")
+  )
+    throw Error("Isolated loads require direct-load without a suite");
+}
+
 function isolatedSelection(request, entries) {
   const isolatedLoad = request.loadOnly
     ? {
@@ -4133,6 +3982,7 @@ function isolatedSelection(request, entries) {
 export async function selectIsolatedInvocation(request, settings) {
   assert.equal(request.action, "run");
   assert.equal(request.loadOnly, true);
+  assertIsolatedRoute(request);
   for (const key of Object.keys(request)) {
     if (request[key] === undefined) continue;
     assert.ok(
@@ -4155,9 +4005,6 @@ export async function selectIsolatedInvocation(request, settings) {
     );
   }
   assert.ok(request.input && request.input.length);
-  assert.ok(
-    request.scenario === undefined || request.scenario === "direct-load",
-  );
   assert.ok(
     request.loadEngine === undefined ||
       ["js", "java", "both"].includes(request.loadEngine),
@@ -4318,6 +4165,7 @@ async function checkIsolatedSubject(slot) {
       await readConsumerControls(consumerDirectory),
       path,
       { name: identity.name, version: identity.version },
+      slot.measurementCache,
     );
   }
   assert.equal(admitted.controlDigest, controlDigest);
@@ -4599,7 +4447,7 @@ async function drainIsolated(binding, reply) {
   return { input, attempt, samples, measurement };
 }
 
-/** Internal adapter for the performance command. There is no CLI cutover here. */
+/** Isolated measurements are independent even when both engines run. */
 export async function measureProtectedIsolated(
   request,
   environment,
@@ -4636,7 +4484,8 @@ export async function measureProtectedIsolated(
   assert.ok(isAbsolute(directory));
   const { measurementMethod } = await import("../performance/plan.mjs");
   const { newRunId, readRun } = await import("../performance/records.mjs");
-  const { measureIsolated } = await import("../performance/isolated-trial.mjs");
+  const { measureIsolated, retainIsolated } =
+    await import("../performance/isolated-trial.mjs");
   const method = await measurementMethod();
   return withComparisonHostLock(async () => {
     let installation = null;
@@ -4655,6 +4504,16 @@ export async function measureProtectedIsolated(
             signedSourceCoordinate(coordinate.commit),
             root,
           );
+        } else if (coordinate.source === "candidate") {
+          assert.equal(settings.offline, true);
+          const { isolatedCandidate } =
+            await import("../performance/block-packed.mjs");
+          subject = await isolatedCandidate(
+            coordinate.root,
+            root,
+            coordinate.privateCache,
+            captureInstalledIdentity,
+          );
         } else {
           assert.ok(
             !settings.offline,
@@ -4666,6 +4525,9 @@ export async function measureProtectedIsolated(
           subject;
         installation = {
           root,
+          ...(coordinate.source === "candidate" && {
+            measurementCache: join(root, "npm-cache"),
+          }),
           identity,
           consumerDirectory,
           packageDirectory,
@@ -4692,8 +4554,12 @@ export async function measureProtectedIsolated(
       let reply;
       let cases;
       let measurement;
+      let privatePin;
       const paths = await measureIsolated({
         blockLaunchReceipt,
+        async retain(value, prepared) {
+          privatePin = await retainIsolated(output, prepared, value);
+        },
         async dispatch(grant) {
           try {
             reply = await runWindowsComparisonJob(
@@ -4739,7 +4605,13 @@ export async function measureProtectedIsolated(
         assert.deepEqual(record.plan.comparisonMemory, start.comparisonMemory);
         assert.deepEqual(record.end, pin.end);
       }
-      return { executionId: reply.executionId, paths, cases, measurement };
+      return {
+        executionId: reply.executionId,
+        paths,
+        cases,
+        measurement,
+        pin: privatePin,
+      };
     } catch (error) {
       keep = error instanceof ControllerDrainError;
       throw error;
@@ -4750,6 +4622,12 @@ export async function measureProtectedIsolated(
 }
 
 async function executeComparisonCases(request, environment, available, block) {
+  if (
+    !block &&
+    request.action === "run" &&
+    (request.measurements?.includes("performance") || environment.measurement)
+  )
+    throw Error("Public timing requires a comparison block");
   const planned = request.plannedCases ? new Set(request.plannedCases) : null;
   const entries = planned
     ? available.filter(({ caseId }) => planned.has(caseId))
@@ -4988,9 +4866,7 @@ async function executeComparisonCases(request, environment, available, block) {
       packed,
       toolchain: campaignToolchain(
         repository,
-        block
-          ? environment.measurement.requestedSubject
-          : options.campaignRevision,
+        environment.measurement.requestedSubject,
         packed,
       ),
     };
@@ -5108,8 +4984,7 @@ async function executeComparisonCases(request, environment, available, block) {
   }
   await confirm();
   const report = { schemaVersion: 2, action: "run", executionId, cases };
-  if (!options.measurement)
-    await publishComparisonJson(options.outputDirectory, "report.json", report);
+  await publishComparisonJson(options.outputDirectory, "report.json", report);
   return report;
 }
 
@@ -5510,8 +5385,7 @@ async function replayBalancedPilot(entries, evidence) {
   return analysis.pilot;
 }
 
-/** Internal migration entry. Leave existing callers and historical verify
- * on their current route until the common reader is ready. */
+/** Both scheduled entry points share dispatch. Historical verify stays separate. */
 export async function runBlockCampaign(request, environment, directory) {
   return runComparisonBlock(request, environment, true, directory);
 }
@@ -5533,7 +5407,17 @@ async function runComparisonBlock(
     Boolean(measuresCampaign(request, environment)),
     requireCampaign,
   );
-  assert.ok(isAbsolute(directory));
+  assert.ok(isAbsolute(directory), "Expected absolute run directory");
+  if (
+    !requireCampaign &&
+    !environment.candidateDirectory &&
+    environment.registryVersion === undefined
+  )
+    throw Error(
+      "For signed SOURCE use schedule --test comparison-load --suite paired-corpus --attempt NAME --subject-commit COMMIT. Standalone loads require --candidate or --registry-version",
+    );
+  if (environment.memoryGuard === false || process.platform !== "win32")
+    throw Error("Comparison loads require the protected Windows Job");
   for (const key of [
     "campaignCandidate",
     "campaignRuntime",
@@ -5775,6 +5659,7 @@ async function measureProtectedBlock(request, environment, output, owner) {
     return {
       ...(completion && { completion }),
       campaign: dispatch.campaign,
+      output,
       pin,
       runs: paths,
       status: "verification-required",
@@ -5805,99 +5690,39 @@ async function runMeasuredCampaign(request, environment, owner) {
       plan: measurement,
       sha256: comparisonIdentity(measurement),
     });
-    let report;
-    let failure;
     const options = {
       ...environment,
       measurement,
-      ...((!owner || owner.selection.campaign) && {
+      ...(owner.selection.campaign && {
         campaignRevision: early.requestedSubject,
       }),
       measurementHostPath: join(output, "host-observations.jsonl"),
-      memoryBudgetMiB: early.protectedJob
-        ? environment.memoryBudgetMiB
-        : undefined,
     };
-    if (owner) return measureProtectedBlock(request, options, output, owner);
-    try {
-      if (early.protectedJob) {
-        report = await runWindowsComparisonJob(
-          request,
-          options,
-          fileURLToPath(import.meta.url),
-        );
-      } else {
-        report = await executeComparison(request, options);
-      }
-    } catch (error) {
-      failure = error;
-    }
-    const launch = report && !failure ? "exited" : "interrupted";
-    const observations = await nativeHostObservations(output);
-    const attempt = await optionalEvidence(join(output, "attempt.json"));
-    if (!attempt) {
-      const host = sealMeasurementHost(null, measurement, observations, launch);
-      await publishComparisonJson(output, "measurement-host.json", host);
-      return {
-        schemaVersion: 2,
-        action: "run",
-        status: "incomplete",
-        cases: [],
-        measurement: assessCampaignMeasurement({
-          executionId: null,
-          plan: measurement,
-          seal: host,
-          samples: [],
-          pairedWork: false,
-        }),
-      };
-    }
-    const plan = attempt.protocols?.measurement;
-    assertMeasurementEnvelope(attempt.protocols, environment.envelope ?? null);
-    if (
-      plan?.launchId !== measurement.launchId ||
-      plan?.balancedSha256 !== measurement.balancedSha256 ||
-      (report && report.executionId !== attempt.executionId)
-    )
-      throw Error("The launcher returned a different measurement attempt");
-    const host = sealMeasurementHost(
-      attempt.executionId,
-      plan,
-      observations,
-      launch,
-    );
-    await publishComparisonJson(output, "measurement-host.json", host);
-    if (failure)
-      return {
-        schemaVersion: 2,
-        action: "run",
-        status: "incomplete",
-        executionId: attempt.executionId,
-        cases: [],
-        measurement: await verifyMeasuredWorkers(
-          output,
-          attempt.executionId,
-          plan,
-          host,
-          new Map(),
-          false,
-        ),
-      };
-    const sealedReport = { ...report, measurementHostSha256: host.sha256 };
-    await publishComparisonJson(output, "report.json", sealedReport);
-    return {
-      ...sealedReport,
-      measurement: {
-        status: "verification-required",
-        plannedWorkers: plan.roster.length,
-        hostEvidenceSha256: host.sha256,
-      },
-    };
+    return measureProtectedBlock(request, options, output, owner);
   });
 }
 
+function measuresPublicLoad(request) {
+  return (
+    request.action === "run" &&
+    !request.loadOnly &&
+    request.measurements?.includes("performance") &&
+    ![
+      "api-benchmarks",
+      "api-semantics",
+      "io-admission",
+      "format-performance",
+      "rdfxml-corpus",
+      "release-semantics",
+    ].some((name) => name === request.suite || name === request.scenario) &&
+    !isReferenceCapture(request.suite)
+  );
+}
+
 /** Run the same plan, workers and report protocol from CLI and programmatic callers. */
-export async function runComparison(request, environment = {}) {
+export async function runComparison(request, environment = {}, directory) {
+  if (request.loadOnly && request.action === "run")
+    return isolatedCommand(request, environment, directory);
   const grouped =
     request.suite === "api-benchmarks" || request.scenario === "api-benchmarks";
   if (grouped && request.action === "run") {
@@ -5939,6 +5764,10 @@ export async function runComparison(request, environment = {}) {
     environment.localSeeds = new Map(environment.localSeeds);
   }
   const measured = measuresCampaign(request, environment);
+  if (measuresPublicLoad(request))
+    return measured
+      ? runBlockCampaign(request, environment, directory)
+      : runStandaloneBlock(request, environment, directory);
   if (!measured && environment.backgroundCpuLimit !== undefined)
     throw Error("Background CPU limit requires a paired-corpus measurement");
   if (measured)
@@ -5973,11 +5802,7 @@ export async function runComparison(request, environment = {}) {
     const { output } = comparisonCampaignPaths(environment, repository);
     if (!output) throw Error("Select an attempt for the closed experiment");
     const evidence = { schemaVersion: 1, ...environment.pilotClosure };
-    if (request.action === "run") {
-      await mkdir(dirname(output), { recursive: true });
-      await mkdir(output);
-      await publishComparisonJson(output, "balanced-closure.json", evidence);
-    } else if (
+    if (
       request.action !== "verify" ||
       comparisonIdentity(evidence) !==
         comparisonIdentity(
@@ -6005,17 +5830,6 @@ export async function runComparison(request, environment = {}) {
           : executeComparison(request, environment),
       );
   }
-  if (request.action === "run" && measured)
-    return runMeasuredCampaign(request, environment);
-  if (
-    request.loadOnly &&
-    request.action === "run" &&
-    process.platform === "win32" &&
-    environment.memoryGuard === false
-  )
-    return Promise.reject(
-      new Error("Isolated load measurements require the Windows memory job"),
-    );
   if (environment.memoryGuard === false) {
     return executeComparison(request, {
       ...environment,
@@ -6085,11 +5899,31 @@ const optionNames = [
   "minimum-log-effect",
   "maximum-blocks",
   "reuse-observations",
+  "private-cache",
+  "block-pilot",
 ];
-function parseComparisonArguments([action, ...args]) {
-  const { values } = parseArgs({
+// Parse the original argv intact. Removing a selector first could supply a
+// missing value to the preceding option from the other side of --test.
+function strictComparisonArguments(args, options, expected) {
+  const parsed = parseArgs({
     args,
-    options: {
+    tokens: true,
+    options: expected ? { ...options, test: { type: "string" } } : options,
+  });
+  if (expected) {
+    if (parsed.tokens.filter(({ name }) => name === "test").length > 1)
+      throw Error("Duplicate --test");
+    if (parsed.values.test !== expected)
+      throw Error("Expected --test " + expected);
+  }
+  return parsed;
+}
+
+function parseComparisonArguments([action, ...args], expected) {
+  const { values, tokens } = strictComparisonArguments(
+    args,
+    {
+      ...(expected && { directory: { type: "string" } }),
       ...Object.fromEntries(
         optionNames.map((name) => [name, { type: "string" }]),
       ),
@@ -6107,7 +5941,20 @@ function parseComparisonArguments([action, ...args]) {
       "reserved-host": { type: "boolean" },
       "balanced-pilot": { type: "boolean" },
     },
-  });
+    expected,
+  );
+  const seen = new Set();
+  for (const { name, value } of tokens) {
+    if (value === "") throw Error("Empty --" + name);
+    if (seen.has(name) && !["seed", "input"].includes(name))
+      throw Error("Duplicate --" + name);
+    seen.add(name);
+  }
+  if (
+    values["block-pilot"] !== undefined &&
+    (action !== "run" || !values["pilot-attempt"])
+  )
+    throw Error("--block-pilot requires a confirmation with --pilot-attempt");
   const localSeeds = new Map();
   for (const seed of values.seed ?? []) {
     const separator = seed.indexOf("=");
@@ -6140,6 +5987,10 @@ function parseComparisonArguments([action, ...args]) {
     {
       localSeeds,
       cacheDirectory: values.cache,
+      privateCache: values["private-cache"],
+      ...(values["block-pilot"] !== undefined && {
+        blockPilot: JSON.parse(values["block-pilot"]),
+      }),
       outputDirectory: values.output,
       javaHome: values["java-home"] ?? process.env.JAVA_HOME,
       javaSelection: values["java-selection"],
@@ -6215,12 +6066,175 @@ function parseComparisonArguments([action, ...args]) {
           .map(([name, option]) => [name, Number(values[option])]),
       ),
     },
+    ...(expected ? [values.directory] : []),
   ];
+}
+
+function verificationRoster(args, expected) {
+  const isolated = expected === "isolated-load";
+  const scalar = { type: "string" };
+  const repeated = { ...scalar, multiple: true };
+  const { values, tokens } = strictComparisonArguments(
+    args,
+    {
+      output: scalar,
+      pin: scalar,
+      run: repeated,
+      ...(!isolated && { previous: repeated }),
+    },
+    expected,
+  );
+  const { output, pin, run = [], previous = [] } = values;
+  for (const key of ["output", "pin"])
+    if (tokens.filter(({ name }) => name === key).length !== 1)
+      throw Error("Expected one --" + key);
+  const files = [...run, ...previous];
+  if (
+    !isAbsolute(output) ||
+    run.length < (isolated ? 1 : 2) ||
+    run.length > (isolated ? 2 : 4) ||
+    (previous.length && previous.length !== run.length) ||
+    !files.every(isAbsolute) ||
+    new Set(files).size !== files.length
+  )
+    throw Error("Expected absolute output and complete ordered run roster");
+  return { output, pin, run, previous };
+}
+
+/** Use the original comparison selectors for direct and strict-first loads.
+ * Replay only the operator's ordered roster and independently retained pin.
+ * A local view cannot grant qualification or pilot eligibility. */
+export async function comparisonLoadCommand(command, args) {
+  if (command === "verify") {
+    const { run, output, pin, previous } = verificationRoster(
+      args,
+      "comparison-load",
+    );
+    return reopenProtectedBlock(run, output, JSON.parse(pin), previous);
+  }
+  if (!["measure", "schedule"].includes(command))
+    throw Error("Use measure, schedule or verify for comparison-load");
+  const [request, environment, directory] = parseComparisonArguments(
+    ["run", ...args],
+    "comparison-load",
+  );
+  request.measurements ??= ["structure", "behavior", "performance"];
+  if (!measuresPublicLoad(request))
+    throw Error("Expected a public comparison load with performance");
+  if (
+    Boolean(measuresCampaign(request, environment)) !==
+    (command === "schedule")
+  )
+    throw Error(
+      "Use schedule with a paired-corpus campaign and measure without one",
+    );
+  return runComparison(request, environment, directory);
+}
+
+async function isolatedCommand(request, environment, directory) {
+  assertIsolatedRoute(request);
+  const {
+    candidateDirectory,
+    registryVersion,
+    campaignRevision,
+    privateCache,
+    benchmarkParameters,
+    ...settings
+  } = environment;
+  // The comparison parser mirrors warmups and repetitions into the API
+  // benchmark defaults. Only their isolated protocol values are meaningful.
+  for (const [name, value] of Object.entries(benchmarkParameters ?? {})) {
+    const key = { warmupCount: "warmups", runCount: "repetitions" }[name];
+    assert.ok(key && settings.performanceProtocol?.[key] === value);
+  }
+  if (settings.memoryGuard === false)
+    throw Error("Isolated load measurements require the Windows memory job");
+  const js = request.loadEngine !== "java";
+  const count = [candidateDirectory, registryVersion, campaignRevision].filter(
+    (value) => value !== undefined,
+  ).length;
+  if (count !== Number(js))
+    throw Error(
+      js
+        ? "Select one --candidate, --registry-version or signed --subject-commit"
+        : "Java-only isolated loads take no JavaScript subject",
+    );
+  let coordinate = null;
+  if (candidateDirectory !== undefined) {
+    if (
+      !settings.offline ||
+      !isAbsolute(candidateDirectory) ||
+      !privateCache ||
+      !isAbsolute(privateCache)
+    )
+      throw Error("Use --offline and absolute --candidate and --private-cache");
+    coordinate = {
+      source: "candidate",
+      root: candidateDirectory,
+      privateCache,
+    };
+  } else {
+    if (privateCache !== undefined)
+      throw Error("--private-cache requires --candidate");
+    if (registryVersion !== undefined) {
+      assert.equal(
+        registryVersion,
+        PACKAGE_VERSION,
+        "Expected exact public package version",
+      );
+      if (settings.offline)
+        throw Error("Registry acquisition requires metadata access");
+      assert.ok(isAbsolute(settings.outputDirectory ?? ""));
+      assertRegistryQualificationOutputDirectory(settings.outputDirectory);
+      coordinate = {
+        source: "npm",
+        name: PACKAGE_NAME,
+        version: registryVersion,
+      };
+    }
+    if (campaignRevision !== undefined)
+      coordinate = { source: "signed-source", commit: campaignRevision };
+  }
+  return measureProtectedIsolated(request, settings, coordinate, directory);
+}
+
+export async function isolatedLoadCommand(command, args) {
+  if (command === "measure") {
+    const [request, environment, directory] = parseComparisonArguments(
+      ["run", "--load-only", ...args],
+      "isolated-load",
+    );
+    return isolatedCommand(request, environment, directory);
+  }
+  if (command !== "verify")
+    throw Error("Isolated loads support measure and verify only");
+  const { run, output, pin } = verificationRoster(args, "isolated-load");
+  const { reopenIsolated } = await import("../performance/isolated-trial.mjs");
+  const { start, executionId, samples } = await reopenIsolated(
+    output,
+    run,
+    pin,
+    blockLaunchReceipt,
+  );
+  return {
+    executionId,
+    paths: run,
+    cases: isolatedOutcomes(start, executionId, samples),
+    pin,
+  };
 }
 
 /** Private comparison process entry. */
 export async function runComparisonWorker(mode, path) {
   const { request, environment, block } = await readJson(path);
+  if (
+    request.action === "run" &&
+    request.loadOnly &&
+    block?.kind !== "isolated-load/1"
+  )
+    throw Error("Isolated timing requires a protected isolated block");
+  if (block === undefined && measuresPublicLoad(request))
+    throw Error("Public timing requires a comparison block");
   if (mode === "--node-heap-comparison") {
     if (
       process.platform === "win32" ||

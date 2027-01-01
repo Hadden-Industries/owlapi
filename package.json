@@ -134,7 +134,7 @@
     "lint:json-identity": "eslint --config eslint.json-identity.config.mjs \"**/*.{js,mjs,cjs}\"",
     "lint:package": "publint --strict",
     "normalize:json": "node scripts/run-json-quality.mjs normalize --write --all --max-managed-memory-bytes 2147483648",
-    "performance": "node util/performance/cli.mjs",
+    "performance": "node util/performance.mjs",
     "prepare:browser-consumers": "node scripts/prepare-browser-consumers.mjs",
     "prepare:downloaded-candidate": "node scripts/prepare-downloaded-candidate.mjs",
     "prepare:github-cli": "node scripts/prepare-github-cli.mjs",

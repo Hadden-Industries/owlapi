@@ -121,7 +121,7 @@ function same(actual, expected) {
   assert.ok(jsonEquals(actual, expected), "Changed private block evidence");
 }
 
-async function physical(path, directory = false) {
+export async function physical(path, directory = false) {
   assert.ok(isAbsolute(path));
   const file = await lstat(path);
   assert.ok(directory ? file.isDirectory() : file.isFile() && file.nlink === 1);
@@ -129,14 +129,14 @@ async function physical(path, directory = false) {
   return file.size;
 }
 
-async function fingerprint(path) {
+export async function fingerprint(path) {
   await physical(path);
   const digest = createHash("sha256");
   for await (const chunk of createReadStream(path)) digest.update(chunk);
   return digest.digest("hex");
 }
 
-async function participants(paths) {
+export async function participants(paths) {
   const seals = [];
   for (const path of paths) {
     await physical(path);
@@ -154,7 +154,7 @@ async function participants(paths) {
 // Select names only from the verified schedule. Do not follow a pointer
 // supplied by a package, a diagnostic or an attachment. Check siblings
 // before legacy replay can open any registered model artifact.
-export async function blockOriginals(output, cases, roster) {
+export async function blockOriginals(output, cases, roster, isolated = false) {
   await physical(output, true);
   const expected = new Map();
   for (const { caseId } of cases) {
@@ -168,6 +168,7 @@ export async function blockOriginals(output, cases, roster) {
     const name = sampleId + "-observed.json";
     assert.ok(names && !names.has(name), "Invalid private receipt roster");
     names.add(name);
+    if (isolated) names.add(sampleId + "-request.json");
   }
   const originals = [];
   for (const [caseId, names] of expected) {
@@ -178,16 +179,24 @@ export async function blockOriginals(output, cases, roster) {
     for (const file of files) {
       assert.ok(!file.isSymbolicLink(), "Indirect case artifact");
       if (file.isFile()) await physical(join(directory, file.name));
-      if (/-observed\.json$/iu.test(file.name)) observed.push(file.name);
+      if (
+        /-observed\.json$/iu.test(file.name) ||
+        (isolated && /-request\.json$/iu.test(file.name))
+      )
+        observed.push(file.name);
     }
     same(observed.sort(), [...names].sort());
     const hashes = [];
     for (const name of [
       "case.json",
-      "js-request.json",
-      "native-request.json",
-      "js-load.json",
-      "native-result.json",
+      ...(isolated
+        ? []
+        : [
+            "js-request.json",
+            "native-request.json",
+            "js-load.json",
+            "native-result.json",
+          ]),
       ...names,
     ])
       hashes.push(await fingerprint(join(directory, name)));

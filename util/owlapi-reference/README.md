@@ -110,6 +110,22 @@ npm run report:java-js -- --check
 
 ### Measure a subject in the checkout
 
+For new direct-load and strict-first measurements use `npm run performance -- measure --test comparison-load` with an absolute `--output` and either `--registry-version VERSION` or `--candidate DIR --offline --private-cache DIR`.
+For a prepared paired-corpus campaign use `schedule --test comparison-load` with the original campaign selectors.
+The legacy performance `run` delegates to this protected Windows Job.
+Without a named envelope or balanced selection the diagnostic Job defaults to 3072 MiB and Node to 1536 MiB.
+Ordinary Java keeps its JVM default maximum, while isolated Java defaults to half the Job rounded down.
+To set the three limits independently use `--memory-budget-mib 2304 --node-heap-mib 1536 --java-heap-mib 1024`.
+An implicit balanced selection uses the balanced policy.
+Neither an implicit selection nor matching numeric limits earns budget credit.
+Only an explicit `--envelope` with matching observations can support a budget decision.
+Keep the returned `pin` JSON independently and preserve all sealed runs in their returned order.
+Reopen the observation with `npm run performance -- verify --test comparison-load --output DIR --pin JSON` and one `--run FILE` for each returned absolute path.
+This local check grants no qualification.
+For a new balanced confirmation also provide the pilot's returned `completion` JSON via `--block-pilot JSON` with `--pilot-attempt NAME`.
+The matching legacy `verify` selections below apply to earlier raw reports.
+Untimed semantic comparisons continue to use their separate evidence.
+
 Run from the OwlAPI checkout at the intended Git revision, with its dependencies installed from the committed lock.
 `--attempt NAME` uses `.release/java-js-comparison/` for the shared fixture/JAR cache, Java helper builds, installed subjects and isolated attempts.
 
@@ -172,8 +188,8 @@ The explicit paired-corpus inputs `syntax-manchester` and `syntax-jsonld` exerci
 Select `syntax-obo-xco` with `--measure behavior` for native Java loading and the JavaScript parser refusal on the pinned OBO publisher original.
 `--campaign DIRECTORY` selects another ignored workspace.
 For a checkout measurement, omit `--packed`.
-To measure the installed package, add `--packed` to all three commands.
-The campaign packs the selected checkout and shares its verified installation across workloads.
+To measure the installed package, add `--packed` to preparation and scheduling.
+The campaign packs the selected checkout and uses isolated installations for timed work.
 Alternatively, `--candidate DIRECTORY` accepts an existing candidate manifest and tarball.
 The package’s runtime versions come from the measured checkout lock or an appropriate consumer lock at `--consumer-lock GIT-RELATIVE-PATH`.
 The workers validate the actual installation before using it.
@@ -181,8 +197,7 @@ Checkout measurements verify installed module bytes and dependency resolution ag
 
 ```sh
 npm run compare:java-js -- prepare --suite paired-corpus --input w3c-time-gregorian --attempt gregorian --measure structure,behavior,performance
-npm run compare:java-js -- run --suite paired-corpus --input w3c-time-gregorian --attempt gregorian --measure structure,behavior,performance
-npm run compare:java-js -- verify --suite paired-corpus --input w3c-time-gregorian --attempt gregorian --measure structure,behavior,performance
+npm run performance -- schedule --test comparison-load --suite paired-corpus --input w3c-time-gregorian --attempt gregorian --measure structure,behavior,performance
 ```
 
 Supply the selected JDK with `--java-home` when needed.
@@ -380,7 +395,16 @@ The transport cases run released Java and the selected Node package against owne
 They compare redirect and attempt behavior, document base, compression fixtures, and JSON-LD context media, links and encodings, with separate host authorization checks.
 
 Use `--measure performance` for fresh-process working-set and warmed load samples.
-For a phase-isolated observation, select an input with `--load-only` and use the same selection for `run` and `verify`.
+For a phase-isolated observation use `npm run performance -- measure --test isolated-load`.
+Supply `--input ID`, an absolute `--cache` and an absolute new `--output` outside the checkout.
+The optional `--directory` selects the run folder.
+For JavaScript select exactly one of `--candidate DIR --offline --private-cache DIR` (absolute retained candidate and seeded npm cache), `--registry-version VERSION` (exact public version), or `--subject-commit COMMIT` (signed source).
+Java alone takes no JavaScript subject.
+The legacy `run --load-only` delegates to the same protected measurement.
+Keep the returned `pin` independently of the private output.
+Use `npm run performance -- verify --test isolated-load --output DIR --pin SHA256` with one `--run FILE` for each absolute sealed path in its returned order.
+This checks the private witnesses and reports observations without granting qualification.
+Use the old `verify --load-only` selection only for previously retained raw receipts.
 The default samples both engines in alternating fresh processes and stops each load clock before reading the ontology summary.
 The summary digest covers the ontology and version IRIs, axiom and annotation counts, and direct import declarations.
 Use the separate structural comparison to establish model equivalence.
@@ -390,7 +414,7 @@ Use `--source-transport string` or `--source-transport stream` to exercise an ex
 `--load-engine js --allocation-profile` records two V8 allocation profiles per diagnostic sample.
 The `-load.heapprofile` sample captures the live ontology after the load checkpoint.
 The other profile comes from process exit.
-On Windows the load-only route requires the memory job and records the selected heap and commit budgets.
+New isolated measurements require the protected Windows memory job and record the selected heap and commit budgets.
 Run `node --test util/owlapi-reference/qualify-windows-memory-job.mjs` on Windows to exercise the actual process-tree cap with a bounded allocation.
 
 On Windows, run `node --test util/owlapi-reference/qualify-oversized-streams.mjs` to verify streaming input above the current V8 single-string limit.

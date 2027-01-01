@@ -590,15 +590,15 @@
       "paths": [
         "util/owlapi-reference/compare-java-js.mjs"
       ],
-      "callers": "npm run compare:java-js including Node heap and protected subprocess modes",
-      "subject": "Verified JS package or explicit source candidate and Released Java classpath or separate pinned source oracle",
-      "operation": "Prepare, run and verify loads, balanced pilot and confirmation, JS-only and grouped trials",
-      "metrics": "hrtime.bigint or nanoTime ns, memory bytes or grouped ms and Date.now worker windows ms",
-      "output": "Attempts and reports",
-      "readers": "Legacy report and maintainers",
-      "replacement": "performance command and common lifecycle",
-      "parity": "Replay order, controls, worker refusal and incomplete attempt.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "callers": "performance measure and schedule --test comparison-load, measure --test isolated-load and the compare:java-js run alias",
+      "subject": "Verified registry, archive or signed source JS and released Java according to the selected protocol",
+      "operation": "Dispatch protected load blocks, balanced pilot and confirmation or independent cold loads. Delegate grouped and parser trials to their common owners.",
+      "metrics": "Manager and source-through-load ns, memory bytes and Date.now worker windows ms",
+      "output": "Sealed v3 JSONL siblings and a private receipt pin after controller drain",
+      "readers": "performance verify with ordered runs and pin, balanced confirmation and local diagnostics",
+      "replacement": "runComparisonBlock and measureProtectedIsolated with publicLoadSampler and the shared records writer",
+      "parity": "block-cli.test.mjs, comparison-block-route.test.mjs and isolated-handoff.test.mjs check routing, worker refusal, diagnostic limits, native JVM receipts and interrupted attempts.",
+      "retirement": "Retire the run alias after its last caller moves. Keep protected dispatch and independent historical verify."
     },
     {
       "id": "legacy-correctness",
@@ -836,18 +836,19 @@
       "role": "delegate",
       "paths": [
         "package.json",
+        "util/performance.mjs",
         "util/performance/README.md",
         "util/performance/cli.mjs"
       ],
       "callers": "npm run performance",
       "subject": "Forwarded arguments",
-      "operation": "Dispatch to CLI",
+      "operation": "Route comparison-load and isolated-load to protected dispatch and pass all other commands to cli.mjs",
       "metrics": "No clock",
       "output": "Child exit and output",
       "readers": "CLI",
       "replacement": "performance command",
-      "parity": "Resolve script target and verify argument forwarding.",
-      "retirement": "Keep while target is authoritative."
+      "parity": "block-cli.test.mjs checks the script target, load verification, direct CLI compatibility and ordinary list without the legacy controller. cli.test.mjs exercises a Java-free archive dry run through the same public entry.",
+      "retirement": "Keep the npm entry. Retire direct invocation of cli.mjs after remaining callers move, retaining its command handlers."
     },
     {
       "id": "npm-compare-java-js",
@@ -1400,7 +1401,7 @@
         "util/performance/block-plan.mjs",
         "util/owlapi-reference/comparison-clock.mjs"
       ],
-      "callers": "Comparison series planning, records and protected runBlockCampaign and measureProtectedIsolated adapters pending command cutover",
+      "callers": "Comparison series planning, records, protected comparison-load and isolated-load commands and their pinned verification",
       "subject": "Admitted JS and native Java load worker receipts",
       "operation": "Reopen the original launch, subjects, Java helper and semantic receipts, group native inputs, validate cold, warm and balanced readings against ordered slots, and reconstruct host admission after controller drain",
       "metrics": "Manager and source-through-load ns, worker window ms, memory bytes, counts and refusals",

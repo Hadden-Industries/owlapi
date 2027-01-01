@@ -198,6 +198,7 @@ const measuredInputs = [
   "util/owlapi-reference/run-profile-contract.mjs",
   "util/owlapi-reference/run-writer-configuration-contract.mjs",
   "util/owlapi-reference/validate-released-oracle.mjs",
+  "util/performance.mjs",
   "util/performance/append-recovery.mjs",
   "util/performance/batch-baseline.mjs",
   "util/performance/batch-java.mjs",

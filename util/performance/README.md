@@ -5,6 +5,10 @@ Run from the checkout through npm so the installer can locate npm via `npm_execp
 Use only trusted packages.
 Live qualification and release approval remain open.
 
+Use the [performance command](../performance.mjs) for [comparison and isolated loads](../owlapi-reference/README.md) too.
+Select `--test comparison-load` for direct, strict-first and paired-corpus work or `--test isolated-load` for independent cold trials.
+Keep the returned private pin and ordered run paths for `npm run performance -- verify` with the same test selector.
+
 Linux supports `list`, `compare` and dry runs of `measure` and `schedule`.
 Real measurements stop after selection, before installation, because controller death can leave a worker running without a deadline.
 Qualify external supervision and confirmed worker exit on dedicated Linux hosts first.

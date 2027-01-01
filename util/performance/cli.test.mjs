@@ -621,13 +621,14 @@ test("list and archive dry run work without Java, checkout modules or the legacy
       if (result.url.startsWith(base)) {
         const path = result.url.slice(base.length);
         if (path === "util/owlapi-reference/compare-java-js.mjs" ||
+            (path !== "util/performance.mjs" &&
             !["scripts/", "util/performance/", "util/owlapi-reference/",
-              "util/third-party-evidence/", "node_modules/"].some(prefix => path.startsWith(prefix)))
+              "util/third-party-evidence/", "node_modules/"].some(prefix => path.startsWith(prefix))))
           throw Error("Checkout dependency: " + path);
       }
       return result;
     }});
-    const { performanceCommand } = await import(base + "util/performance/cli.mjs");
+    const { performanceCommand } = await import(base + "util/performance.mjs");
     await import(base + "util/performance/runner.mjs");
     const list = await performanceCommand(["list", "--directory", args[args.indexOf("--directory")+1]], lock);
     console.log(JSON.stringify({list, result:await performanceCommand(args, lock)}));

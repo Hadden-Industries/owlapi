@@ -317,13 +317,19 @@ export async function admitBatchPacked(options, selected, directory, capture) {
     capture,
   );
   await installPackedArm(arm, directory, privateCache);
-  const inspect = () =>
-    probe(directory, arm.root, candidate, undefined, capture);
+  return verifiedArm(directory, arm.root, candidate, capture, "batch");
+}
+
+async function verifiedArm(directory, root, candidate, capture, protocol) {
+  const inspect = () => probe(directory, root, candidate, undefined, capture);
   const slot = await inspect();
   return {
     ...slot,
     async verify() {
-      assert.ok(jsonEquals(slot, await inspect()), "Changed batch candidate");
+      assert.ok(
+        jsonEquals(slot, await inspect()),
+        `Changed ${protocol} candidate`,
+      );
       return slot.identity.installed;
     },
   };
@@ -409,4 +415,33 @@ export async function admitBlockPacked(
       );
     },
   };
+}
+
+/** Stage one isolated arm using the same offline lock and private cache as a block. */
+export async function isolatedCandidate(
+  root,
+  directory,
+  privateCache,
+  capture,
+) {
+  assert.equal(await realpath(root), root);
+  assert.equal(await realpath(privateCache), privateCache);
+  const manifest = JSON.parse(
+    await readFile(join(root, "candidate-manifest.json"), "utf8"),
+  );
+  const digest = manifest.tarball.sha256;
+  await installPackedArm(
+    { root, candidate: { candidate: manifest, tarballSha256: digest } },
+    directory,
+    privateCache,
+  );
+  const candidate = await capture(
+    root,
+    join(directory, "consumer"),
+    new Map(),
+    join(directory, "npm-cache"),
+  );
+  assert.deepEqual(candidate.candidate, manifest);
+  assert.equal(candidate.tarballSha256, digest);
+  return verifiedArm(directory, root, candidate, capture, "isolated");
 }

@@ -3,23 +3,34 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, realpath } from "node:fs/promises";
+import { lstat, readFile, realpath } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import {
   dispatchComparisonController,
   withComparisonController,
 } from "../../scripts/comparison-host-lock.mjs";
 import { jsonEquals } from "../../scripts/canonical-json.mjs";
-import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import {
+  comparisonIdentity,
+  publishComparisonFile,
+  sha256,
+} from "../owlapi-reference/comparison-evidence.mjs";
 import { reopenLoadJvms } from "../owlapi-reference/comparison-java-handoff.mjs";
 import { measurementRoster } from "../owlapi-reference/comparison-job.mjs";
 import { observeLoadWorkers } from "../owlapi-reference/comparison-measurement.mjs";
-import { checkLaunchReceipts } from "./block-owner.mjs";
+import {
+  blockOriginals,
+  checkLaunchReceipts,
+  fingerprint,
+  participants,
+  physical,
+} from "./block-owner.mjs";
 import { checkHarness } from "./plan.mjs";
 import { measurementHost } from "./measurement-host.mjs";
 import {
   commitPreparedRun,
   createRun,
+  readRun,
   isolatedDispatch,
   isolatedWorker,
   planDigest,
@@ -295,11 +306,25 @@ export async function runIsolatedController(
 /** Only after grant drain and owner-side reconstruction. Recheck all
  * attachment bytes and worker windows before publishing even one run. */
 export async function publishIsolated(input, samples, prepared) {
+  const { headers, directory, originals } = await isolatedOriginals(
+    input,
+    samples,
+  );
+  prepared = copyJson(prepared);
+  assert.equal(prepared.length, headers.length);
+  for (const [i, header] of headers.entries()) {
+    const record = verifyPreparedRun(directory, header.run, prepared[i]);
+    verifyIsolatedRun(record, header, originals[i]);
+  }
+  return headers.map(({ run }, i) =>
+    commitPreparedRun(directory, run, prepared[i]),
+  );
+}
+
+async function isolatedOriginals(input, samples) {
   const { headers, turns, output, sampling, directory } = schedule(input);
   samples = copyJson(samples);
-  prepared = copyJson(prepared);
   assert.equal(samples.length, turns.length);
-  assert.equal(prepared.length, headers.length);
   const settings = await reopenLoadJvms(
     output,
     turns,
@@ -326,17 +351,7 @@ export async function publishIsolated(input, samples, prepared) {
       jvm: settings[i],
     });
   }
-  for (const [i, header] of headers.entries()) {
-    const record = verifyPreparedRun(directory, header.run, prepared[i]);
-    verifyIsolatedRun(
-      record,
-      header,
-      originals.get(sampling.isolatedLoad.engines[i]),
-    );
-  }
-  return headers.map(({ run }, i) =>
-    commitPreparedRun(directory, run, prepared[i]),
-  );
+  return { headers, directory, originals: [...originals.values()] };
 }
 
 /** Called under withComparisonHostLock. Reopen reconstructs the original
@@ -347,6 +362,7 @@ export async function measureIsolated({
   dispatch,
   reopen,
   blockLaunchReceipt,
+  retain,
 }) {
   requireMeasurementHost();
   const { prepared, qos } = await dispatchComparisonController(
@@ -367,5 +383,80 @@ export async function measureIsolated({
     samples,
     blockLaunchReceipt,
   );
+  if (retain) await retain({ input, attempt, samples }, prepared);
   return publishIsolated(input, samples, prepared);
+}
+
+const privateName = "isolated-private.json";
+
+async function evidence(output, runs, input) {
+  const { start, cases } = input;
+  const originals = await blockOriginals(output, cases, start.roster, true);
+  const hashes = [];
+  for (const name of [
+    "attempt.json",
+    "measurement-start.json",
+    "measurement-host.json",
+    "host-observations.jsonl",
+  ])
+    hashes.push(await fingerprint(join(output, name)));
+  assert.deepEqual(
+    runs.map(({ run }) => run),
+    start.runs,
+  );
+  return { originals, hashes, runs };
+}
+
+// Bind the drained originals and the exact sealed siblings. Preserve input
+// field order for planDigest. Never retain the Job grant or npm settings.
+export async function retainIsolated(output, prepared, retained) {
+  const runs = prepared.map(({ run, end, sha256 }) => ({
+    run,
+    end: end.sha256,
+    file: sha256,
+  }));
+  const bytes = JSON.stringify({
+    version: 1,
+    ...retained,
+    evidence: await evidence(output, runs, retained.input),
+  });
+  const { sha256: pin } = await publishComparisonFile(
+    output,
+    privateName,
+    bytes,
+  );
+  return pin;
+}
+
+/** Historical local verification against an independently retained pin.
+ * No acquisition, helper compilation, host access or current eligibility. */
+export async function reopenIsolated(output, paths, pin, receipt) {
+  assert.match(pin, /^[a-f0-9]{64}$/u);
+  await physical(output, true);
+  const path = join(output, privateName);
+  await physical(path);
+  const bytes = await readFile(path);
+  assert.equal(sha256(bytes), pin, "Changed isolated private evidence");
+  const saved = JSON.parse(bytes.toString("utf8"));
+  const { input, attempt, samples } = saved;
+  assert.equal(saved.version, 1);
+  assert.deepEqual(attempt.measurement, input.start);
+  assert.deepEqual(
+    await evidence(output, await participants(paths), input),
+    saved.evidence,
+  );
+  await checkLaunchReceipts(
+    output,
+    { start: input.start, attempt },
+    samples,
+    receipt,
+  );
+  const { headers, originals } = await isolatedOriginals(
+    { ...input, output },
+    samples,
+  );
+  assert.equal(paths.length, headers.length);
+  for (const [i, header] of headers.entries())
+    verifyIsolatedRun(await readRun(paths[i]), header, originals[i]);
+  return { start: input.start, executionId: attempt.executionId, samples };
 }

@@ -6,9 +6,7 @@ import {
 import { jest } from "@jest/globals";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import * as admission from "../performance/subject.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
-import * as registry from "../../scripts/public-registry-consumer.mjs";
 import {
   mkdtemp,
   readFile,
@@ -17,22 +15,32 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { join } from "node:path";
-import { arch, cpus, release, tmpdir, totalmem } from "node:os";
-import {
-  PACKAGE_NAME,
-  PACKAGE_VERSION,
-} from "../../scripts/package-identity.mjs";
-import * as locks from "../../scripts/comparison-host-lock.mjs";
-import * as campaign from "./comparison-campaign.mjs";
-import * as subject from "./comparison-subject.mjs";
-import * as fixtures from "./comparison-fixtures.mjs";
-import * as oracle from "./comparison-oracle.mjs";
+import { dirname, join } from "node:path";
+import * as os from "node:os";
 import * as child from "node:child_process";
-import * as performance from "./comparison-performance.mjs";
-import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
-import { readConsumerControls } from "../performance/runtime-index.mjs";
 
+// Intercept before the Job module captures promisify(execFile).
+jest.unstable_mockModule("node:child_process", () => ({
+  ...child,
+  execFile(file, args, options, callback) {
+    launch(file, args).then(() => callback(null, { stderr: "" }), callback);
+  },
+}));
+const admission = await import("../performance/subject.mjs");
+const registry = await import("../../scripts/public-registry-consumer.mjs");
+const { PACKAGE_NAME, PACKAGE_VERSION } =
+  await import("../../scripts/package-identity.mjs");
+const locks = await import("../../scripts/comparison-host-lock.mjs");
+const campaign = await import("./comparison-campaign.mjs");
+const subject = await import("./comparison-subject.mjs");
+const fixtures = await import("./comparison-fixtures.mjs");
+const oracle = await import("./comparison-oracle.mjs");
+const performance = await import("./comparison-performance.mjs");
+const { comparisonIdentity, sha256 } =
+  await import("./comparison-evidence.mjs");
+const { readConsumerControls } =
+  await import("../performance/runtime-index.mjs");
+const { arch, cpus, release, tmpdir, totalmem } = os;
 let root, phase, scratch, events, fault;
 const lock = () => join(root, "fixture.sqlite");
 const read = async (path) => JSON.parse(await readFile(path, "utf8"));
@@ -97,12 +105,6 @@ jest.unstable_mockModule("../../scripts/comparison-host-lock.mjs", () => ({
       await save(join(output, id, "js-cold-0-observed.json"), {});
     }
     return value;
-  },
-}));
-jest.unstable_mockModule("node:child_process", () => ({
-  ...child,
-  execFile(file, args, options, callback) {
-    launch(file, args).then(() => callback(null, { stderr: "" }), callback);
   },
 }));
 async function launch(file, args) {
@@ -592,8 +594,37 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
     };
   },
 }));
-const { runBlockCampaign, runStandaloneBlock, reopenProtectedBlock } =
+// The legacy command chooses its run store under the user's home.
+jest.unstable_mockModule("node:os", () => ({
+  ...os,
+  homedir: () => root ?? tmpdir(),
+}));
+const { runBlockCampaign, runComparison, reopenProtectedBlock } =
   await import("./compare-java-js.mjs");
+const { performanceCommand } = await import("../performance.mjs");
+const load = (action, ...args) =>
+  performanceCommand([action, "--test", "comparison-load", ...args]);
+const selection = (directory, envelope, scenario) => [
+  "--directory",
+  directory,
+  "--scenario",
+  scenario,
+  "--input",
+  "goodrelations",
+  "--profile",
+  "normative-v1",
+  "--parsing-mode",
+  "compatible",
+  "--measure",
+  "performance",
+  ...(envelope ? ["--envelope", envelope] : []),
+  "--cold-samples",
+  "1",
+  "--warmups",
+  "0",
+  "--repetitions",
+  "1",
+];
 const { readRun, planDigest } = await import("../performance/records.mjs");
 const windows = process.platform === "win32" ? test : test.skip;
 windows.each([
@@ -608,6 +639,7 @@ windows.each([
   "packed",
   "packed-default",
   "packed-override",
+  "packed-manual",
 ])(
   "protected comparison joins native receipts and controller drain %s",
   async (problem) => {
@@ -616,15 +648,17 @@ windows.each([
     phase = "job";
     const packed = problem.startsWith("packed");
     const diagnostic = problem.startsWith("packed-");
+    const manual = problem === "packed-manual";
+    const override = problem === "packed-override";
     const standalone = packed || problem.startsWith("registry");
     fault = problem === "registry-interrupt" ? "interrupt" : problem;
     scratch = [];
-    const runs = join(root, "records");
+    const legacy = problem === "registry" || problem === "worker-error";
+    const runs = legacy ? join(root, ".owlapi", "runs") : join(root, "records");
     try {
       const output = standalone
         ? join(root, "attempt")
         : join(root, "runs", "fixture");
-      const run = standalone ? runStandaloneBlock : runBlockCampaign;
       if (packed) {
         await writeFile(join(root, "fixture.tgz"), "archive");
         await save(join(root, "candidate-manifest.json"), {
@@ -632,43 +666,69 @@ windows.each([
           tarball: { fileName: "fixture.tgz", sha256: sha256("archive") },
         });
       }
-      const pending = run(
-        {
-          action: "run",
-          ...(!packed && { suite: "paired-corpus", jsPerformanceOnly: true }),
-          scenario: packed ? "strict-first" : "direct-load",
-          input: "goodrelations",
-          profile: "normative-v1",
-          parsingMode: "compatible",
-          measurements: ["performance"],
-        },
-        {
-          ...(packed
-            ? {
-                outputDirectory: output,
-                candidateDirectory: root,
-                privateCache: root,
-                offline: true,
-              }
-            : standalone
-              ? { outputDirectory: output, registryVersion: PACKAGE_VERSION }
-              : {
-                  campaignDirectory: root,
-                  campaignAttempt: "fixture",
-                  offline: true,
-                }),
-          ...(problem === "packed-override" ? { javaHeapMiB: 896 } : {}),
-          envelopeName: diagnostic
-            ? undefined
-            : problem === "ok"
-              ? "javaRdfLoad"
-              : packed
-                ? "constrainedHost"
-                : "standard",
-          performanceProtocol: { coldSamples: 1, warmups: 0, repetitions: 1 },
-        },
-        runs,
-      );
+      const pending = legacy
+        ? runComparison(
+            {
+              action: "run",
+              suite: "paired-corpus",
+              jsPerformanceOnly: true,
+              scenario: "direct-load",
+              input: "goodrelations",
+              profile: "normative-v1",
+              parsingMode: "compatible",
+              measurements: ["performance"],
+            },
+            {
+              ...(standalone
+                ? { outputDirectory: output, registryVersion: PACKAGE_VERSION }
+                : {
+                    campaignDirectory: root,
+                    campaignAttempt: "fixture",
+                    offline: true,
+                  }),
+              envelopeName: "standard",
+              performanceProtocol: {
+                coldSamples: 1,
+                warmups: 0,
+                repetitions: 1,
+              },
+            },
+          )
+        : load(
+            standalone ? "measure" : "schedule",
+            ...selection(
+              runs,
+              problem === "ok"
+                ? "javaRdfLoad"
+                : diagnostic
+                  ? undefined
+                  : packed
+                    ? "constrainedHost"
+                    : "standard",
+              packed ? "strict-first" : "direct-load",
+            ),
+            ...(manual
+              ? [
+                  "--memory-budget-mib",
+                  "2304",
+                  "--node-heap-mib",
+                  "1536",
+                  "--java-heap-mib",
+                  "1024",
+                ]
+              : override
+                ? ["--java-heap-mib", "896"]
+                : []),
+            ...(packed
+              ? ["--candidate", root, "--private-cache", root, "--offline"]
+              : ["--suite", "paired-corpus", "--js-performance-only"]),
+            ...(standalone
+              ? ["--output", output]
+              : ["--campaign", root, "--attempt", "fixture", "--offline"]),
+            ...(problem.startsWith("registry")
+              ? ["--registry-version", PACKAGE_VERSION]
+              : []),
+          );
       if (problem === "affinity") {
         await expect(pending).rejects.toThrow("Missing performance affinity");
         expect(events).toEqual([]);
@@ -686,6 +746,24 @@ windows.each([
         for (const path of reply.runs) {
           const record = await readRun(path);
           expect(record.plan.protocol).toBe("comparison-load/1");
+          if (diagnostic) {
+            expect(record.plan.envelope).toBe("comparisonJob");
+            expect(record.plan.comparisonMemory).toMatchObject({
+              mode: "diagnostic",
+              envelopeName: null,
+              protocol: "ontology",
+              requestedMemory: {
+                jobMiB: manual ? 2304 : null,
+                nodeHeapMiB: manual ? 1536 : null,
+                javaHeapMiB: manual ? 1024 : override ? 896 : null,
+              },
+              limits: {
+                windowsJobMiB: manual ? 2304 : 3072,
+                nodeHeapMiB: 1536,
+                javaHeapMiB: manual ? 1024 : override ? 896 : null,
+              },
+            });
+          }
           if (packed && path === reply.runs[0]) {
             expect(record.cases[0].definition.loadSequence).toEqual([
               "strict",
@@ -713,9 +791,29 @@ windows.each([
         expect(events).toContain("drained");
         for (const dir of scratch)
           await expect(readdir(dir)).rejects.toMatchObject({ code: "ENOENT" });
-        const reopen = () =>
-          reopenProtectedBlock(reply.runs, output, reply.pin);
+        expect(reply.output).toBe(output);
+        for (const file of reply.runs) expect(dirname(file)).toBe(runs);
+        const verify = (...args) =>
+          load(
+            "verify",
+            "--output",
+            reply.output,
+            ...reply.runs.flatMap((file) => ["--run", file]),
+            ...args,
+          );
+        const reopen = () => verify("--pin", JSON.stringify(reply.pin));
         const view = await reopen();
+        if (packed) {
+          await expect(verify()).rejects.toThrow("Expected one --pin");
+          const changed = { ...reply.pin, sha256: sha256("other block") };
+          await expect(
+            verify("--pin", JSON.stringify(changed)),
+          ).rejects.toMatchObject({
+            code: "ERR_ASSERTION",
+            actual: reply.pin.sha256,
+            expected: changed.sha256,
+          });
+        }
         expect(view.eligible).toBe(false);
         if (diagnostic)
           expect(view.cases[0].budget).toEqual({ status: "unassessed" });
@@ -766,7 +864,7 @@ windows.each([
               diagnostic
                 ? problem === "packed-default"
                   ? []
-                  : ["-Xmx896m"]
+                  : [manual ? "-Xmx1024m" : "-Xmx896m"]
                 : ["-Xmx384m", "-Xms384m", "-XX:+UseG1GC"],
             );
             // Still valid G1 settings. Only the original pin detects the edit.
@@ -934,17 +1032,29 @@ windows.each(["planned", "warmup-unsettled", "below-resolution"])(
       campaignDirectory: root,
       campaignPacked: true,
       offline: true,
-      envelopeName: status === "below-resolution" ? "standard" : "javaRdfLoad",
+      ...(status !== "below-resolution" && { envelopeName: "javaRdfLoad" }),
       balancedKind: "js-js",
       performanceProtocol: { coldSamples: 1, warmups: 0, repetitions: 1 },
     };
     try {
       fixtureConsumer(root);
-      const pilot = await runBlockCampaign(
-        request,
-        { ...options, campaignAttempt: "pilot", balancedPilot: true },
-        runs,
-      );
+      const schedule = (attempt, ...args) =>
+        load(
+          "schedule",
+          ...selection(runs, options.envelopeName, "direct-load"),
+          "--campaign",
+          root,
+          "--suite",
+          "paired-corpus",
+          "--packed",
+          "--offline",
+          "--balanced",
+          "js-js",
+          "--attempt",
+          attempt,
+          ...args,
+        );
+      const pilot = await schedule("pilot", "--balanced-pilot");
       expect(pilot.completion.directory).toBe(runs);
       const confirmation = {
         ...options,
@@ -955,6 +1065,15 @@ windows.each(["planned", "warmup-unsettled", "below-resolution"])(
       const output = join(root, "runs", "pilot");
       const saved = await read(join(output, pilot.completion.receipt.name));
       const { plan, run } = await readRun(pilot.runs[0]);
+      expect(plan.comparisonMemory).toMatchObject(
+        status === "below-resolution"
+          ? {
+              mode: "balanced",
+              envelopeName: null,
+              envelope: { name: "standard" },
+            }
+          : { mode: "named", envelopeName: "javaRdfLoad" },
+      );
       expect(saved).toMatchObject({
         mode: "pilot",
         pin: pilot.pin,
@@ -1013,7 +1132,13 @@ windows.each(["planned", "warmup-unsettled", "below-resolution"])(
         "requires the pilot host",
       );
       fault = "confirm";
-      const reply = await runBlockCampaign(request, confirmation, runs);
+      const reply = await schedule(
+        "confirm",
+        "--pilot-attempt",
+        "pilot",
+        "--block-pilot",
+        JSON.stringify(pilot.completion),
+      );
       expect((await readRun(reply.runs[0])).plan.pilot).toBe(saved.executionId);
       expect(
         await read(
