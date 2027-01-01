@@ -999,6 +999,7 @@ async function isolatedExample(engine, together = false) {
 }
 
 function isolatedOriginal(header, i) {
+  const startedAtMs = Date.UTC(2026, 11, 24, 18, 15) + 2 * i;
   const { caseId, executionId } = header.cases[0];
   const java = header.plan.engine === "java";
   const sampleId = (java ? "java" : "js") + "-cold-" + i;
@@ -1022,7 +1023,7 @@ function isolatedOriginal(header, i) {
       sampleId,
       kind: "sample",
       status: "completed",
-      workerWindow: { startedAtMs: 100 + 2 * i, finishedAtMs: 101 + 2 * i },
+      workerWindow: { startedAtMs, finishedAtMs: startedAtMs + 1 },
       checkpoints: memory,
       networkAttempts: 0,
       wallNanos: [17 + i],
@@ -1059,7 +1060,7 @@ test("isolated projection accepts only private deltas beside sealed timings", as
     sampleId: "js-cold-1",
     kind: "worker-error",
     status: "failed",
-    workerWindow: { startedAtMs: 102, finishedAtMs: 103 },
+    workerWindow: isolatedOriginal(header, 1).sample.workerWindow,
     ...failure,
   });
   const bytes = seal(header, [completed, failed], 2);
@@ -1072,14 +1073,19 @@ test("isolated projection accepts only private deltas beside sealed timings", as
     receipt: { absentCheckpoints: true, failure },
     verifiedProfiles: [],
   };
-  const replay = (a, b) =>
-    single(plan, bytes, [
+  const replay = (a, b, source = bytes) =>
+    single(plan, source, [
       [run.run, "sample-1", json(a)],
       [run.run, "sample-2", json(b)],
     ]);
   const view = replay(first, second);
   expect(view.records[0].workers).toEqual([completed, failed]);
   expect(view.originals[0].equals(bytes)).toBe(true);
+  const early = structuredClone(completed);
+  early.observation.sample.workerWindow.startedAtMs--;
+  expect(() => replay(first, second, seal(header, [early, failed], 2))).toThrow(
+    /predates/,
+  );
   expect(bytes.includes(failure.message)).toBe(false);
   expect(view.eligible).toBe(false);
   for (const bad of [

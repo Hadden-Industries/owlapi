@@ -3224,6 +3224,7 @@ function begin(plan, cases, run) {
       checkWorkerJvm(row, plan, plan.engine);
       if (Buffer.byteLength(encoded) > isolatedLimit)
         throw Error("Oversized isolated worker");
+      checkWorkerWindow(blockWindow(row), run);
       previousFinishMs = checkIsolatedProjection(
         JSON.parse(encoded).observation,
         isolatedContext(record, dispatch[measured], previousFinishMs),

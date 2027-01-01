@@ -8913,6 +8913,13 @@ it.each(["complete", "interrupted", "failed", "refused", "retry"])(
   },
 );
 
+// Match the fixed UTC run second while retaining unique participant IDs.
+const isolatedStart = Date.UTC(2026, 11, 24, 18, 15);
+function isolatedWindow(i) {
+  const startedAtMs = isolatedStart + 2 * i;
+  return { startedAtMs, finishedAtMs: startedAtMs + 1 };
+}
+
 async function isolatedExample(engine, together = false) {
   const { schedule, rows, dispatch } = await comparisonExample(true);
   const js = engine === "js";
@@ -8948,7 +8955,7 @@ async function isolatedExample(engine, together = false) {
     cases: [entry],
     run: {
       ...run,
-      run: newRunId(),
+      run: "20261224T181500Z-" + newRunId().slice(-8),
       subject: comparisonIdentity(subject),
       launch: dispatch.launch,
       environment,
@@ -8986,7 +8993,7 @@ function isolatedOriginal(header, i) {
       sampleId,
       kind: "sample",
       status: "completed",
-      workerWindow: { startedAtMs: 100 + 2 * i, finishedAtMs: 101 + 2 * i },
+      workerWindow: isolatedWindow(i),
       checkpoints: memory,
       networkAttempts: 0,
       wallNanos: [17 + i],
@@ -9173,6 +9180,55 @@ it.each([
   },
 );
 
+it("rejects an isolated worker before the run second without consuming its slot", async () => {
+  const header = await isolatedExample("js");
+  const file = await createRun(directory, header);
+  const { sample, verifiedProfiles } = isolatedOriginal(header, 0);
+  const row = isolatedWorker(header, 1, sample, verifiedProfiles);
+  const early = structuredClone(row);
+  early.observation.sample.workerWindow.startedAtMs--;
+  const before = readFileSync(file.path);
+  await expect(file.append(early)).rejects.toThrow(/predates/);
+  expect(readFileSync(file.path)).toEqual(before);
+  await file.append(row);
+  await file.seal("interrupted");
+});
+
+it.each(["prepared", "sealed"])(
+  "checks the isolated run second on %s replay even with a fresh digest",
+  async (state) => {
+    const header = await isolatedExample("js");
+    const file = await createRun(directory, header);
+    for (const i of [0, 1]) {
+      const { sample, verifiedProfiles } = isolatedOriginal(header, i);
+      const row = isolatedWorker(header, i + 1, sample, verifiedProfiles);
+      await file.append(row);
+    }
+    const prepared = state === "prepared" && file.prepare();
+    const path = prepared ? file.path : await file.seal();
+    const replay = async () => {
+      if (!prepared) return readRun(path);
+      const bytes = readFileSync(path);
+      const expected = { ...header.run, plan: prepared.plan };
+      return verifyPreparedRun(directory, expected, {
+        ...prepared,
+        sha256: digest(bytes),
+        end: JSON.parse(bytes.toString().trimEnd().split("\n").at(-1)),
+      });
+    };
+    const [first] = (await replay()).workers;
+    expect(first.observation.sample.workerWindow.startedAtMs).toBe(
+      isolatedStart,
+    );
+    resealFixture(path, (lines) => {
+      const row = JSON.parse(lines[3]);
+      row.observation.sample.workerWindow.startedAtMs--;
+      lines[3] = JSON.stringify(row);
+    });
+    await expect(replay()).rejects.toThrow(/predates/);
+  },
+);
+
 it("recovers a private worker failure prefix without granting completion", async () => {
   const header = await isolatedExample("java");
   const file = await createRun(directory, header);
@@ -9184,7 +9240,7 @@ it("recovers a private worker failure prefix without granting completion", async
     status: "failed",
     kind: "worker-error",
     category: "private category",
-    workerWindow: { startedAtMs: 1, finishedAtMs: 2 },
+    workerWindow: isolatedWindow(0),
   });
   await file.append(row);
   await expect(file.seal()).rejects.toThrow(/Incomplete isolated/);
@@ -9264,7 +9320,7 @@ async function isolatedTrialFixture(engines = ["js", "java"]) {
         fixture,
         Number(slot.sampleId.at(-1)),
       );
-      const start = 100 + 2 * samples.length;
+      const workerWindow = isolatedWindow(samples.length);
       if (slot.engine === "java") {
         const { caseId, executionId, sampleId } = sample;
         const prefix = join(output, caseId, sampleId);
@@ -9299,7 +9355,7 @@ async function isolatedTrialFixture(engines = ["js", "java"]) {
           }),
         );
       }
-      sample.workerWindow = { startedAtMs: start, finishedAtMs: start + 1 };
+      sample.workerWindow = workerWindow;
       if (isolatedLoad.allocationProfile) {
         for (const suffix of ["-load.heapprofile", ".heapprofile"]) {
           const name = slot.sampleId + suffix;
@@ -9326,7 +9382,7 @@ it("preflights all isolated files and publishes no pair", async () => {
   stale[1].sha256 = digest("changed");
   await expect(publishIsolated(input, samples, stale)).rejects.toThrow();
   const overlap = structuredClone(samples);
-  overlap[1].workerWindow.startedAtMs = 100;
+  overlap[1].workerWindow.startedAtMs = isolatedStart;
   await expect(publishIsolated(input, overlap, prepared)).rejects.toThrow(
     /Overlapping/,
   );
@@ -9386,7 +9442,7 @@ it("rejects roster drift before launch and preserves a typed Java failure", asyn
           status: "failed",
           kind: "worker-error",
           category: "private category",
-          workerWindow: { startedAtMs: 1, finishedAtMs: 2 },
+          workerWindow: isolatedWindow(0),
         };
       },
     }),
