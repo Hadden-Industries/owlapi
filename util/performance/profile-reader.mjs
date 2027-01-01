@@ -1,15 +1,25 @@
 import { profileProtocol } from "./pairing.mjs";
 
+/** Admit the complete selection before opening even the first private trace. */
+export async function profileViews(directory, records) {
+  for (const { plan, run, end, workers } of records) {
+    if (
+      plan.protocol !== profileProtocol ||
+      end.state !== "complete" ||
+      workers.length !== 1 ||
+      workers[0].status !== "completed"
+    )
+      throw Error("No completed diagnostic for " + run.run);
+  }
+  const views = [];
+  for (const record of records)
+    views.push(await profileView(directory, record));
+  return views;
+}
+
 /** Project a validated local run only after checking every private original. */
-export async function profileView(directory, record) {
+async function profileView(directory, record) {
   const { plan, cases, run, end, workers } = record;
-  if (
-    plan.protocol !== profileProtocol ||
-    end.state !== "complete" ||
-    workers.length !== 1 ||
-    workers[0].status !== "completed"
-  )
-    throw Error("No completed diagnostic for " + run.run);
   const { reopenProfile } = await import("./profile-owner.mjs");
   const files = await reopenProfile(directory, record);
   const { verifyProfileObservation } =

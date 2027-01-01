@@ -13,7 +13,7 @@ import { parserContract } from "./parser-contract.mjs";
 import {
   defaultRunDirectory,
   preflightRecovery,
-  preflightRuns,
+  readSelectedRuns,
   planDigest,
   readRun,
   recoverRuns,
@@ -249,10 +249,9 @@ async function withMeasurementScratch(operation) {
   return result;
 }
 
-async function readProfile(directory, id) {
-  const record = await localRun(directory, id);
-  const { profileView } = await import("./profile-reader.mjs");
-  return profileView(directory, record);
+async function readProfiles(directory, ids) {
+  const { profileViews } = await import("./profile-reader.mjs");
+  return profileViews(directory, readSelectedRuns(directory, ids));
 }
 
 // A sequence of independent diagnostics. Never infer a pair from request order.
@@ -269,10 +268,7 @@ async function profileCommand(
       Object.keys(values).some((key) => key !== "directory" && key !== "read")
     )
       throw Error("Cannot combine profile reading and measurement");
-    preflightRuns(directory);
-    const views = [];
-    for (const id of values.read) views.push(await readProfile(directory, id));
-    return views;
+    return readProfiles(directory, values.read);
   }
   return withProfiles(
     values,
@@ -316,7 +312,8 @@ async function withProfiles(
           }),
         );
         const id = basename(path, ".jsonl");
-        const { run, sha256, observation } = await readProfile(directory, id);
+        const [view] = await readProfiles(directory, [id]);
+        const { run, sha256, observation } = view;
         results.push({
           run,
           sha256,

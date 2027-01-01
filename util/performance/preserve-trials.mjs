@@ -1,7 +1,6 @@
 /** Preserve-load admission uses ordinary sealed runs. Never search for a
  * successful replacement after a failed, partial or missing trial. */
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { checkHarness } from "./plan.mjs";
 import {
@@ -20,7 +19,7 @@ export {
 import {
   challengedDigest,
   preserveTrialReferences,
-  readRun,
+  readSelectedRuns,
 } from "./records.mjs";
 import { verifyInputs } from "./verify-inputs.mjs";
 
@@ -90,20 +89,18 @@ export async function readPreserveTrialEvidence({
     await checkHarness(draft);
     cases.forEach((row, i) => checkRequest(row, requests[i]));
   }
-  const files = [];
-  for (const [i, id] of ids.entries()) {
-    const file = await readRun(join(directory, id + ".jsonl"));
-    check(file, i);
-    files.push(file);
-    if (live) {
+  const files = readSelectedRuns(directory, ids);
+  files.forEach(check);
+  if (live) {
+    for (const file of files) {
       await verifyInputs([resolved[0]]);
       assert.deepEqual(
         file.pinDrift,
         await capturePinDrift(rows[1], resolved[1]),
       );
     }
+    await checkHarness(draft);
   }
-  if (live) await checkHarness(draft);
   assert.equal(comparisonIdentity({ draft, cases }), context);
   return { records: preserveTrialReferences(context, files), files };
 }

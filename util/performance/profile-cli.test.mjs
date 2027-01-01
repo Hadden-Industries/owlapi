@@ -61,13 +61,13 @@ jest.unstable_mockModule("../../scripts/comparison-host-lock.mjs", () => ({
   },
 }));
 const recoverRuns = jest.fn();
-const readRun = jest.fn();
-const profileView = jest.fn();
-jest.unstable_mockModule("./profile-reader.mjs", () => ({ profileView }));
+const readSelectedRuns = jest.fn(records.readSelectedRuns);
+const profileViews = jest.fn();
+jest.unstable_mockModule("./profile-reader.mjs", () => ({ profileViews }));
 jest.unstable_mockModule("./records.mjs", () => ({
   ...records,
   defaultRunDirectory: () => records.defaultRunDirectory(home),
-  readRun,
+  readSelectedRuns,
   recoverRuns,
 }));
 
@@ -195,18 +195,19 @@ test("packed selection runs each profile under one lock with fresh scratch and o
         return path;
       },
     );
-    readRun.mockImplementationOnce(async (file) => {
+    readSelectedRuns.mockImplementationOnce((store, ids) => {
       expect(locked).toBe(true);
-      expect(file).toBe(path);
+      expect(store).toBe(directory);
+      expect(ids).toEqual([run]);
       expect([...scratch].some(existsSync)).toBe(false);
-      return { run: { run } };
+      return [{ run: { run } }];
     });
-    profileView.mockImplementationOnce((folder, record) => {
+    profileViews.mockImplementationOnce((folder, [record]) => {
       expect(locked).toBe(true);
       expect(folder).toBe(directory);
       expect(record.run.run).toBe(run);
       events.push(run);
-      return { run, sha256, observation: { trace } };
+      return [{ run, sha256, observation: { trace } }];
     });
   }
   const result = await performanceCommand([

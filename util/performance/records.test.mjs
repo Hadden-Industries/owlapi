@@ -7571,13 +7571,14 @@ async function trialInputs({ plan: draft, cases }) {
   return requests;
 }
 
-async function sealedTrials({ plan: draft, cases }, start) {
+async function sealedTrials({ plan: draft, cases }, start, first = 0) {
   const requests = await trialInputs({ plan: draft, cases });
   const rows = preserveTrialCases(cases);
   const read = (requests) =>
     readValidatedPreserveTrials({ draft, cases, directory, requests });
   const seals = [];
   for (const [index, id] of draft.trialRuns.entries()) {
+    if (index < first) continue;
     const header = {
       plan: { ...draft, mode: "trial" },
       cases,
@@ -8114,6 +8115,8 @@ it("seals only the ordered preserve and mapped trial slots plus a typed control"
     end: { planned: 2, recorded: 2 },
     pinDrift: control,
   });
+  // Supply the other arm so selection reaches the model and context checks.
+  await sealedTrials({ plan: draft, cases }, Date.now(), 1);
   // A structurally correct sealed capture with an invented model is not proof.
   await expect(open()).rejects.toThrow(/Wrong trial root/);
   draft.packages[1].installed = digest("other tree");
@@ -8291,6 +8294,58 @@ test.each(["v8-stages", "jfr-method-trace", "webvowl-open", "webvowl-reopen"])(
     expect(() => verifyProfileTrace(worker, Buffer.from("wrong"))).toThrow();
   },
 );
+
+async function shadowedTrial() {
+  const original = await preserveHeader();
+  const { read, requests } = await sealedTrials(original, Date.now());
+  const second = original.plan.trialRuns[1];
+  const saved = join(directory, second + ".jsonl");
+  const partial = join(directory, second + ".partial.jsonl");
+  const bytes = readFileSync(saved);
+  writeFileSync(partial, bytes);
+  return { read, requests, second, saved, partial, bytes };
+}
+
+const shadowConflict = /Conflicting unfinished|Conflicting run evidence/u;
+
+test("preserve rejects a shadowed second trial before opening private inputs", async () => {
+  const { read, requests, saved, partial, bytes } = await shadowedTrial();
+  await expect(read()).rejects.toThrow(shadowConflict);
+  await expect(read(requests)).rejects.toThrow(shadowConflict);
+  expect(readFileSync(partial)).toEqual(bytes);
+  expect(readFileSync(saved)).toEqual(bytes);
+  rmSync(partial);
+  await expect(read()).resolves.toHaveLength(6);
+});
+
+test("profile rejects a shadowed selection before opening the first private report", async () => {
+  const { header, receipt } = await profileExample("v8-stages");
+  const file = await createRun(directory, header);
+  await file.append(receipt);
+  await file.append(programPoll);
+  const path = await file.seal();
+  const id = header.run.run;
+  const display = (...others) =>
+    performanceCommand([
+      "profile",
+      "--directory",
+      directory,
+      "--read",
+      id,
+      ...others.flatMap((other) => ["--read", other]),
+    ]);
+  const { read, second, partial, bytes } = await shadowedTrial();
+  // The missing first report would mask the conflict on sequential readback.
+  await expect(display(second)).rejects.toThrow(shadowConflict);
+  await expect(display("../bad")).rejects.toThrow(/Expected .*run ID/iu);
+  await expect(display()).rejects.toThrow(/report\.json/u);
+  expect(readFileSync(partial)).toEqual(bytes);
+  rmSync(partial);
+  await expect(display(second)).rejects.toThrow("No completed diagnostic");
+  writeFileSync(join(directory, id + ".partial.jsonl"), readFileSync(path));
+  await expect(display()).rejects.toThrow(shadowConflict);
+  await expect(read()).resolves.toHaveLength(6);
+});
 
 test("a superseded profile requires its recorded reader", async () => {
   const { header } = await profileExample("v8-stages");
