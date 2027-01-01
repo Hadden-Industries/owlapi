@@ -990,6 +990,7 @@
         "util/performance/batch-links.mjs",
         "util/performance/batch-memory.mjs",
         "util/performance/batch-progress.mjs",
+        "util/performance/batch-witness.mjs",
         "util/performance/batch-worker.mjs"
       ],
       "callers": "performance measure --test api.batch and compare-java-js api-benchmarks via batchSuiteCommand and protected runner.mjs stages",
@@ -999,7 +1000,7 @@
       "output": "Worker progress for the shared standalone writer and private launch pins with original JVM bytes for grouped comparison replay",
       "readers": "Program trial controller, v3 run reader, comparison verification and readApiReportWorkloads via api-batch-links/1",
       "replacement": "Shared program lifecycle with native batch workers",
-      "parity": "batch-suite.test.mjs checks refusal. batch-baseline.test.mjs checks locked updates, immutable seeds and replay by digest. batch-plan.test.mjs crosses the guarded command and replays all native receipts without comparison credit. batch-trial.test.mjs checks binding, ordering, interruption and native units. batch-memory.test.mjs and records.test.mjs check cold rotation, partial failures, witness and sealed batch links without comparison credit.",
+      "parity": "batch-witness.test.mjs checks guarded consumer export selection. batch-suite.test.mjs checks refusal. batch-baseline.test.mjs checks locked updates, immutable seeds and replay by digest. batch-plan.test.mjs crosses the guarded command and replays all native receipts without comparison credit. batch-trial.test.mjs checks binding, ordering, interruption and native units. batch-memory.test.mjs and records.test.mjs check cold rotation, partial failures, witness and sealed batch links without comparison credit.",
       "retirement": "Keep the shared path when retiring independent timing producers.",
       "owns": {
         "runBatchMemory": "util/performance/batch-memory.mjs",

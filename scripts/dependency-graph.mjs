@@ -301,6 +301,7 @@ const measurementInternals = performanceModules(
   "batch-launch",
   "batch-progress",
   "batch-memory",
+  "batch-witness",
   "batch-worker",
   "worker-guards",
   "binding-probe",

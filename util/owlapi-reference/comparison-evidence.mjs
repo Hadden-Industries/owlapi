@@ -214,6 +214,7 @@ const measuredInputs = [
   "util/performance/batch-progress.mjs",
   "util/performance/batch-reader.mjs",
   "util/performance/batch-suite.mjs",
+  "util/performance/batch-witness.mjs",
   "util/performance/batch-worker.mjs",
   "util/performance/binding-probe.mjs",
   "util/performance/block-host.mjs",

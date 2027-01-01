@@ -2615,6 +2615,7 @@ export async function verifyBenchmarkApiSemantics({
   filterIds = null,
   fixtures: sharedFixtures,
   publicApi,
+  loadWitnessApi,
   javaHeapMiB,
 }) {
   assert(javaHome, "javaHome is required");
@@ -2631,8 +2632,10 @@ export async function verifyBenchmarkApiSemantics({
       ? undefined
       : javaToolchainSelection(javaSelection),
   );
-  const api =
-    publicApi ?? (await loadBenchmarkApi({ packageDirectory: ROOT_DIR }));
+  // Finish trusted classpath and JDK imports before installing package hooks.
+  const api = loadWitnessApi
+    ? await loadWitnessApi()
+    : (publicApi ?? (await loadBenchmarkApi({ packageDirectory: ROOT_DIR })));
   const { OWLManager, StringDocumentSource } = api;
   const FORMATS = benchmarkFormats(api.OWLDocumentFormats);
   const fixtures =

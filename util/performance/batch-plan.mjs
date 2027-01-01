@@ -608,6 +608,7 @@ export async function validateBatchWitness(context, action) {
     fixtureSha256,
     reference,
   } = context;
+  if (action === "run") assert.ok(selected.installation);
   const report = await runBenchmarkApiSemanticsComparison(
     { ...selection, action },
     {

@@ -307,8 +307,10 @@ export async function runBenchmarkApiSemanticsComparison(request, environment) {
 
       await mkdir(output, { recursive: true });
       const selected = await environment.benchmarkSubject(true);
-      const publicApi =
-        environment.publicApi ?? (await loadBenchmarkApi(selected));
+      const { installation } = selected;
+      const publicApi = installation
+        ? undefined
+        : (environment.publicApi ?? (await loadBenchmarkApi(selected)));
       const classpath = await admitReleasedClasspath(environment);
       const classpathFile = join(output, "locked-java-classpath");
       await writeFile(classpathFile, classpath.jars.join(delimiter), {
@@ -317,9 +319,7 @@ export async function runBenchmarkApiSemanticsComparison(request, environment) {
       const filterIds = [
         ...new Set(entries.map(({ workload }) => workload.id)),
       ];
-      const { verifyBenchmarkApiSemantics } =
-        await import("../verify-benchmark-api-semantics.mjs");
-      const result = await verifyBenchmarkApiSemantics({
+      const options = {
         classpathFile,
         javaHome: environment.javaHome,
         javaSelection: environment.javaSelection,
@@ -334,7 +334,14 @@ export async function runBenchmarkApiSemanticsComparison(request, environment) {
         syntaxCount,
         importClosureCount,
         filterIds,
-      });
+      };
+      const result = installation
+        ? await (
+            await import("../performance/batch-witness.mjs")
+          ).runBatchWitness(installation, environment.nodeHeapMiB, options)
+        : await (
+            await import("../verify-benchmark-api-semantics.mjs")
+          ).verifyBenchmarkApiSemantics(options);
       const cases = selectedWitnessRows(result, definitions);
       if (
         fixtureSha256 !== (await benchmarkFixtureDigest(fixtures)) ||

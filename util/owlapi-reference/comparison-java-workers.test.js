@@ -107,13 +107,18 @@ jest.unstable_mockModule("../benchmark-owlapi-java-parity.mjs", () => ({
 jest.unstable_mockModule("../verify-benchmark-io-semantics.mjs", () => ({
   verifyBenchmarkIoSemantics: jest.fn(),
 }));
+const verifyBenchmarkApiSemantics = () => ({
+  summary: { failed: 0 },
+  classpathLockSha256: sha256(lock),
+  java: jdk.identity,
+  rows: [{ groupId: input, behaviorProfileId: profile }],
+});
+const runBatchWitness = jest.fn(verifyBenchmarkApiSemantics);
 jest.unstable_mockModule("../verify-benchmark-api-semantics.mjs", () => ({
-  verifyBenchmarkApiSemantics: () => ({
-    summary: { failed: 0 },
-    classpathLockSha256: sha256(lock),
-    java: jdk.identity,
-    rows: [{ groupId: input, behaviorProfileId: profile }],
-  }),
+  verifyBenchmarkApiSemantics,
+}));
+jest.unstable_mockModule("../performance/batch-witness.mjs", () => ({
+  runBatchWitness,
 }));
 const {
   benchmarkBinding,
@@ -591,7 +596,7 @@ function installedSelection() {
 memoryTest(
   "checks the physical installation after each successful cold JS trial",
   async () => {
-    installedSelection();
+    const selected = installedSelection();
     sample.mockImplementation((worker, identity) => {
       const reading = coldReading(worker, identity);
       if (worker.file === process.execPath)
@@ -601,6 +606,11 @@ memoryTest(
     });
     try {
       await expect(runGroup()).rejects.toThrow("Completed cold roster");
+      expect(runBatchWitness).toHaveBeenCalledWith(
+        selected.installation,
+        environment.nodeHeapMiB,
+        expect.any(Object),
+      );
       const calls = sample.mock.calls.filter(
         ([worker]) => worker.file === process.execPath,
       );
@@ -624,6 +634,11 @@ memoryTest(
       .mockImplementationOnce(coldReading)
       .mockImplementationOnce(coldReading);
     await expect(runGroup()).rejects.toThrow("Invalid API memory sample");
+    expect(runBatchWitness).toHaveBeenCalledWith(
+      selected.installation,
+      environment.nodeHeapMiB,
+      expect.any(Object),
+    );
     expect(sample).toHaveBeenCalledTimes(2);
     expect(sample.mock.calls[1][1].sampleId).toBe("normative-v1-cold-0");
     expect(
