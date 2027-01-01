@@ -88,6 +88,7 @@ jest.unstable_mockModule("../performance/records.mjs", () => ({
   },
   batchMemoryDispatch: unexpectedDispatch,
   nativeDispatch: unexpectedDispatch,
+  needsNativeJvm: unexpectedDispatch,
   programWorkerIdentity: unexpectedDispatch,
 }));
 jest.unstable_mockModule("../performance/batch-plan.mjs", () => ({
