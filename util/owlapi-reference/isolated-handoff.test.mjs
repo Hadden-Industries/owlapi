@@ -106,6 +106,17 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
     const js = sampleId.startsWith("js");
     const request = await json(js ? worker.args.at(-2) : worker.file);
     const { performance } = request;
+    if (js) {
+      expect(worker.options.env).not.toHaveProperty("NODE_OPTIONS");
+      expect(worker.options.env).not.toHaveProperty("NODE_COMPILE_CACHE");
+      expect(worker.args).toContain("--max-old-space-size=2048");
+      expect(worker.args.includes("--heap-prof")).toBe(
+        performance.allocationProfile,
+      );
+      expect(worker.guard.check).toEqual(expect.any(Function));
+    } else {
+      expect(worker.guard).toBeUndefined();
+    }
     if (
       !performance.loadOnly ||
       performance.mode !== "cold" ||

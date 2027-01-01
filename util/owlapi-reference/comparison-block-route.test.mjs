@@ -434,7 +434,13 @@ jest.unstable_mockModule("./comparison-oracle.mjs", () => ({
       return { result, bytes: Buffer.from(JSON.stringify(result)) };
     },
   }),
-  async executeComparisonProcess(_, args, { cwd }) {
+  async executeComparisonProcess(_, args, { cwd, env }) {
+    expect(env).not.toHaveProperty("NODE_OPTIONS");
+    expect(env).not.toHaveProperty("NODE_COMPILE_CACHE");
+    expect(args.at(-5)).toBe(
+      "--max-old-space-size=" + JSON.parse(args.at(-3)).nodeHeapMiB,
+    );
+    mkdirSync(args.at(-2) + ".completed");
     events.push("js");
     const request = await read(args.at(-2));
     expect(request.consumerDirectory).toBe(join(scratch[1], "consumer"));

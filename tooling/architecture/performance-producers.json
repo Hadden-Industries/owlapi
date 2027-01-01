@@ -1310,19 +1310,20 @@
       "id": "worker-isolation",
       "role": "shared",
       "paths": [
+        "util/owlapi-reference/comparison-js-worker.mjs",
         "util/performance/worker-environment.mjs",
         "util/performance/worker-guards.mjs",
         "util/performance/network-clients.mjs",
         "util/deny-network.mjs"
       ],
-      "callers": "Runner, worker and verification network preload",
+      "callers": "Runner, comparison workers and verification network preload",
       "subject": "Disposable JS process",
       "operation": "Restrict inherited variables and deny network clients",
       "metrics": "No clock",
       "output": "Worker environment and denied calls",
       "readers": "Runner and offline verification",
       "replacement": "Shared worker isolation",
-      "parity": "Preserve the environment allowlist and explicit denial of network operations.",
+      "parity": "Preserve the environment allowlist, compile cache denial through natural exit, admitted heap and explicit network denials.",
       "retirement": "Keep while isolated workers or verification require these controls."
     },
     {

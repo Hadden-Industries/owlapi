@@ -740,11 +740,17 @@ async function observe(request, directory) {
   return result;
 }
 
-const [requestPath, resultPath] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const [requestPath, resultPath] = args.slice(-2);
 const request = JSON.parse(await readFile(requestPath, "utf8"));
 const { executionId, caseId } = request;
 if (![executionId, caseId].every((value) => /^[0-9a-f]{64}$/u.test(value)))
   throw new Error("Invalid comparison execution or case identity");
+if (args.length !== 2) {
+  if (args.length !== 3) throw Error("Invalid comparison worker binding");
+  const { protectComparisonJs } = await import("./comparison-js-worker.mjs");
+  await protectComparisonJs(JSON.parse(args[0]), requestPath, request);
+}
 const result = await observe(request, dirname(resultPath));
 if (result !== null) {
   const artifact = await publishComparisonJson(

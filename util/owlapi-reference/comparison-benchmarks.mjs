@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { delimiter, isAbsolute, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { comparisonJsWorker } from "./comparison-js-worker.mjs";
 import {
   BEHAVIOR_PROFILES,
   BENCHMARK_DEFINITIONS,
@@ -582,8 +582,6 @@ export function benchmarkMemoryVerdict(
 }
 
 const memoryFile = (input) => input + ".json";
-const localPath = (name) => fileURLToPath(new URL(name, import.meta.url));
-
 /** Prepare one cold launch at a time. The controller owns host admission,
  * dispatch windows, subject rechecks and persistence. A stopped attempt
  * cannot advance or reuse its request file while the worker is running. */
@@ -632,23 +630,17 @@ export async function* prepareBenchmarkMemory({
   const { packageDirectory, consumerDirectory } = selected;
   const { nodeHeapMiB } = environment;
   const javaVersion = reference.jdk.version;
-  const requestPath = join(fixtures.rootDir, "memory-request.json");
+  const javaPath = join(fixtures.rootDir, "memory-request.json");
   const { worker: javaWorker, timeout } =
-    await reference.compileMemoryWorker(requestPath);
-  const jsWorker = {
-    file: process.execPath,
-    args: [
-      ...(nodeHeapMiB ? [`--max-old-space-size=${nodeHeapMiB}`] : []),
-      localPath("./run-comparison-js.mjs"),
-      requestPath,
-      join(fixtures.rootDir, "unused.json"),
-    ],
-    options: { cwd: fixtures.rootDir },
-  };
+    await reference.compileMemoryWorker(javaPath);
   const fixtureSpec = structuredClone(benchmarkFixtureSpec(fixtures));
   for (const trial of trials) {
     const { input, engine, identity } = trial;
     const java = engine === "java";
+    // Each JS exit certificate belongs to exactly one case and sample.
+    const requestPath = java
+      ? javaPath
+      : join(fixtures.rootDir, comparisonIdentity(identity) + ".json");
     const observer =
       java &&
       javaObservation &&
@@ -671,7 +663,7 @@ export async function* prepareBenchmarkMemory({
           : { behaviorProfileId: engine, packageDirectory, consumerDirectory }),
       }) + "\n",
     );
-    await writeFile(requestPath, bytes);
+    await writeFile(requestPath, bytes, java ? undefined : { flag: "wx" });
     let ready = true;
     let completed = false;
     async function check() {
@@ -698,7 +690,11 @@ export async function* prepareBenchmarkMemory({
               ? { ...javaWorker, onWorkerClose: observer.onWorkerClose }
               : java
                 ? javaWorker
-                : jsWorker,
+                : comparisonJsWorker(
+                    requestPath,
+                    join(fixtures.rootDir, "unused.json"),
+                    nodeHeapMiB,
+                  ),
             identity,
             "cold",
             timeout,

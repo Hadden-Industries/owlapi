@@ -127,6 +127,7 @@ export async function measureComparisonWorker(
   timeoutMs,
   stream,
 ) {
+  const guard = stream?.guard ?? worker.guard;
   let child, exited;
   try {
     child = spawn(worker.file, worker.args, {
@@ -234,7 +235,7 @@ export async function measureComparisonWorker(
     const killSignal = worker.options?.killSignal;
     const stopped = child.kill(killSignal);
     const code = await exited;
-    stream?.guard?.check();
+    guard?.check();
     // The child can exit between the failed OS query and the kill. Only
     // credit a sampler stop when the launcher actually terminated it.
     let error = failure?.code === "ABORT_ERR" ? failure : cause;
@@ -255,7 +256,7 @@ export async function measureComparisonWorker(
     lines.close();
   }
   const code = await exited;
-  stream?.guard?.check({
+  guard?.check({
     requireCompletion: !failure && code === 0 && Boolean(result),
   });
   if (failure || code !== 0 || !result) {

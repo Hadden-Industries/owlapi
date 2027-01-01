@@ -1,3 +1,4 @@
+import { comparisonJsWorker } from "./comparison-js-worker.mjs";
 import assert from "node:assert/strict";
 import { jsonEquals } from "../../scripts/canonical-json.mjs";
 import { arch, cpus, homedir, release, tmpdir } from "node:os";
@@ -247,14 +248,27 @@ async function observeJs(request, directory, environment) {
   const requestPath = join(directory, "js-request.json");
   await publishComparisonJson(directory, "js-request.json", request);
   const resultPath = join(directory, "js-load.json");
-  const process = await executeComparisonProcess(
-    processExecPath,
-    [...nodeHeapArguments(environment), jsWorker, requestPath, resultPath],
-    {
-      cwd: directory,
-      timeout: environment.timeoutMs ?? 120_000,
-    },
-  );
+  const worker = environment.comparisonMemory
+    ? comparisonJsWorker(
+        requestPath,
+        resultPath,
+        comparisonLoadSettings(environment.comparisonMemory).nodeHeapMiB,
+      )
+    : {
+        file: processExecPath,
+        args: [
+          ...nodeHeapArguments(environment),
+          jsWorker,
+          requestPath,
+          resultPath,
+        ],
+        options: { cwd: directory },
+      };
+  const process = await executeComparisonProcess(worker.file, worker.args, {
+    ...worker.options,
+    timeout: environment.timeoutMs ?? 120_000,
+  });
+  worker.guard?.check({ requireCompletion: process.exitCode === 0 });
   if (process.exitCode !== 0) {
     throw new Error(
       `JS worker failed (${process.exitCode}): ${process.stderr}`,
@@ -1055,23 +1069,12 @@ export function publicLoadSampler({
           ...subject,
           performance,
         });
-        worker = {
-          file: processExecPath,
-          args: [
-            ...nodeHeapArguments(environment),
-            ...(isolated?.allocationProfile
-              ? [
-                  "--heap-prof",
-                  `--heap-prof-dir=${directory}`,
-                  `--heap-prof-name=${name}.heapprofile`,
-                ]
-              : []),
-            jsWorker,
-            path,
-            join(directory, name + "-unused.json"),
-          ],
-          options: { cwd: directory },
-        };
+        worker = comparisonJsWorker(
+          path,
+          join(directory, name + "-unused.json"),
+          comparisonLoadSettings(environment.comparisonMemory).nodeHeapMiB,
+          performance,
+        );
       } else {
         javaRequest = {
           ...nativeRequest,

@@ -142,6 +142,7 @@ const measuredInputs = [
   "util/owlapi-reference/comparison-java-handoff.mjs",
   "util/owlapi-reference/comparison-java-observation.mjs",
   "util/owlapi-reference/comparison-job.mjs",
+  "util/owlapi-reference/comparison-js-worker.mjs",
   "util/owlapi-reference/comparison-jsonld.mjs",
   "util/owlapi-reference/comparison-literal-construction.mjs",
   "util/owlapi-reference/comparison-load-publication.mjs",

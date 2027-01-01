@@ -1,3 +1,5 @@
+import { comparisonNodeHeapFlag } from "./comparison-js-worker.mjs";
+export { comparisonNodeHeapFlag };
 import {
   comparisonCampaignPaths,
   currentComparisonRevision,
@@ -755,12 +757,6 @@ export function runNodeHeapComparison(request, environment, worker) {
       },
     ),
   );
-}
-
-export function comparisonNodeHeapFlag(heap) {
-  if (!Number.isSafeInteger(heap) || heap < 64)
-    throw Error("Node heap must be an integer of at least 64 MiB");
-  return "--max-old-space-size=" + heap;
 }
 
 async function comparisonChild(

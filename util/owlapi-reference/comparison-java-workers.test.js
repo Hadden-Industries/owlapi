@@ -596,11 +596,13 @@ memoryTest(
       "cold",
       4321,
     ]);
-    expect(worker.args[0]).toBe("--max-old-space-size=768");
-    expect(worker.args[1]).toBe(
+    expect(worker.options.env).not.toHaveProperty("NODE_OPTIONS");
+    expect(worker.options.env).not.toHaveProperty("NODE_COMPILE_CACHE");
+    expect(worker.args.at(-5)).toBe("--max-old-space-size=768");
+    expect(worker.args.at(-4)).toBe(
       fileURLToPath(new URL("./run-comparison-js.mjs", import.meta.url)),
     );
-    expect(JSON.parse(await readFile(worker.args[2], "utf8"))).toEqual({
+    expect(JSON.parse(await readFile(worker.args.at(-2), "utf8"))).toEqual({
       ...identity,
       input,
       filterIds: [input],
