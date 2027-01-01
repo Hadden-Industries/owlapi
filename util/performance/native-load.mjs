@@ -121,10 +121,16 @@ export async function selectNativeLoads(values, rules, catalogue) {
 }
 
 export async function resolveNativeLoads(
-  { selected, catalogue },
+  { selected, catalogue, environment },
   cacheDirectory,
 ) {
-  const requests = await resolveLoads(selected, catalogue, cacheDirectory);
+  const requests = await resolveLoads(
+    selected,
+    catalogue,
+    cacheDirectory,
+    true,
+    environment,
+  );
   await verifyInputs(requests);
   return requests;
 }
