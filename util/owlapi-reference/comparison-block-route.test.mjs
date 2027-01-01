@@ -598,6 +598,7 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
     if (fault.startsWith("cpu-")) jest.advanceTimersByTime(10);
     if (
       (fault === "worker-error" && mode === "cold") ||
+      (fault === "manager-error" && sampleId === "js-cold-1") ||
       (fault === "incomplete" && sampleId === "source-js-cold-1")
     )
       throw Error("private diagnostic");
@@ -609,7 +610,10 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
       status: "completed",
       networkAttempts: 0,
       axioms:
-        fault === "wrong-count" && sampleId === "source-java-warm-0" ? 7 : 6,
+        (fault === "wrong-count" && sampleId === "source-java-warm-0") ||
+        (fault === "manager-count" && sampleId === "java-warm-0")
+          ? 7
+          : 6,
       ...(!java && {
         sourceTransport:
           request.sourceTransport === "stream" ||
@@ -1408,6 +1412,8 @@ windows.each([
   "above",
   "incomplete",
   "wrong-count",
+  "manager-error",
+  "manager-count",
 ])(
   "only matched explicit source loads get local peak credit: %s",
   async (kind) => {
@@ -1447,10 +1453,13 @@ windows.each([
       expect(row.performance.sourceThroughLoad.comparison.coldComplete).toBe(
         kind !== "different-model" && kind !== "incomplete",
       );
-      const incomplete = kind === "incomplete" || kind === "wrong-count";
+      const managerFailed =
+        kind === "manager-error" || kind === "manager-count";
+      const incomplete =
+        managerFailed || kind === "incomplete" || kind === "wrong-count";
       const diagnostic = kind === "different-model";
       expect(row.performance.comparison.status).toBe(
-        diagnostic ? "diagnostic-only" : "qualified",
+        diagnostic || managerFailed ? "diagnostic-only" : "qualified",
       );
       expect(row.verdict.status).toBe(
         incomplete ? "incomplete" : diagnostic ? "diagnostic-only" : "passed",
@@ -1483,7 +1492,7 @@ windows.each([
         stdout.mockRestore();
         process.exitCode = original;
       }
-      if (kind === "wrong-count") {
+      if (managerFailed || kind === "wrong-count") {
         expect(row.budget.status).toBe("within-budget");
         return;
       }

@@ -499,6 +499,21 @@ function loadRefusalSummary(engine, samples, protocol, identity, category) {
   };
 }
 
+/** A complete expected refusal verifies the trial without qualifying a load. */
+export function loadSeriesEvidence(
+  { cold, warm },
+  expected,
+  { completeLoad, matchedRefusal },
+) {
+  const loaded =
+    completeLoad &&
+    Number.isSafeInteger(expected) &&
+    [...cold, warm].every(
+      (sample) => sample.axioms === expected && sample.networkAttempts === 0,
+    );
+  return { loaded, verified: loaded || matchedRefusal };
+}
+
 export function loadPerformanceReport({
   samples,
   sameOperation,
@@ -533,52 +548,20 @@ export function loadPerformanceReport({
         sample.checkpoints[index - 1],
       ),
     );
-  const allCompleted = engines.every((engine) => {
-    const { cold, warm } = samples[engine];
-    const expected = expectedCounts[engine];
-    const matches = (sample) =>
-      Number.isSafeInteger(expected) &&
-      sample.axioms === expected &&
-      sample.networkAttempts === 0;
-    return (
-      cold.every(
-        (sample, index) =>
-          hasMeasurements(engine, sample, `${engine}-cold-${index}`) &&
-          matches(sample),
-      ) &&
-      hasTimings(
-        warm,
-        identityFor(engine),
-        protocol.repetitions,
-        `${engine}-warm-0`,
-      ) &&
-      matches(warm)
-    );
-  });
-  const comparable = sameOperation && allCompleted;
-  const summary = Object.fromEntries(
-    Object.entries(samples).map(([engine, { cold, warm }]) => [
-      engine,
-      {
-        coldPeakBytes: cold.every((sample, index) =>
-          hasMeasurements(engine, sample, `${engine}-cold-${index}`),
-        )
-          ? median(
-              cold.map(({ checkpoints }) => checkpoints.at(-1).peakRssBytes),
-            )
-          : null,
-        warmMedianNanos: hasTimings(
-          warm,
-          identityFor(engine),
-          protocol.repetitions,
-          `${engine}-warm-0`,
-        )
-          ? median(warm.wallNanos)
-          : null,
-      },
-    ]),
-  );
+  let allCompleted = true;
+  let verified = true;
+  const summary = {};
   for (const engine of engines) {
+    const { cold, warm } = samples[engine];
+    const coldComplete = cold.every((sample, index) =>
+      hasMeasurements(engine, sample, `${engine}-cold-${index}`),
+    );
+    const warmComplete = hasTimings(
+      warm,
+      identityFor(engine),
+      protocol.repetitions,
+      `${engine}-warm-0`,
+    );
     const refusal = loadRefusalSummary(
       engine,
       samples[engine],
@@ -586,8 +569,22 @@ export function loadPerformanceReport({
       identityFor(engine),
       expectedRefusals[engine],
     );
-    if (refusal) summary[engine].refusal = refusal;
+    const expected = expectedCounts[engine];
+    const evidence = loadSeriesEvidence(samples[engine], expected, {
+      completeLoad: coldComplete && warmComplete,
+      matchedRefusal: Boolean(refusal),
+    });
+    allCompleted &&= evidence.loaded;
+    verified &&= evidence.verified;
+    summary[engine] = {
+      coldPeakBytes: coldComplete
+        ? median(cold.map(({ checkpoints }) => checkpoints.at(-1).peakRssBytes))
+        : null,
+      warmMedianNanos: warmComplete ? median(warm.wallNanos) : null,
+      ...(refusal && { refusal }),
+    };
   }
+  const comparable = sameOperation && allCompleted;
   return {
     schemaVersion: 1,
     boundary: "loadOntologyFromOntologyDocument",
@@ -609,6 +606,7 @@ export function loadPerformanceReport({
           }
         : {
             status: "diagnostic-only",
+            verified,
             reason: sameOperation
               ? "A worker failed or returned a different model count"
               : "An independent untimed comparison has not established equivalent completed loads",

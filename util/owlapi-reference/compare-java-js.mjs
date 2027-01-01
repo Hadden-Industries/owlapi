@@ -102,6 +102,7 @@ import {
   isolatedLoadReport,
   hasMemoryCheckpoints,
   loadPerformanceReport,
+  loadSeriesEvidence,
   measureComparisonWorker,
   planJavaLoadSeries,
   readSourceLoadTrial,
@@ -805,6 +806,7 @@ export function caseVerdict(definition, measurements, js, native, performance) {
   // The host and verify CLI consume this verdict. A complete diagnostic
   // series can still lack equivalent work, independent of timing or budget.
   const performanceStatus =
+    performance?.comparison.verified === false ||
     performance?.sourceThroughLoad?.comparison.verified === false
       ? "incomplete"
       : (performance?.comparison.status ?? "incomplete");
@@ -971,19 +973,17 @@ function summarizeSourcePerformance(
       outcome.transport.root !== protocol.jsTransport
     )
       throw Error("Source timing worker used a different root transport");
-    const loaded =
-      outcome.complete &&
-      outcome.outcome === "load" &&
-      Number.isSafeInteger(expected) &&
-      [...cold, warm].every(({ axioms }) => axioms === expected);
-    matches &&= loaded;
     const refusal = expectedRefusals[engine];
-    verified &&=
-      loaded ||
-      (outcome.complete &&
+    const evidence = loadSeriesEvidence(samples[engine], expected, {
+      completeLoad: outcome.complete && outcome.outcome === "load",
+      matchedRefusal:
+        outcome.complete &&
         outcome.outcome === "refusal" &&
         typeof refusal === "string" &&
-        [...cold, warm].every(({ category }) => category === refusal));
+        [...cold, warm].every(({ category }) => category === refusal),
+    });
+    matches &&= evidence.loaded;
+    verified &&= evidence.verified;
     coldComplete &&=
       Number.isSafeInteger(expected) &&
       cold.every(

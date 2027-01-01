@@ -3604,6 +3604,7 @@ test.each(["js", "java"])(
       networkAttempts: 0,
       checkpoints: [],
     });
+    const peer = engine === "js" ? "java" : "js";
     const cold = makeSample(`${engine}-cold-0`, [12]);
     cold.checkpoints = ["before", "after"].map((phase, i) => ({
       phase,
@@ -3616,7 +3617,7 @@ test.each(["js", "java"])(
     const warm = makeSample(`${engine}-warm-0`, [10, 20]);
     const samples = {
       [engine]: { cold: [cold], warm },
-      [engine === "js" ? "java" : "js"]: {
+      [peer]: {
         cold: [{ status: "incomplete" }],
         warm: { status: "incomplete" },
       },
@@ -3627,7 +3628,7 @@ test.each(["js", "java"])(
         protocol,
         identity,
         sameOperation: false,
-        expectedCounts: {},
+        expectedCounts: { [peer]: 1 },
         expectedRefusals: { [engine]: category },
       });
     const measured = evaluate();
@@ -3642,7 +3643,23 @@ test.each(["js", "java"])(
         warmMedianNanos: 15,
       },
     });
+    expect(measured.comparison.verified).toBe(false);
+    const load = (sampleId, wallNanos) => ({
+      ...identity,
+      sampleId,
+      status: "completed",
+      networkAttempts: 0,
+      axioms: 1,
+      wallNanos,
+      checkpoints: cold.checkpoints,
+    });
+    samples[peer] = {
+      cold: [load(`${peer}-cold-0`, [10])],
+      warm: load(`${peer}-warm-0`, [10, 20]),
+    };
+    expect(evaluate().comparison.verified).toBe(true);
     warm.wallNanos.push(1);
+    expect(evaluate().comparison.verified).toBe(false);
     expect(evaluate().summary[engine].refusal).toBeUndefined();
     warm.wallNanos.pop();
     warm.category = "different";
