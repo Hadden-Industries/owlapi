@@ -971,13 +971,23 @@ describe("native dependency graph contract", () => {
     tree.set(reader, 'import "./example.test.js";');
     expect(check).toThrow("Retired run selector: " + helper);
     tree.delete(testCaller);
-    const dynamicReader =
-      'const {decode} = await import("../shared/helper.mjs");';
-    tree.set(reader, dynamicReader + " decode(policy);");
-    expect(check).not.toThrow();
-    tree.set(reader, dynamicReader + " decode(record.plan);");
-    expect(check).toThrow("Retired run selector: " + helper);
+    for (const call of [
+      'const {decode} = await import("../shared/helper.mjs"); decode',
+      '(await import("../shared/helper.mjs")).decode',
+    ]) {
+      tree.set(reader, call + "(policy);");
+      expect(check).not.toThrow();
+      tree.set(reader, call + "(record.plan);");
+      expect(check).toThrow("Retired run selector: " + helper);
+    }
     tree.set(reader, caller);
+    for (const valid of [
+      'function read(plan) { switch (plan.schema) { case 3: return current(plan); default: throw Error("Unsupported run version"); } }',
+      "function read(policy) { switch (policy.schema) { case 3: return current(policy); default: return readOld(policy); } }",
+    ]) {
+      tree.set(helper, valid);
+      expect(check).not.toThrow();
+    }
     tree.set(helper, originalHelper);
     for (const [file, text, reason] of [
       ["shared/comparison-report-update.mjs", "", "Retired report adapter"],
@@ -1121,6 +1131,11 @@ describe("native dependency graph contract", () => {
       [
         helper,
         "function read(plan) { if (plan.schema === 3) return current(plan); return readOld(plan); }",
+        "Run schema dispatch",
+      ],
+      [
+        helper,
+        "function read(plan) { switch (plan.schema) { case 3: return current(plan); default: return readOld(plan); } }",
         "Run schema dispatch",
       ],
       [

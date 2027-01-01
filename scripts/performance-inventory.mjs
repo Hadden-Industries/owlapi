@@ -2240,6 +2240,14 @@ function runOrigins(source, scopeKey, evaluate, definition) {
   return { header, selector };
 }
 
+function returnsCall(statement) {
+  const first = statement?.body?.[0] ?? statement;
+  return (
+    first?.type === "ReturnStatement" &&
+    first.argument?.type === "CallExpression"
+  );
+}
+
 function runCompatibility(node, evaluate, selector) {
   if (
     (node.type === "FunctionDeclaration" ||
@@ -2262,13 +2270,21 @@ function runCompatibility(node, evaluate, selector) {
         selector(node.property.left)))
   )
     return "Run schema dispatch";
-  if (
-    node.type === "SwitchCase" &&
-    selector(node.parent.discriminant) &&
-    [1, 2].includes(evaluate(node.test)) &&
-    node.consequent[0]?.type !== "ThrowStatement"
-  )
-    return "Retired run selector";
+  if (node.type === "SwitchCase" && selector(node.parent.discriminant)) {
+    const first = node.consequent[0];
+    if (
+      !node.test &&
+      returnsCall(first) &&
+      node.parent.cases.some(({ test }) => test && evaluate(test) === 3)
+    )
+      return "Run schema dispatch";
+    if (
+      node.test &&
+      [1, 2].includes(evaluate(node.test)) &&
+      first?.type !== "ThrowStatement"
+    )
+      return "Retired run selector";
+  }
   if (
     node.type === "CallExpression" &&
     property(node.callee) === "includes" &&
@@ -2303,7 +2319,7 @@ function runCompatibility(node, evaluate, selector) {
       parent.type === "IfStatement" &&
       (equal || ["!=", "!=="].includes(node.operator))
     ) {
-      let first = fallback?.body?.[0] ?? fallback;
+      let first = fallback;
       // A returning current branch also makes the next statement its implicit else.
       if (equal && !fallback && parent.parent.type === "BlockStatement") {
         const { consequent } = parent;
@@ -2312,11 +2328,7 @@ function runCompatibility(node, evaluate, selector) {
           first = body[body.indexOf(parent) + 1];
         }
       }
-      if (
-        first?.type === "ReturnStatement" &&
-        first.argument?.type === "CallExpression"
-      )
-        return "Run schema dispatch";
+      if (returnsCall(first)) return "Run schema dispatch";
     }
   }
   if (![1, 2].includes(number)) return;
@@ -2482,9 +2494,11 @@ export function checkProducerInventory(
   }
   function dynamicImportTarget(source, callee, definition, evaluate) {
     const member = callee.type === "MemberExpression";
-    const entry = definition(member ? callee.object : callee);
-    if (entry?.parent?.kind !== "const") return;
-    const { id, init } = entry.node;
+    const target = member ? callee.object : callee;
+    const inline = member && target.type === "AwaitExpression";
+    const entry = inline ? undefined : definition(target);
+    if (!inline && entry?.parent?.kind !== "const") return;
+    const init = inline ? target : entry.node.init;
     const load =
       init?.type === "ConditionalExpression" &&
       init.consequent.name === "undefined" &&
@@ -2500,12 +2514,13 @@ export function checkProducerInventory(
     const specifier = literal(load.argument.source);
     if (typeof specifier !== "string" || !specifier.startsWith(".")) return;
     const name =
-      member && id.type === "Identifier"
+      member && (inline || entry.node.id.type === "Identifier")
         ? callee.computed
           ? literal(callee.property)
           : callee.property.name
-        : id.properties?.find((p) => p.value === entry.name && !p.computed)?.key
-            .name;
+        : entry.node.id.properties?.find(
+            (p) => p.value === entry.name && !p.computed,
+          )?.key.name;
     if (name) return posix.join(posix.dirname(source), specifier) + "#" + name;
   }
   function callTarget(source, callee, imported, definition, evaluate) {
