@@ -1204,6 +1204,30 @@ describe("native dependency graph contract", () => {
       ),
     );
     expect(check).not.toThrow();
+    const read =
+      "static void read() { manager.loadOntologyFromOntologyDocument(input); }";
+    const diagnostic = (call) =>
+      "static void diagnostic() { long t = System.nanoTime(); " +
+      call +
+      "; log(System.nanoTime() - t); }";
+    const recursive =
+      "static void visit() { if (next()) walk(); } static void walk() { visit(); read(); }";
+    for (const addition of [
+      diagnostic("read()") + read,
+      read + diagnostic("ComparisonMemoryCheckpoint.read()"),
+      diagnostic("visit()") + read + recursive,
+    ]) {
+      tree.set(memory, original.replace(/\}\s*$/u, addition + " }"));
+      expect(check).toThrow("Independent measurement clock: " + memory);
+    }
+    for (const addition of [
+      read + diagnostic("System.in.read()"),
+      read + diagnostic("log()").replace("long t", "read(); long t"),
+      read + diagnostic("visit()") + recursive.replace("read();", ""),
+    ]) {
+      tree.set(memory, original.replace(/\}\s*$/u, addition + " }"));
+      expect(check).not.toThrow();
+    }
     tree.set(memory, original);
     const trial =
       "long start = System.nanoTime(); manager.loadOntologyFromOntologyDocument(input); print(System.nanoTime() - start);";

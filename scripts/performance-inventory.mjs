@@ -338,38 +338,72 @@ function independentJavaClock(file, text, rows) {
   // Collect calls within a method, across nested control flow. A timer
   // in a sibling diagnostic must not turn a semantic load into a sample.
   const scopes = [{ events: [] }];
-  let admitted = false;
-  function independent({ method, events }) {
-    const clock = (event) =>
-      event === "nanoTime" || event === "currentTimeMillis";
-    const start = events.findIndex(clock);
-    if (
-      start < 0 ||
-      !events
-        .slice(start + 1, events.findLastIndex(clock))
-        .some((event) => !clock(event))
-    )
-      return false;
-    if (admitted || !javaClockOwner(file, method, events, rows)) return true;
-    admitted = true;
-    return false;
-  }
+  const methods = [];
+  // Resolve local calls by name, conservatively grouping overloads. A
+  // foreign receiver such as System.in.read is not the local read helper.
+  const callers = new Map();
+  const work = new Set();
+  const owner = posix.basename(file, ".java");
+  const clock = (event) =>
+    event === "nanoTime" || event === "currentTimeMillis";
   for (const [token, method, call] of code.matchAll(
-    /\b(?:static\s+)?[\w<>[\].,]+\s+(\w+)\s*\([^(){};]*\)\s*(?:throws\s+[\w.,\s]+)?\{|[{}]|\b(nanoTime|currentTimeMillis|loadOntology\w*|parseOntology\w*|benchmark\w*|operation(?:\s*\.\s*getAsLong)?|workload)\s*\(/gu,
+    /\b(?:static\s+)?[\w<>[\].,]+\s+(\w+)\s*\([^(){};]*\)\s*(?:throws\s+[\w.,\s]+)?\{|[{}]|((?:\.\s*)?\b\w+(?:\s*\.\s*\w+)*)\s*\(/gu,
   )) {
-    if (call) scopes.at(-1).events.push(call.replace(/\s/gu, ""));
-    else if (token.endsWith("{")) scopes.push({ method, events: [] });
+    if (call) {
+      const parts = call.replace(/\s/gu, "").split(".");
+      const name = parts.pop();
+      const event =
+        name === "getAsLong" && parts.at(-1) === "operation"
+          ? "operation.getAsLong"
+          : name;
+      if (
+        /^(?:loadOntology\w*|parseOntology\w*|benchmark\w*|operation(?:\.getAsLong)?|workload)$/u.test(
+          event,
+        )
+      )
+        work.add(event);
+      else if (
+        !clock(event) &&
+        parts.length &&
+        !["this", owner].includes(parts.at(-1))
+      )
+        continue;
+      scopes.at(-1).events.push(event);
+    } else if (token.endsWith("{")) scopes.push({ method, events: [] });
     else if (scopes.length > 1) {
       const scope = scopes.pop();
       if (
         scope.method &&
         !/^(?:if|while|for|switch|catch|try)$/u.test(scope.method)
       ) {
-        if (independent(scope)) return true;
+        methods.push(scope);
+        for (const event of scope.events) {
+          if (!callers.has(event)) callers.set(event, new Set());
+          callers.get(event).add(scope.method);
+        }
       } else for (const event of scope.events) scopes.at(-1).events.push(event);
     }
   }
-  return scopes.some(independent);
+  // Propagate work back to local callers before testing any window. This
+  // handles forward references and cycles without inlining helper clocks.
+  const operations = reachable(work, callers);
+  let admitted = false;
+  for (const { method, events } of [...methods, ...scopes]) {
+    const relevant = events.filter(
+      (event) => clock(event) || operations.has(event),
+    );
+    const start = relevant.findIndex(clock);
+    if (
+      start < 0 ||
+      !relevant
+        .slice(start + 1, relevant.findLastIndex(clock))
+        .some((event) => !clock(event))
+    )
+      continue;
+    if (admitted || !javaClockOwner(file, method, relevant, rows)) return true;
+    admitted = true;
+  }
+  return false;
 }
 
 function independentNativeClock(file, text, rows) {
