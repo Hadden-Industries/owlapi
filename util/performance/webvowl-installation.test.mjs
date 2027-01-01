@@ -88,7 +88,7 @@ test("signed-source binds its own version and redirects both application edges t
   const options = {
     method: "webvowl-open",
     runCount: 4,
-    compareView: false,
+    compareView: true,
     source: "signed-source",
     entry: {
       menuId: "test",
