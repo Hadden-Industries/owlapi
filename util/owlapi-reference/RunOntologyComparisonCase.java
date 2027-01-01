@@ -266,26 +266,31 @@ public final class RunOntologyComparisonCase {
         Path absent = resultPath.resolveSibling("absent-functional-import");
         if (Files.exists(absent)) throw new IllegalStateException("Import sentinel already exists");
         try {
+            boolean witness = request.path("nativeLoadWitness").asBoolean();
+            if (witness && acquisition == null)
+                throw new IllegalStateException("Missing native source acquisition");
+            OWLOntologyDocumentSource source = acquisition == null ? null
+                : acquisition.openRoot(Path.of(rootDocument.required("path").asText()), sourceFormat(request));
             OWLOntology expected;
             try {
-                expected = acquisition == null
+                expected = source == null
                     ? load(manager, rootDocument, configuration, sourceFormat(request))
-                    : manager.loadOntologyFromOntologyDocument(
-                        acquisition.openRoot(Path.of(rootDocument.required("path").asText()), sourceFormat(request)),
-                        configuration);
-                result.put("javaLoad", Map.of("status", "completed", "ontology", summarize(manager, expected)));
-                if (request.path("nativeLoadWitness").asBoolean()) {
-                    if (acquisition == null || acquisition.failurePhase != null)
-                        throw new IllegalStateException("Incomplete native source acquisition");
-                    result.put("nativeMembers", nativeMembers(manager, expected, true));
-                }
+                    : manager.loadOntologyFromOntologyDocument(source, configuration);
             } catch (Exception failure) {
-                result.put("javaLoad", sourceLoadFailure(failure));
+                result.put("javaLoad", witness && acquisition.failurePhase != null
+                    ? failure(acquisition.failurePhase, failure) : sourceLoadFailure(failure));
                 result.put("structure", blocked("Java source load failed"));
                 publishLoadStage(request, result, resultPath, requestedImports);
                 observeJsModels(request, absent, configuration, result);
                 return result;
             }
+            // Only a loader refusal may be attributed to the package. An I/O error
+            // swallowed by a parser or failure to construct evidence invalidates the witness.
+            if (witness && acquisition.failurePhase != null)
+                throw new IllegalStateException("Incomplete native source acquisition: " + acquisition.failurePhase);
+            result.put("javaLoad", Map.of("status", "completed", "ontology", summarize(manager, expected)));
+            if (witness)
+                result.put("nativeMembers", nativeMembers(manager, expected, true));
             publishLoadStage(request, result, resultPath, requestedImports);
             if (request.has("originalRdfXml")) {
                 result.put("originalRdfXml", compareOriginalRdfXml(

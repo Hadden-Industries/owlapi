@@ -201,13 +201,42 @@ test("controller refuses drift before compilation", async () => {
   expect(prepare).not.toHaveBeenCalled();
 }, 60_000);
 
+test("Java source refusals exclude acquisition setup and post-load evidence", async () => {
+  // Check the producer too. A synthetic Java result alone cannot detect an
+  // accidentally widened catch that labels failed model construction as load.
+  const source = await readFile(
+    new URL(
+      "../owlapi-reference/RunOntologyComparisonCase.java",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const boundary = source.slice(
+    source.indexOf("OWLOntology expected;"),
+    source.indexOf('if (request.has("originalRdfXml"))'),
+  );
+  const [attempt, handler] = boundary.split("} catch (Exception failure) {");
+  expect(attempt).toContain("manager.loadOntologyFromOntologyDocument(");
+  expect(attempt).not.toMatch(/openRoot|summarize|nativeMembers|failurePhase/u);
+  const [failed, loaded] = handler.split("return result;");
+  expect(failed).toContain("failure(acquisition.failurePhase, failure)");
+  expect(failed).toContain("sourceLoadFailure(failure)");
+  expect(failed).toContain("publishLoadStage(");
+  expect(loaded).toContain("acquisition.failurePhase != null");
+  expect(loaded).toContain("summarize(manager, expected)");
+  expect(loaded).toContain("nativeMembers(manager, expected, true)");
+  expect(loaded).toContain("publishLoadStage(");
+});
+
 test.each([
-  ["UnparsableOntologyException", false],
-  ["UnloadableImportException", false],
-  ["UnparsableOntologyException", true],
+  ["UnparsableOntologyException", false, "load"],
+  ["UnloadableImportException", false, "load"],
+  ["UnparsableOntologyException", true, "load"],
+  ["UnparsableOntologyException", false, "root-acquisition"],
+  ["UnloadableImportException", false, "import-acquisition"],
 ])(
-  "native precheck preserves %s unless contradictory (%s)",
-  async (category, contradictory) => {
+  "native precheck distinguishes %s (contradiction %s, phase %s)",
+  async (category, contradictory, phase) => {
     const { precheckNativeLoad } = await import("./native-load.mjs");
 
     const { readNativeComparisonResult, sha256 } =
@@ -231,7 +260,7 @@ test.each([
             importRequests,
             javaLoad: {
               status: "failed",
-              phase: "load",
+              phase,
               category,
               message: "private",
             },
@@ -281,7 +310,7 @@ test.each([
     expect(prepare).not.toHaveBeenCalled();
     expect(result.workers).toEqual([]);
     expect(result.outcomes).toMatchObject([
-      contradictory
+      contradictory || phase !== "load"
         ? { status: "mismatch", reason: "verification" }
         : {
             status: "refused",
