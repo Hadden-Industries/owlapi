@@ -115,7 +115,7 @@ function indexRows(files, read, regularFile) {
   const ids = new Set();
   const counts = Object.fromEntries(roles.map((role) => [role, 0]));
   const scripts = JSON.parse(read("package.json")).scripts ?? {};
-  const delegates = new Set();
+  const delegates = new Map();
   for (const row of table.rows) {
     for (const key of fields)
       if (typeof row?.[key] !== "string" || !row[key].trim())
@@ -202,7 +202,7 @@ function indexRows(files, read, regularFile) {
         row.directWorkflowTarget !== target
       )
         throw Error("Invalid direct workflow target for " + row.id);
-      delegates.add(row.callers);
+      delegates.set(row.callers, target);
     }
   }
   return { byPath, counts, scripts, delegates, owners, rows: table.rows };
@@ -1141,19 +1141,23 @@ function dispatchChecks(rows, complete, scopeKey, callTarget) {
       );
   }
   function verify(errors) {
+    const callersByEntry = new Map();
     for (const { entry, key, sites, id, source } of routes) {
       const target = nested.get(key) ?? key;
       let count = 0;
       if (
         (entry.endsWith("#<program>") || exports.has(entry)) &&
         (!complete || key.startsWith(source + "#") || exports.has(key))
-      )
-        for (const caller of reachable([entry], edges).keys()) {
+      ) {
+        if (!callersByEntry.has(entry))
+          callersByEntry.set(entry, [...reachable([entry], edges).keys()]);
+        for (const caller of callersByEntry.get(entry)) {
           // A call inside another producer is not a site in this route.
           if (!caller.startsWith(source + "#")) continue;
           for (const called of edges.get(caller) ?? [])
             if (called === target) count++;
         }
+      }
       if (count !== sites)
         errors.push(
           "Missing dispatch call for " +
@@ -1696,23 +1700,15 @@ function measuredCoverage(files, read, regularFile, roots, owners, rows) {
 function commandBoundary(scripts, rows, delegates, complete) {
   const script = "npm run performance";
   if (!complete && !delegates.has(script) && !scripts.performance) return;
-  const root = /^node ([\w./-]+)$/u.exec(scripts.performance)?.[1];
-  const controller = /^node ([\w./-]+)$/u.exec(scripts["compare:java-js"])?.[1];
+  const root = delegates.get(script);
+  const controller = delegates.get("npm run compare:java-js");
   const cli = rows
     .find((row) => row.callers === script)
     ?.paths.find((path) => path.endsWith("/performance/cli.mjs"));
   const release = rows
     .find((row) => row.id === "corpus-readmission" && row.role === "gate")
     ?.paths.find((path) => path.endsWith("/release-corpus-artifacts.mjs"));
-  if (
-    !root ||
-    !delegates.has(script) ||
-    !cli ||
-    root === cli ||
-    !controller ||
-    !delegates.has("npm run compare:java-js") ||
-    !release
-  )
+  if (!root || !cli || root === cli || !controller || !release)
     throw Error(
       "Unresolved public performance dispatch: " + scripts.performance,
     );
@@ -2691,7 +2687,9 @@ export function checkProducerInventory(
       ),
   );
   const starts = new Set(
-    [...roots, ...delegates].filter((item) => item !== releaseCommand?.callers),
+    [...roots, ...delegates.keys()].filter(
+      (item) => item !== releaseCommand?.callers,
+    ),
   );
   // Commands that launch measured work are in scope even when a caller is
   // already registered for another purpose. Do not follow unrelated jobs.
