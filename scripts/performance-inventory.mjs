@@ -390,10 +390,19 @@ function javaMethods(file, text, resolve, callers, work) {
   const methods = [];
   // Group overloads by source and method. A foreign receiver such as
   // System.in.read must not resolve to the current class's read helper.
-  for (const [token, method, call] of code.matchAll(
-    /\b(?:static\s+)?[\w<>[\].,]+\s+(\w+)\s*\([^(){};]*\)\s*(?:throws\s+[\w.,\s]+)?\{|[{}]|((?:\.\s*)?\b\w+(?:\s*\.\s*\w+)*)\s*\(/gu,
+  for (const [token, method, call, type, local] of code.matchAll(
+    /\b(?:static\s+)?[\w<>[\].,]+\s+(\w+)\s*\([^(){};]*\)\s*(?:throws\s+[\w.,\s]+)?\{|[{}]|((?:\.\s*)?\b\w+(?:\s*\.\s*\w+)*)\s*\(|\b(\w+)\s+(\w+)\s*(?=[=;])/gu,
   )) {
-    if (call) {
+    if (local) {
+      // Only bind explicit project types in the declaring block. Reuse
+      // the same method graph for instance and class-qualified calls.
+      const target = resolve(type);
+      if (target && scopes.some((scope) => scope.method)) {
+        const scope = scopes.at(-1);
+        scope.locals ??= new Map();
+        scope.locals.set(local, target);
+      }
+    } else if (call) {
       const parts = call.replace(/\s/gu, "").split(".");
       const name = parts.pop();
       let event =
@@ -408,8 +417,13 @@ function javaMethods(file, text, resolve, callers, work) {
         work.add(event);
       else if (!javaClock(event)) {
         const receiver = parts.at(-1);
+        const binding =
+          parts.length === 1 &&
+          scopes.findLast((scope) => scope.locals?.has(receiver));
         const target =
-          !parts.length || receiver === "this" ? file : resolve(receiver);
+          !parts.length || receiver === "this"
+            ? file
+            : (binding && binding.locals.get(receiver)) || resolve(receiver);
         if (!target) continue;
         event = target + "#" + name;
       }

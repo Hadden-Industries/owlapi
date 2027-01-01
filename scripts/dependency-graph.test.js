@@ -1349,10 +1349,12 @@ describe("native dependency graph contract", () => {
       "(org.semanticweb.owlapi.model.OWLOntologyManager manager, " +
       "org.semanticweb.owlapi.io.OWLOntologyDocumentSource input) throws Exception";
     const invoke = "ComparisonMemoryCheckpoint.read(manager, input);";
-    const timedTrial = (call) =>
+    const timedTrial = (call, setup = "") =>
       "static void trial" +
       parameters +
-      " { long t = System.nanoTime(); " +
+      " { " +
+      setup +
+      " long t = System.nanoTime(); " +
       call +
       " System.out.println(System.nanoTime() - t); }";
     const relay =
@@ -1380,6 +1382,38 @@ describe("native dependency graph contract", () => {
       tree.set(
         file,
         source.replace(/\}\s*$/u, relay + timedTrial(call) + " }"),
+      );
+      if (measured)
+        expect(check).toThrow("Independent measurement clock: " + file);
+      else expect(check).not.toThrow();
+    }
+    const instance =
+      "ComparisonMemoryCheckpoint helper = new ComparisonMemoryCheckpoint();";
+    const viaInstance = "helper.read(manager, input);";
+    tree.set(
+      memory,
+      original
+        .replace(
+          "private ComparisonMemoryCheckpoint()",
+          "ComparisonMemoryCheckpoint()",
+        )
+        .replace(/\}\s*$/u, "void read" + parameters + " { " + load + " } }"),
+    );
+    const semantic =
+      "static void semantic" +
+      parameters +
+      " { " +
+      instance +
+      viaInstance +
+      " }";
+    for (const [setup, call, measured] of [
+      [instance, "if (input != null) { " + viaInstance + " }", true],
+      ["InputStream helper = System.in;", "helper.read();", false],
+      ["", "System.in.read();", false],
+    ]) {
+      tree.set(
+        file,
+        source.replace(/\}\s*$/u, semantic + timedTrial(call, setup) + " }"),
       );
       if (measured)
         expect(check).toThrow("Independent measurement clock: " + file);
