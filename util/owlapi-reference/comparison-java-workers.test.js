@@ -74,11 +74,21 @@ const timing = () => ({
   ],
 });
 compiler.mockImplementation((file, args, options, done) => done(null, "", ""));
+function unexpectedDispatch() {
+  throw Error("Unexpected JVM receipt dispatch");
+}
 const readRun = jest.fn();
 jest.unstable_mockModule("../performance/records.mjs", () => ({
   readRun,
-  batchMemoryDispatch: jest.fn(),
-  programWorkerIdentity: jest.fn(),
+  // This synthetic phase stream has no sealed JVM launch or receipt.
+  workerJvmLimits(plan) {
+    expect(plan).toMatchObject({ protocol: "api-batch/1", engine: "java" });
+    expect(plan.envelope).toBeUndefined();
+    expect(plan.comparisonMemory).toBeUndefined();
+  },
+  batchMemoryDispatch: unexpectedDispatch,
+  nativeDispatch: unexpectedDispatch,
+  programWorkerIdentity: unexpectedDispatch,
 }));
 jest.unstable_mockModule("../performance/batch-plan.mjs", () => ({
   batchJavaEnvironment: () => environment,
@@ -485,6 +495,7 @@ memoryTest(
       runCount: 5,
       filterIds: [input],
       timingProgress: ids,
+      javaObservation: true,
     });
     expect(compiler).toHaveBeenCalledTimes(1);
     expect(compiler.mock.calls[0][0]).toBe(jdk.javacPath);
