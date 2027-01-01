@@ -7,6 +7,7 @@ import { join } from "node:path";
 import {
   benchmarkBinding,
   benchmarkComparisonCases,
+  benchmarkMemoryTrials,
   memoryProtocol,
   runBenchmarkApiSemanticsComparison,
   sealedBenchmarkView,
@@ -24,6 +25,7 @@ import { admitBenchmarkReference } from "../owlapi-reference/comparison-oracle.m
 import { readBatchSuite } from "./batch-reader.mjs";
 import { assertGroupedRequest } from "./batch-suite.mjs";
 import { runId } from "./campaign-cli.mjs";
+import { workerClock } from "./pairing.mjs";
 import {
   defaultRunDirectory,
   preflightRuns,
@@ -330,7 +332,7 @@ export async function reopenLinkedComparison(header, witness, javaSuite) {
     return { path, record };
   }
   const jsSuites = new Map();
-  const raw = new Map();
+  const workers = new Map();
   const workloadIds = [...request.input].sort();
   let first;
   for (const [index, role] of roles.entries()) {
@@ -363,11 +365,22 @@ export async function reopenLinkedComparison(header, witness, javaSuite) {
     verifyBatchMemoryLinks(memory, record, witness, binding);
     assert.deepEqual(memory.cases[0].memory.protocol, protocol);
     assert.deepEqual(memory.cases[0].memory.profiles, profiles);
-    for (const worker of memory.workers) {
+    workers.set(role, memory.workers.values());
+  }
+  // Each receipt validates its own subsequence. Check the shared launch
+  // clock in dispatch order before reducing workers to diagnostic samples.
+  const raw = new Map();
+  if (live) {
+    const advance = workerClock();
+    const trials = benchmarkMemoryTrials(definitions, protocol);
+    for (const { engine, input } of trials) {
+      const worker = workers.get(engine).next().value;
       assert.equal(worker.status, "completed");
-      assert.equal(worker.role, role);
-      if (!raw.has(worker.input)) raw.set(worker.input, Object.create(null));
-      (raw.get(worker.input)[role] ??= []).push(worker.sample);
+      assert.equal(worker.role, engine);
+      const issue = advance(worker);
+      if (issue) throw Error(issue);
+      if (!raw.has(input)) raw.set(input, Object.create(null));
+      (raw.get(input)[engine] ??= []).push(worker.sample);
     }
   }
   const view = sealedBenchmarkView(entries, mode, {

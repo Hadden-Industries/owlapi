@@ -1127,7 +1127,9 @@ test.each(["archive", "npm"])(
           warmupCount: 0,
           runCount: 1,
         },
-        performanceProtocol: frozen ? {} : { coldSamples: 1 },
+        performanceProtocol: frozen
+          ? {}
+          : { coldSamples: name === "original" ? 2 : 1 },
         outputDirectory: comparison ? join(scratch, name) : outputDirectory,
         ...(comparison && {
           candidateDirectory: join(scratch, "candidate"),
@@ -1205,7 +1207,11 @@ test.each(["archive", "npm"])(
         "javascript",
         "memory",
       ]);
-      expect(cold).toEqual(["java", ...profiles]);
+      expect(cold).toEqual(
+        name === "original"
+          ? ["java", ...profiles, ...profiles, "java"]
+          : ["java", ...profiles],
+      );
       expect(view.receipts.timed).toHaveLength(3);
       expect(view.receipts.cold).toHaveLength(3);
       if (comparison) {
@@ -1233,6 +1239,46 @@ test.each(["archive", "npm"])(
             ]);
           }
           expect(raw.get(second).java[0].checkpoints[1].peakRssBytes).toBe(200);
+          // Round two ends in Java. Reseal the preceding JS window and
+          // its view so only the cross-file order can expose the change.
+          const [java, , js] = header.receipts.cold;
+          const path = join(directory, js.run + ".jsonl");
+          const original = await readFile(path, "utf8");
+          const last = await reopenRun(join(directory, java.run + ".jsonl"));
+          const { start } = last.workers[1];
+          try {
+            for (const offset of [10, 0]) {
+              const lines = original.trimEnd().split("\n");
+              const end = JSON.parse(lines.pop());
+              delete end.sha256;
+              const index = lines.findLastIndex(
+                (line) => JSON.parse(line).t === "worker",
+              );
+              lines[index] = JSON.stringify({
+                ...JSON.parse(lines[index]),
+                start: start + offset,
+                ms: 3,
+              });
+              const body = [...lines.slice(2), JSON.stringify(end)];
+              end.sha256 = sha256(body.join("\n") + "\n");
+              await writeFile(
+                path,
+                [...lines, JSON.stringify(end), ""].join("\n"),
+              );
+              expect((await reopenRun(path)).end).toEqual(end);
+              const forged = await links.readLinkedHeader(output);
+              forged.receipts.cold[2].sha256 = end.sha256;
+              forged.viewSha256 = comparisonIdentity({
+                ...report,
+                receipts: forged.receipts,
+              });
+              await expect(
+                links.reopenLinkedComparison(forged, witness),
+              ).rejects.toThrow("reversed or overlapping worker clocks");
+            }
+          } finally {
+            await writeFile(path, original);
+          }
         }
         if (name === "named") {
           const { envelopeName, ...changed } = environment;
