@@ -601,6 +601,26 @@ describe("native dependency graph contract", () => {
         [known],
       );
     expect(check).not.toThrow();
+    for (const invocation of [
+      "npm --silent run trial",
+      "npm.cmd --silent run trial",
+      "npm -s run-script --if-present trial",
+      'npm --prefix "." run --loglevel silent "trial"',
+      "npm run --silent --workspace=demo trial -- list",
+      "npm --loglevel=warn run -w demo trial",
+    ]) {
+      tree.set(known, invocation);
+      expect(check).not.toThrow();
+      tree.set(guide, invocation);
+      expect(check).toThrow(
+        "Unclassified documented performance caller: " +
+          guide +
+          " -> npm run trial",
+      );
+      tree.set(guide, "npm --silent run other -- trial");
+      expect(check).not.toThrow();
+    }
+    tree.set(known, "npm run trial");
     tree.set(guide, "Use `npm run trial -- list`.");
     expect(check).toThrow(
       "Unclassified documented performance caller: " +
@@ -718,6 +738,21 @@ describe("native dependency graph contract", () => {
     expect(check).toThrow(refusal + root);
     tree.set(workflow, trial(npm));
     expect(check).toThrow(refusal + "npm run performance");
+    tree.set(workflow, trial("npm --silent run check:node -- performance"));
+    expect(check()).toEqual(inputs);
+    for (const invocation of [
+      "npm --silent run performance -- measure",
+      "npm --prefix . run-script --silent performance -- measure",
+      "npm run --loglevel=silent performance -- measure",
+    ]) {
+      tree.set(workflow, trial(invocation));
+      expect(check).toThrow(refusal + "npm run performance");
+      delegate.paths.push(workflow);
+      install();
+      expect(check()).toEqual(inputs);
+      delegate.paths.pop();
+      install();
+    }
     delegate.paths.push(workflow);
     install();
     expect(check()).toEqual(inputs);

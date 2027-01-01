@@ -202,6 +202,40 @@ function indexRows(files, read, regularFile) {
   return { byPath, counts, scripts, delegates, owners, rows: table.rows };
 }
 
+// Resolve literal npm script names with options before or after run. Consume
+// separate option values before looking for the next positional argument,
+// and stop at the script so forwarded arguments cannot select another one.
+function* npmScripts(text) {
+  for (const match of text.matchAll(/\bnpm(?:\.cmd)?(?=[ \t])/gu)) {
+    const token = /[ \t]+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/uy;
+    token.lastIndex = match.index + match[0].length;
+    let run = false;
+    let options = true;
+    let skipValue = false;
+    for (let part = token.exec(text); part; part = token.exec(text)) {
+      const word = part[1] ?? part[2] ?? part[3];
+      if (skipValue) {
+        skipValue = false;
+        continue;
+      }
+      if (options && word.startsWith("-")) {
+        if (word === "--") options = false;
+        skipValue =
+          /^(?:-w|--(?:workspace|prefix|loglevel|cache|userconfig|registry|script-shell))$/u.test(
+            word,
+          );
+        continue;
+      }
+      if (run) {
+        if (/^[\w:-]+$/u.test(word)) yield word;
+        break;
+      }
+      if (word !== "run" && word !== "run-script") break;
+      run = true;
+    }
+  }
+}
+
 // Dated implementation plans and the superseded design contain proposed
 // and retired commands, not operator instructions. Other guides can live
 // anywhere, including a package README or a fixture directory.
@@ -1980,10 +2014,7 @@ export function checkProducerInventory(
       /\bjava\s+(?:(?:-cp|-classpath|--class-path)\s+\S+\s+)?(?:[\w$]+\.)*([\w$]+)/gu,
     ))
       if (classes.has(name)) edge(source, classes.get(name));
-    for (const [, script] of text.matchAll(
-      /\bnpm run(?:-script)?\s+(?:--silent\s+)?([\w:-]+)/gu,
-    ))
-      edge(source, `npm run ${script}`);
+    for (const script of npmScripts(text)) edge(source, `npm run ${script}`);
     for (const match of text.matchAll(
       /(?:^|[\s"'])([\w./-]+\.(?:[cm]?js|java|ps1|py|sh))(?=[\s"';&|]|$)/gu,
     )) {
