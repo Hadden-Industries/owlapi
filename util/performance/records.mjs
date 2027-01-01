@@ -438,7 +438,9 @@ function requiredFields({ required, properties }) {
 
 // Bound each record before constructing any sample schedule. Only known or
 // unavoidable bytes count here. The writer reserves the actual header and seal.
-export function checkBatchMemorySize(plan, workloadIds, profiles, coldSamples) {
+export function checkBatchMemorySize(plan, definition, memory) {
+  const { workloadIds } = definition;
+  const { coldSamples } = memory.protocol;
   const planned = coldSamples * workloadIds.length;
   const defs = schema.$defs;
   const rows = [
@@ -455,14 +457,14 @@ export function checkBatchMemorySize(plan, workloadIds, profiles, coldSamples) {
       definition: {
         ...requiredFields(defs.batchDefinition),
         engine: plan.engine,
-        workloadIds,
+        ...definition,
       },
       memory: {
         ...requiredFields(defs.batchMemory),
-        profiles,
+        ...memory,
         protocol: {
           ...requiredFields(defs.batchMemory.properties.protocol),
-          coldSamples,
+          ...memory.protocol,
         },
       },
     },
@@ -739,18 +741,13 @@ function checkProgramPlan(plan, cases) {
   const [row] = cases;
   check(row, "case", isBatchMemory(plan) ? "memory" : "");
   if (isBatchMemory(plan)) {
-    const { profiles, protocol } = row.memory;
+    const { profiles } = row.memory;
     if (
       plan.engine === "javascript" &&
       !profiles.includes(row.definition.behaviorProfileId)
     )
       throw Error("Invalid API memory roster or size");
-    checkBatchMemorySize(
-      plan,
-      row.definition.workloadIds,
-      profiles,
-      protocol.coldSamples,
-    );
+    checkBatchMemorySize(plan, row.definition, row.memory);
   }
   const definition = row.definition;
   if (profile) {

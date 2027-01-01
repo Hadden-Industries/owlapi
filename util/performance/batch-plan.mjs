@@ -357,9 +357,8 @@ export async function checkBatchSelection(request, options, comparison) {
           ...batchLimits(intent?.memory),
           ...policy,
         },
-        fixture,
-        profiles,
-        coldSamples,
+        { workloadIds: fixture },
+        { profiles, protocol: { coldSamples } },
       );
   }
   return intent;

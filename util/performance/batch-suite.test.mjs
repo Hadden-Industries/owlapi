@@ -4,6 +4,8 @@ import { join } from "node:path";
 import * as fs from "node:fs/promises";
 import * as parity from "../benchmark-owlapi-java-parity.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import { validatePins } from "./dependency-pins.mjs";
+import { benchmarkPolicy } from "./plan.mjs";
 import * as records from "./records.mjs";
 import * as batchPlan from "./batch-plan.mjs";
 
@@ -27,8 +29,20 @@ const baseline = { results: [java], javaVersion: "11", owlapiVersion: "5.5.1" };
 const mkdir = jest.fn();
 const verify = jest.fn();
 const plan = jest.fn(async (options, scratch) => ({
-  plan: { engine: options.profile ? "javascript" : "java" },
-  cases: [{ definition: { behaviorProfileId: options.profile?.[0] } }],
+  plan: {
+    engine: options.profile ? "javascript" : "java",
+    envelope: "standard",
+    jvmProof: 1,
+    ...(await benchmarkPolicy()),
+  },
+  cases: [
+    {
+      definition: {
+        behaviorProfileId: options.profile?.[0],
+        workloadIds: options.fixture,
+      },
+    },
+  ],
   requests: [{ scratch }],
   subject: { verify },
 }));
@@ -225,6 +239,36 @@ test.each([
     for (const [values] of plan.mock.calls)
       expect(values.fixture).toEqual(input);
     expect(stage).not.toHaveBeenCalled();
+    expect(measure).not.toHaveBeenCalled();
+  },
+);
+
+test.each([1, 520])(
+  "rechecks the admitted JS role with %i pins before witness or timing",
+  async (count) => {
+    const dependencies = Array.from({ length: count }, (_, i) => ({
+      slots: ["sample-" + String(i).padStart(3, "0")],
+      name: "sample-lib",
+      version: "1.0.0",
+      integrity: "sha512-" + "A".repeat(86) + "==",
+    }));
+    expect(validatePins(dependencies).size).toBe(count);
+    const original = plan.getMockImplementation();
+    plan
+      .mockImplementationOnce(original)
+      .mockImplementationOnce(async (...args) => {
+        const trial = await original(...args);
+        trial.plan.packages = [{ ...subject, dependencies }];
+        return trial;
+      });
+    if (count === 1) stage.mockRejectedValueOnce(Error("stop at witness"));
+    await expect(
+      run("live", {}, { performanceProtocol: { coldSamples: 298 } }),
+    ).rejects.toThrow(
+      count === 1 ? "stop at witness" : "API memory roster or size",
+    );
+    expect(verify).toHaveBeenCalledTimes(2);
+    expect(stage).toHaveBeenCalledTimes(count === 1 ? 1 : 0);
     expect(measure).not.toHaveBeenCalled();
   },
 );

@@ -29,6 +29,7 @@ import {
 import { reopenBatchJava, retainBatchLaunch } from "./batch-java.mjs";
 import { readBatchSuite } from "./batch-reader.mjs";
 import {
+  checkBatchMemorySize,
   commitPreparedRun,
   newRunId,
   planDigest,
@@ -254,6 +255,10 @@ function privateTrial({ plan, cases, requests, subject }) {
   };
 }
 
+function memoryPlan(plan) {
+  return { ...plan, protocol: "api-memory/1" };
+}
+
 async function acquire(
   {
     entries,
@@ -351,11 +356,6 @@ async function acquire(
 
   let javaSuite, javaBasis, witness, baseline;
   if (live) {
-    if (!comparison) await mkdir(output);
-    const pin = await stage("witness");
-    await recheck();
-    witness = await validateBatchWitness(context, "verify");
-    assert.equal(comparisonIdentity(witness), pin);
     const { oracle, jdk } = reference;
     javaBasis = { kind: "fresh-observation", oracle, jdk };
   } else {
@@ -394,6 +394,25 @@ async function acquire(
   const protocol = live
     ? memoryProtocol(coldSamples, binding, randomUUID())
     : null;
+  let memoryHeader;
+  if (live) {
+    // Recheck every role with its admitted package and definition before
+    // dispatch. The writer still checks the actual run and sealed links.
+    memoryHeader = {
+      metric: "cold-process-memory",
+      unit: "bytes",
+      profiles,
+      protocol,
+      javaVersion: reference.jdk.version,
+    };
+    for (const { plan, cases } of trials)
+      checkBatchMemorySize(memoryPlan(plan), cases[0].definition, memoryHeader);
+    if (!comparison) await mkdir(output);
+    const pin = await stage("witness");
+    await recheck();
+    witness = await validateBatchWitness(context, "verify");
+    assert.equal(comparisonIdentity(witness), pin);
+  }
   const timed = [];
   const jsSuites = new Map();
   for (const [i, trial] of trials.entries()) {
@@ -434,15 +453,11 @@ async function acquire(
       const batch = await readRun(path);
       assert.equal(batch.run.run, receipt.run);
       assert.equal(batch.end.sha256, receipt.sha256);
-      const plan = { ...batch.plan, protocol: "api-memory/1" };
+      const plan = memoryPlan(batch.plan);
       const memory = {
-        metric: "cold-process-memory",
-        unit: "bytes",
-        profiles,
-        protocol,
+        ...memoryHeader,
         batchSha256: receipt.sha256,
         witnessSha256: comparisonIdentity(witness),
-        javaVersion: reference.jdk.version,
       };
       const cases = [{ ...batch.cases[0], memory }];
       const run = {
