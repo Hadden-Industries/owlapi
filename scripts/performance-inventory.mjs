@@ -1078,7 +1078,27 @@ function dispatchChecks(rows, complete, scopeKey, callTarget) {
       slot = 0;
     if (target === "scripts/comparison-host-lock.mjs#withComparisonController")
       slot = 1;
-    if (target === source + "#withRunDirectory") slot = 2;
+    if (target === source + "#withRunDirectory") {
+      slot = 2;
+      const options = node.arguments[3];
+      if (
+        source === "util/performance/cli.mjs" &&
+        options?.type === "ObjectExpression"
+      ) {
+        // A later spread or computed key could replace the callback.
+        const preflight = options.properties.findLast(
+          (item) =>
+            item.type === "SpreadElement" ||
+            item.computed ||
+            (item.key.name ?? literal(item.key)) === "preflight",
+        );
+        if (preflight?.kind === "init" && !preflight.computed)
+          link(
+            caller,
+            callTarget(source, preflight.value, imported, definition),
+          );
+      }
+    }
     if (slot !== undefined)
       link(
         caller,

@@ -1,7 +1,7 @@
 /** Local performance command. Only the CLI adapter prints output or selects process exit status. */
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { basename, isAbsolute, join } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createInterface } from "node:readline";
@@ -268,7 +268,7 @@ async function profileCommand(
   }
   return withProfiles(
     values,
-    directory,
+    resolve(directory),
     lockPath,
     prompt,
     readProfileReferences,
@@ -282,8 +282,12 @@ async function withProfiles(
   prompt,
   readProfileReferences,
 ) {
-  const { profileOptions, profileRequests, verifiedReferences } =
-    await import("./profile-selection.mjs");
+  const {
+    prepareProfileDirectory,
+    profileOptions,
+    profileRequests,
+    verifiedReferences,
+  } = await import("./profile-selection.mjs");
   const options = profileOptions(values);
   const { measurementMethod } = await import("./plan.mjs");
   const method = await measurementMethod();
@@ -292,13 +296,7 @@ async function withProfiles(
   return withRunDirectory(
     directory,
     lockPath,
-    async (references) => {
-      const requests = await profileRequests(
-        values,
-        method.code,
-        options,
-        references,
-      );
+    async (requests) => {
       const results = [];
       for (const request of requests) {
         const path = await withMeasurementScratch((scratch) =>
@@ -324,13 +322,24 @@ async function withProfiles(
       return results;
     },
     {
-      preflight: () =>
-        options.references &&
-        verifiedReferences(
-          options.references,
+      preflight: async () => {
+        const references =
+          options.references &&
+          (await verifiedReferences(
+            options.references,
+            method.code,
+            readProfileReferences,
+          ));
+        const requests = await profileRequests(
+          values,
           method.code,
-          readProfileReferences,
-        ),
+          options,
+          references,
+        );
+        // Recovery can write. Reject indirect stores before touching a partial.
+        await prepareProfileDirectory(directory);
+        return requests;
+      },
     },
   );
 }

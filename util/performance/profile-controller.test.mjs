@@ -201,7 +201,7 @@ jest.unstable_mockModule("../owlapi-reference/compare-java-js.mjs", () => ({
 const { performanceCommand } = await import("../performance.mjs");
 const { reopenProfile } = await import("./profile-owner.mjs");
 
-async function measureProfile(request) {
+async function measureProfile(request, directory = root) {
   const { reference, fixture, source, method, profile } = request;
   if (reference) readProfileReferences.mockResolvedValueOnce([reference]);
   profileRequests.mockImplementationOnce(
@@ -217,12 +217,12 @@ async function measureProfile(request) {
     [
       "profile",
       "--directory",
-      root,
+      directory,
       ...(reference ? ["--reference", "{}"] : ["--part", "application"]),
     ],
     join(root, "host.sqlite"),
   );
-  const path = join(root, run + ".jsonl");
+  const path = join(directory, run + ".jsonl");
   const { end, workers } = await readRun(path);
   expect(result).toStrictEqual([
     {
@@ -302,23 +302,27 @@ afterEach(() => {
   jest.restoreAllMocks();
   rmSync(root, { recursive: true, force: true });
 });
-function execute(menuId = "fixture") {
-  return measureProfile({
-    method: "webvowl-open",
-    runCount: 4,
-    source: "webvowl-installed",
-    fixture: "cgmes-range-less",
-    cache: join(root, "cache"),
-    web: graph.consumerDirectory,
-    menuId,
-    canonical: false,
-  });
+function execute(menuId = "fixture", directory = root) {
+  return measureProfile(
+    {
+      method: "webvowl-open",
+      runCount: 4,
+      source: "webvowl-installed",
+      fixture: "cgmes-range-less",
+      cache: join(root, "cache"),
+      web: graph.consumerDirectory,
+      menuId,
+      canonical: false,
+    },
+    directory,
+  );
 }
 
 windows(
   "guarded worker reaches private trace replay via one consumed Job grant",
   async () => {
-    const path = await execute();
+    const directory = join(root, "first", "runs");
+    const path = await execute("fixture", directory);
     const record = await readRun(path);
     const [worker] = record.workers;
     expect(worker.status).toBe("completed");
@@ -332,12 +336,15 @@ windows(
       gc: false,
       node: process.version,
     });
-    await reopenProfile(root, record);
+    await reopenProfile(directory, record);
     expect(readFileSync(path, "utf8")).not.toContain("application.json");
     const read = () =>
-      performanceCommand(["profile", "--directory", root, "--read", run]);
+      performanceCommand(["profile", "--directory", directory, "--read", run]);
     expect((await read())[0].observation).toEqual(worker.phases[0]);
-    writeFileSync(join(root, run + ".profile", "report.json.binding"), "{}");
+    writeFileSync(
+      join(directory, run + ".profile", "report.json.binding"),
+      "{}",
+    );
     await expect(read()).rejects.toThrow("Application receipt mismatch");
   },
 );

@@ -141,6 +141,25 @@ export function blockDirectory(path) {
   return directory;
 }
 
+export async function physicalAncestor(path) {
+  assert.equal(blockDirectory(path), path);
+  let parent = path;
+  while (true) {
+    try {
+      await physical(parent, true);
+      return parent;
+    } catch (error) {
+      if (error.code !== "ENOENT" || dirname(parent) === parent) throw error;
+      parent = dirname(parent);
+    }
+  }
+}
+
+export async function createRunDirectory(directory, mode) {
+  await mkdir(directory, { recursive: true, mode });
+  await physical(directory, true);
+}
+
 // Both destinations can be absent, including a campaign's runs/ parent.
 // Host telemetry in the run store would invalidate its entire JSONL roster.
 export async function admitBlockDirectories(output, directory) {
@@ -150,17 +169,7 @@ export async function admitBlockDirectories(output, directory) {
     "Use distinct --output and --directory paths",
   );
   for (const path of [output, directory]) {
-    assert.equal(blockDirectory(path), path);
-    let parent = path;
-    while (true) {
-      try {
-        await physical(parent, true);
-        break;
-      } catch (error) {
-        if (error.code !== "ENOENT" || dirname(parent) === parent) throw error;
-        parent = dirname(parent);
-      }
-    }
+    const parent = await physicalAncestor(path);
     if (path === output)
       assert.notEqual(parent, output, "Expected a new block output directory");
   }
@@ -170,8 +179,7 @@ export async function createBlockDirectories(output, directory) {
   await mkdir(dirname(output), { recursive: true });
   await mkdir(output);
   await physical(output, true);
-  await mkdir(directory, { recursive: true });
-  await physical(directory, true);
+  await createRunDirectory(directory);
 }
 
 export async function physical(path, directory = false) {

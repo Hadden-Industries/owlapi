@@ -1,4 +1,4 @@
-/** Selection policy only. The controller runs one independent diagnostic per request. */
+/** Profile input and destination selection. The controller runs one independent diagnostic per request. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { realpath } from "node:fs/promises";
@@ -18,6 +18,13 @@ import {
   localGitEnvironment,
 } from "./profile-application.mjs";
 import { benchmarkPolicy, resolveLoads, selectLoads } from "./plan.mjs";
+
+export async function prepareProfileDirectory(directory) {
+  const { physicalAncestor, createRunDirectory } =
+    await import("./block-owner.mjs");
+  await physicalAncestor(directory);
+  await createRunDirectory(directory, 0o700);
+}
 
 const root = resolve(import.meta.dirname, "../..");
 const profiles = [javaProfile, normativeProfile];

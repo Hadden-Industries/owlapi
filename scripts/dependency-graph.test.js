@@ -1148,6 +1148,7 @@ describe("native dependency graph contract", () => {
     for (const [site, replacement, target] of [
       ["return profileCommand(", "return unrelated(", "profileCommand"],
       ["await profileRequests(", "await unrelated(", "profileRequests"],
+      ["preflight: async", "unused: async", "profileRequests"],
       [
         "runner.measurePreparedProfile(",
         "runner.preview(",

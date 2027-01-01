@@ -3,12 +3,22 @@ import { jest } from "@jest/globals";
 import * as plan from "./plan.mjs";
 import * as lock from "../../scripts/comparison-host-lock.mjs";
 import * as records from "./records.mjs";
-import { existsSync, realpathSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 const commit = "1".repeat(40);
-const directory = join(tmpdir(), "cli fixture");
+const home = mkdtempSync(join(realpathSync(tmpdir()), "profile-cli-"));
+afterAll(() => rmSync(home, { recursive: true, force: true }));
+const directory = records.defaultRunDirectory(home);
 const references = ["one", "two"].map((id) => ({
   output: join(directory, id),
   pin: { name: "block-private.json", byteLength: 10, sha256: "a".repeat(64) },
@@ -54,6 +64,7 @@ const profileView = jest.fn();
 jest.unstable_mockModule("./profile-reader.mjs", () => ({ profileView }));
 jest.unstable_mockModule("./records.mjs", () => ({
   ...records,
+  defaultRunDirectory: () => records.defaultRunDirectory(home),
   readRun,
   recoverRuns,
 }));
@@ -96,10 +107,40 @@ test("profile forwards repeated reference selections in order and opens the cont
   ).rejects.toThrow("Replay refused");
   expect(locked).toBe(false);
   expect(recoverRuns).not.toHaveBeenCalled();
+  expect(existsSync(directory)).toBe(false);
   expect(replay.mock.calls).toEqual(references.map((item) => [item]));
 });
 
+test("invalid selections and indirect stores refuse before recovery or launch", async () => {
+  const target = join(home, "target");
+  const link = join(home, "alias");
+  mkdirSync(target);
+  symlinkSync(target, link, "junction");
+  const select = (store, consumer) =>
+    performanceCommand([
+      "profile",
+      "--directory",
+      store,
+      "--consumer",
+      consumer,
+      "--only",
+      "syntax-jsonld",
+    ]);
+  const absent = join(home, "absent");
+  await expect(select(absent, join(home, "missing"))).rejects.toMatchObject({
+    code: "ENOENT",
+  });
+  expect(existsSync(absent)).toBe(false);
+  for (const store of [link, join(link, "missing", "current")])
+    await expect(select(store, home)).rejects.toThrow(/Indirect/u);
+  expect(readdirSync(target)).toEqual([]);
+  expect(recoverRuns).not.toHaveBeenCalled();
+  expect(measurePreparedProfile).not.toHaveBeenCalled();
+  expect(locked).toBe(false);
+});
+
 test("packed selection runs each profile under one lock with fresh scratch and ordered readback", async () => {
+  expect(existsSync(directory)).toBe(false);
   const before = acquisitions;
   const consumer = realpathSync(tmpdir());
   const profiles = ["java-owlapi-5.5.1", "normative-v1"];
@@ -126,6 +167,8 @@ test("packed selection runs each profile under one lock with fresh scratch and o
         expect(locked).toBe(true);
         expect(method.code).toBe(commit);
         expect(execution.directory).toBe(directory);
+        expect(realpathSync(directory)).toBe(directory);
+        mkdirSync(join(directory, run + ".profile"));
         expect(existsSync(execution.scratch)).toBe(true);
         scratch.add(execution.scratch);
         expect(request).toMatchObject({
@@ -157,8 +200,6 @@ test("packed selection runs each profile under one lock with fresh scratch and o
   }
   const result = await performanceCommand([
     "profile",
-    "--directory",
-    directory,
     "--consumer",
     consumer,
     "--only",
