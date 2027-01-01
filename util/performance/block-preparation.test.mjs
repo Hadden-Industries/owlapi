@@ -1,6 +1,6 @@
 import { jest } from "@jest/globals";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as fixtures from "../owlapi-reference/comparison-fixtures.mjs";
@@ -13,7 +13,11 @@ jest.unstable_mockModule("../owlapi-reference/comparison-fixtures.mjs", () => ({
   comparisonCatalogue: {
     ...fixtures.comparisonCatalogue,
     fixtures: fixtures.comparisonCatalogue.fixtures.map((fixture) =>
-      fixture.id === "foaf" ? { ...fixture, aliases: ["former-id"] } : fixture,
+      fixture.id === "foaf"
+        ? { ...fixture, aliases: ["former-id"] }
+        : fixture.id === "obo-iceo"
+          ? { ...fixture, aliases: ["old-witness"] }
+          : fixture,
     ),
   },
   resolveComparisonFixture: (fixture, environment, prepare) =>
@@ -84,12 +88,102 @@ test("prepare binds --seed aliases before acquisition and rejects duplicate inpu
   }
 });
 
-test("focused preparation caches the separate policy controls and their imports offline", async () => {
+test("packed profile aliases select the canonical requests and keep witness restrictions", async () => {
+  const { profileOptions, profileRequests } =
+    await import("./profile-selection.mjs");
+  const select = async (only, witness) => {
+    const values = {
+      consumer: tmpdir(),
+      only,
+      "iceo-witness-output-mib": witness,
+    };
+    return profileRequests(values, undefined, profileOptions(values));
+  };
+  const expected = await select("foaf");
+  expect(expected.map(({ fixture }) => fixture)).toEqual(["foaf", "foaf"]);
+  expect(await select("former-id")).toEqual(expected);
+  expect(await select("old-witness", "1")).toEqual(
+    await select("obo-iceo", "1"),
+  );
+  await expect(select("", "1")).rejects.toThrow(/nonempty profile IDs/u);
+  for (const only of ["former-id", "old-witness,obo-iceo"])
+    await expect(select(only, "1")).rejects.toThrow(
+      "requires --consumer and --only",
+    );
+});
+
+test("format preparation keeps report aliases separate from verified offline seeds", async () => {
+  const cacheDirectory = await mkdtemp(join(tmpdir(), "format-prepare-"));
+  const localSeeds = new Map();
+  const prepare = (name) =>
+    runComparison(
+      { action: "prepare", suite: "format-performance", input: ["functional"] },
+      {
+        cacheDirectory,
+        outputDirectory: join(cacheDirectory, name),
+        localSeeds,
+        offline: true,
+      },
+    );
+  try {
+    for (const { id, benchmarkId } of fixtures.admitBenchmarkFixtures()) {
+      const file = join(cacheDirectory, id);
+      await writeFile(file, id);
+      localSeeds.set(benchmarkId, file);
+    }
+    const file = localSeeds.get("real-small-sosa");
+    await writeFile(file, "oops");
+    await expect(prepare("wrong")).rejects.toThrow("wrong digest for sosa");
+    await expect(access(join(cacheDirectory, "wrong"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    await writeFile(file, "sosa");
+    const cold = await prepare("empty");
+    expect(cold.fixtures[0].id).toBe("real-small-sosa");
+    await writeFile(file, "oops");
+    expect(await prepare("cached")).toEqual(cold);
+    localSeeds.set("sosa", file);
+    await expect(prepare("duplicate")).rejects.toThrow("one --seed");
+    await expect(
+      access(join(cacheDirectory, "duplicate")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  } finally {
+    await rm(cacheDirectory, { recursive: true, force: true });
+  }
+});
+
+test.each(["list", "prepare"])(
+  "public %s refuses a missing mapped import before acquisition",
+  async (action) => {
+    const catalogue = structuredClone(fixtures.comparisonCatalogue);
+    catalogue.fixtures = catalogue.fixtures.filter(
+      ({ id }) => id !== "ontovibe-imported",
+    );
+    await expect(
+      runComparison(
+        {
+          action,
+          suite: "paired-corpus",
+          input: "ontovibe",
+          measurements: ["performance"],
+        },
+        { catalogue, offline: true },
+      ),
+    ).rejects.toThrow("Missing mapped import ontovibe-imported");
+  },
+);
+
+test.each(["w3c-time-gregorian", "ontovibe"])(
+  "focused preparation caches %s and the separate policy controls and their imports offline",
+  checkPreparation,
+);
+
+async function checkPreparation(input) {
   const request = {
     action: "prepare",
     suite: "paired-corpus",
     scenario: "direct-load",
-    input: "w3c-time-gregorian",
+    input,
     profile: "normative-v1",
     parsingMode: "compatible",
     measurements: ["performance"],
@@ -99,7 +193,16 @@ test("focused preparation caches the separate policy controls and their imports 
     input,
     ...imports.map(([, member]) => member),
   ];
-  const requested = comparisonCases(request).flatMap(documents);
+  const { publicBlockSelection } = await import("./block-host.mjs");
+  const { entries } = publicBlockSelection(
+    { ...request, action: "run" },
+    { candidateDirectory: tmpdir() },
+  );
+  const listed = await runComparison({ ...request, action: "list" });
+  expect(listed.cases).toEqual(
+    entries.map(({ caseId, definition }) => ({ caseId, ...definition })),
+  );
+  const requested = entries.flatMap(documents);
   const controls = selected.flatMap(({ entry }) => documents(entry));
   const missing = selected
     .flatMap(({ entry }) => entry.imports.map(([, member]) => member))
@@ -158,7 +261,12 @@ test("focused preparation caches the separate policy controls and their imports 
       seeded.flatMap(({ imports }) => imports.map(({ path }) => path)),
     ).toContain(seed);
     const prepared = await runComparison(request, options);
-    expect(prepared.cases).toEqual(ordinary.cases);
+    expect(ordinary.cases[0].caseId).toBe(
+      comparisonCases({ ...request, measurements: undefined })[0].caseId,
+    );
+    expect(prepared.cases).toEqual([
+      { input, caseId: entries[0].caseId, status: "prepared" },
+    ]);
     const cached = await resolveLoads(
       selected,
       catalogue,
@@ -171,4 +279,4 @@ test("focused preparation caches the separate policy controls and their imports 
     globalThis.fetch = fetch;
     await rm(cacheDirectory, { recursive: true, force: true });
   }
-});
+}

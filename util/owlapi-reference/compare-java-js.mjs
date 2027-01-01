@@ -3298,7 +3298,7 @@ async function executeSelectedComparison(request, environment = {}, block) {
   return executeComparisonCases(
     request,
     environment,
-    comparisonCases(request, environment.catalogue),
+    selectedLoadCases(request, environment),
   );
 }
 
@@ -5316,6 +5316,16 @@ async function runMeasuredCampaign(request, environment, owner) {
   });
 }
 
+// Preview and prepare the same mapped closure that public dispatch freezes.
+// Semantic comparisons and historical verification retain their own case IDs.
+function selectedLoadCases(request, environment) {
+  const select =
+    selectsPublicLoad(request) && ["list", "prepare"].includes(request.action)
+      ? measurementCases
+      : comparisonCases;
+  return select(request, environment.catalogue);
+}
+
 function measuresPublicLoad(request) {
   return request.action === "run" && selectsPublicLoad(request);
 }
@@ -5414,9 +5424,7 @@ export async function runComparison(request, environment = {}, directory) {
     const inputs =
       grouped && request.action === "verify"
         ? [request.input ?? []].flat()
-        : comparisonCases(request, environment.catalogue).map(
-            ({ input }) => input.id,
-          );
+        : selectedLoadCases(request, environment).map(({ input }) => input.id);
     environment = await selectComparisonEnvelope(environment, inputs);
   }
   balancedSelection(request, environment);

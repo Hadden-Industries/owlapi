@@ -1,3 +1,4 @@
+import { lstatSync } from "node:fs";
 import { mkdir, realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +8,7 @@ import { documentIdentity } from "./comparison-cases.mjs";
 import { publishComparisonJson } from "./comparison-evidence.mjs";
 import {
   admitBenchmarkFixtures,
+  comparisonSeeds,
   resolveComparisonFixture,
 } from "./comparison-fixtures.mjs";
 import { assertSourceQualificationOutputDirectory } from "./comparison-subject.mjs";
@@ -111,18 +113,22 @@ export async function runFormatPerformance(request, environment, repository) {
     throw new Error(
       "Select a format performance action and an absolute output directory",
     );
-  await mkdir(directory);
+  // Bind report aliases to canonical inputs before creating any output.
+  const localSeeds = comparisonSeeds(environment.localSeeds ?? [], inputs);
+  if (lstatSync(directory, { throwIfNoEntry: false }))
+    throw Error("Format preparation output already exists");
+  const acquisition = { ...environment, localSeeds };
   for (const input of inputs) {
     await resolveComparisonFixture(
       {
         ...input,
-        id: input.benchmarkId,
         acquisition: "local-only",
       },
-      environment,
+      acquisition,
       true,
     );
   }
+  await mkdir(directory);
   const report = {
     schemaVersion: 1,
     action: "prepare",

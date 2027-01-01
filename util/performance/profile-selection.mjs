@@ -9,6 +9,10 @@ import {
   javaProfile,
   normativeProfile,
 } from "../owlapi-reference/comparison-cases.mjs";
+import {
+  comparisonCatalogue,
+  comparisonFixtureIndex,
+} from "../owlapi-reference/comparison-fixtures.mjs";
 import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
 import { admitReleasedClasspath } from "../owlapi-reference/comparison-oracle.mjs";
 import { packedWitnesses } from "../owlapi-reference/profiling/profile-witness.mjs";
@@ -62,12 +66,21 @@ export function profileOptions(values) {
     ].includes(part),
     "Unknown profiling part",
   );
+  // WebVOWL chooser IDs are separate from packed corpus fixture names.
+  const index = values.consumer
+    ? comparisonFixtureIndex(comparisonCatalogue.fixtures)
+    : undefined;
+  const names = values.only?.split(",");
+  const only =
+    names && new Set(names.map((name) => index?.get(name)?.id ?? name));
+  if (only) assert.ok(!only.has(""), "Expected nonempty profile IDs");
   const witness = values["iceo-witness-output-mib"];
   if (witness !== undefined) {
     assert.ok(
       part === "profile" &&
         values.consumer &&
-        packedWitnesses.some(({ id }) => values.only === id),
+        names?.length === 1 &&
+        packedWitnesses.some(({ id }) => only.has(id)),
       "--iceo-witness-output-mib requires --consumer and --only " +
         packedWitnesses.map(({ id }) => id).join(" or "),
     );
@@ -110,8 +123,6 @@ export function profileOptions(values) {
       undefined,
       "Application profiles use fixed sample counts",
     );
-  const only = values.only && new Set(values.only.split(","));
-  if (only) assert.ok(!only.has(""), "Expected nonempty profile IDs");
   const sourceProfile = part === "profile" && !values.consumer;
   if (!sourceProfile)
     assert.equal(
