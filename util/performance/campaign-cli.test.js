@@ -538,6 +538,62 @@ async function sealedShare(saved, offset = 0) {
   }
   return Promise.all(files.map((file) => file.seal()));
 }
+async function snapshotRuns() {
+  return Promise.all(
+    (await readdir(directory)).map(async (name) => [
+      name,
+      await readFile(join(directory, name)),
+    ]),
+  );
+}
+test.each([
+  ["global", "before.jsonl"],
+  ["targeted", "0.jsonl"],
+  ["targeted", "z.jsonl"],
+])(
+  "%s recovery refuses a flushed partial beside its sealed copy %s",
+  async (scope, name) => {
+    const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+    const [path, peer] = await sealedShare(saved);
+    const partial = path.replace(/\.jsonl$/u, ".partial.jsonl");
+    const copy = join(directory, name);
+    await copyFile(path, copy);
+    await rename(path, partial);
+    const recover = () =>
+      recoverRuns(
+        directory,
+        undefined,
+        scope === "targeted" ? saved.campaign : undefined,
+      );
+    const before = await snapshotRuns();
+    await assert.rejects(recover(), /conflicting run/i);
+    assert.deepEqual(await snapshotRuns(), before);
+
+    // Duplicating only a sealed sibling leaves this partial recoverable.
+    await copyFile(peer, copy);
+    assert.deepEqual(await recover(), [path]);
+    assert.equal((await readRun(path)).end.state, "interrupted");
+    assert.deepEqual(await readFile(copy), await readFile(peer));
+  },
+);
+test.each(["whole", "torn"])(
+  "global recovery reserves a %s opening against a renamed seal",
+  async (state) => {
+    const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+    const [file] = await writers(saved);
+    const opening = file.path.replace(/\.partial\.jsonl$/u, ".opening");
+    const header = await readFile(file.path);
+    const copy = join(directory, "renamed.jsonl");
+    await rename(await file.seal("interrupted"), copy);
+    await writeFile(opening, state === "whole" ? header : "{");
+    const before = await snapshotRuns();
+    await assert.rejects(
+      recoverRuns(directory, () => {}),
+      /conflicting run/i,
+    );
+    assert.deepEqual(await snapshotRuns(), before);
+  },
+);
 test("a missing dispatch roster blocks recovery and continuation without rewriting the partial", async () => {
   const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
   const [header] = participants(saved);

@@ -4075,13 +4075,15 @@ function inspectHeader(path, id) {
 
 /** Validate routing headers, never unrelated bodies. A global recovery
  * validates its own unfinished files including incomplete opening reports. */
-export function preflightRuns(directory, recovering = false) {
+export function preflightRuns(directory, recovering = false, unfinished) {
   if (!lstatSync(directory, { throwIfNoEntry: false })) return;
   for (const [name, id, kind] of localFiles(directory)) {
     if (recovering && id && kind !== "jsonl") continue;
     const path = join(directory, name);
     try {
-      inspectHeader(path, id);
+      const { run } = inspectHeader(path, id);
+      if (unfinished?.has(run.run))
+        throw Error("Conflicting run evidence: " + run.run);
       if (!id && kind !== "jsonl")
         throw Error("Unrecognized unfinished run name");
     } catch (cause) {
@@ -4172,7 +4174,8 @@ function discover(
     const existing = records.get(run.run);
     if (
       existing &&
-      (!end ||
+      (recovery?.unfinished.has(run.run) ||
+        !end ||
         existing.run.plan !== run.plan ||
         existing.end?.sha256 !== end.sha256)
     )
@@ -4209,6 +4212,9 @@ function discover(
         if (!sealed) {
           requireAbsent(stem + ".jsonl");
           requireAbsent(opening ? partial : stem + ".opening");
+          // A flushed end is still uncommitted. Reserve even a torn opening
+          // by name until all sealed headers have been reconciled.
+          recovery.unfinished.add(id);
         }
         if (!parsed) {
           if (!recovery.onIncompleteOpening) throw Error("Incomplete header");
@@ -4258,10 +4264,12 @@ export async function recoverRuns(
   campaign,
   validate,
 ) {
+  const unfinished = new Set();
   const { records, pending } = discover([directory], campaign, [], {
     onIncompleteOpening,
+    unfinished,
   });
-  if (!campaign) preflightRuns(directory, true);
+  if (!campaign) preflightRuns(directory, true, unfinished);
   validate?.(records);
   const recovered = [];
   for (const { path, partial, session, prefix } of pending) {
