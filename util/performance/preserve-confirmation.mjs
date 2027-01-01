@@ -114,12 +114,14 @@ function checkAttempt({ plan, run, kind }, target, reserved, fresh) {
 }
 
 /** Under the host lock, veto an invalid selection before any installation.
- * No positive decision survives this check. Freeze replays the original
+ * Return only installation constraints. Freeze replays the original
  * with the installed subjects and verifies its private trial inputs. */
 export async function preflightConfirmation(directory, target, replay) {
-  const { reserved } = await eligibleOriginal(directory, target, replay);
+  const { reserved, plan } = await eligibleOriginal(directory, target, replay);
   for (const header of localRunHeaders(directory))
     checkAttempt(header, target, reserved);
+  const { code, harness, packages } = plan;
+  return { code, harness, packages };
 }
 
 // Match every plan field except the fresh seed, trials and their admission.

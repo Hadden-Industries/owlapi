@@ -133,6 +133,11 @@ const frozenFields = new Set([
   "series",
 ]);
 
+function checkSavedMethod(plan, method) {
+  if (plan && (plan.harness !== method.harness || plan.code !== method.code))
+    throw Error("Saved plan no longer matches the harness or revision");
+}
+
 async function resume(values, directory, method) {
   let campaign = values.continue,
     prior;
@@ -163,12 +168,7 @@ async function resume(values, directory, method) {
         if (records.some(({ plan }) => !isCurrentLoad(plan, "scheduled")))
           throw Error("Only current scheduled campaigns can be continued");
         validateCampaign(records, { prior });
-        const plan = prior?.plan ?? records[0]?.plan;
-        if (
-          plan &&
-          (plan.harness !== method.harness || plan.code !== method.code)
-        )
-          throw Error("Saved plan no longer matches the harness or revision");
+        checkSavedMethod(prior?.plan ?? records[0]?.plan, method);
       },
     );
   const records = campaign ? campaignRecords([directory], campaign) : [];
@@ -194,26 +194,7 @@ async function resume(values, directory, method) {
   return { prior, records, campaign, follows };
 }
 
-function roster(prior, coordinates) {
-  if (!prior) return coordinates;
-  const saved = prior.plan.packages;
-  if (!coordinates.length && saved.every(({ source }) => source === "npm"))
-    return saved.map(({ source, version }) => ({ source, version }));
-  if (
-    saved.length !== coordinates.length ||
-    saved.some(
-      ({ source, version }, i) =>
-        source !== coordinates[i].source ||
-        (source === "npm" && version !== coordinates[i].version),
-    )
-  )
-    throw Error(
-      "Repeat saved package coordinates in order, including archives",
-    );
-  return coordinates;
-}
-
-async function install(coordinates, prior, scratch) {
+async function install(coordinates, pins, scratch) {
   const { installSubject, admitSignedSource } = await import("./subject.mjs");
   const subjects = [];
   async function slot(index, coordinate, pin) {
@@ -231,9 +212,7 @@ async function install(coordinates, prior, scratch) {
     return subject;
   }
   for (const [index, coordinate] of coordinates.entries())
-    subjects.push(
-      await slot(index + 1, coordinate, prior?.plan.packages[index]),
-    );
+    subjects.push(await slot(index + 1, coordinate, pins?.[index]));
   subjects.unshift(await slot(0, coordinates[0], subjects[0].identity));
   return subjects;
 }
@@ -258,13 +237,11 @@ export async function runSchedule(
       ? {}
       : await resume(values, directory, method);
     const identity = follows ? { campaign, follows } : { campaign };
-    const selection = await planCampaign(
-      values,
-      roster(prior, coordinates),
-      prior,
-      method,
-      { directory, replay: replayOriginal },
-    );
+    const selection = await planCampaign(values, coordinates, prior, method, {
+      directory,
+      replay: replayOriginal,
+    });
+    checkSavedMethod(selection.installation, method);
     const pending =
       prior && remaining(prior.plan, prior.cases, records, values.share);
     if (pending?.length === 0) {
@@ -285,7 +262,11 @@ export async function runSchedule(
     const root = await mkdtemp(join(tmpdir(), "owlapi-schedule-"));
     let drained = true;
     try {
-      const subjects = await install(selection.coordinates, prior, root);
+      const subjects = await install(
+        selection.coordinates,
+        selection.installation?.packages,
+        root,
+      );
       const frozen = await selection.freeze(
         subjects.slice(1).map((subject) => subject.identity),
         cache,

@@ -305,6 +305,21 @@ export async function bindPreserveTrials(
   };
 }
 
+// Archive paths are local. Only the installer can compare their bytes.
+function checkCoordinates(coordinates, identities, message) {
+  if (
+    identities.length !== coordinates.length ||
+    identities.some(
+      ({ source, version, commit, tree }, i) =>
+        source !== coordinates[i].source ||
+        (source === "npm" && version !== coordinates[i].version) ||
+        (source === "signed-source" &&
+          (commit !== coordinates[i].commit || tree !== coordinates[i].tree)),
+    )
+  )
+    throw Error(message);
+}
+
 /** Plan before installation. Freeze after verification, returning requests indexed by case n minus one. */
 export async function planCampaign(
   values,
@@ -316,6 +331,22 @@ export async function planCampaign(
   const preserve = values.test === "preserve-load";
   const target = preserve && preserveTarget(values);
   if (preserve) coordinates = await preserveRoster(values, coordinates, prior);
+  const saved = prior?.plan.packages;
+  if (
+    saved &&
+    !coordinates.length &&
+    saved.every(({ source }) => source === "npm")
+  )
+    coordinates = saved.map(({ source, version }) => ({ source, version }));
+  const installation = target
+    ? await preflightConfirmation(directory, target, replay)
+    : prior?.plan;
+  if (installation)
+    checkCoordinates(
+      coordinates,
+      installation.packages,
+      "Repeat saved package coordinates in order, including archives",
+    );
   if (coordinates.length < 2) throw Error("Expected at least two packages");
   for (const { source, version, archive } of coordinates)
     if (
@@ -325,7 +356,6 @@ export async function planCampaign(
         : source !== "archive" || !archive || version)
     )
       throw Error("Expected npm version or archive path");
-  if (target) await preflightConfirmation(directory, target, replay);
   const method = invocation ?? (await measurementMethod());
   if (invocation) await checkHarness(method);
   const policy = await benchmarkPolicy();
@@ -364,20 +394,14 @@ export async function planCampaign(
   const seed = prior?.plan.seed ?? randomBytes(4).toString("hex");
   return {
     coordinates,
+    installation,
     async freeze(identities, cacheDirectory, directory, replay) {
       await checkHarness(method);
-      if (
-        identities.length !== coordinates.length ||
-        identities.some(
-          ({ source, version, commit, tree }, i) =>
-            source !== coordinates[i].source ||
-            (source === "npm" && version !== coordinates[i].version) ||
-            (source === "signed-source" &&
-              (commit !== coordinates[i].commit ||
-                tree !== coordinates[i].tree)),
-        )
-      )
-        throw Error("Installed roster differs from coordinates");
+      checkCoordinates(
+        coordinates,
+        identities,
+        "Installed roster differs from coordinates",
+      );
       if (qualify && !isDeepStrictEqual(identities[0], identities[1]))
         throw Error("Method qualification requires identical packages");
       const base = {

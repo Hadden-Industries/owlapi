@@ -7829,7 +7829,11 @@ it("binds a one-order crossing to its sealed original and only its own prepared 
       await expect(preflight("peakHeapBytes")).rejects.toThrow(
         /No eligible crossing/,
       );
-      await expect(preflight("wallMs")).resolves.toBeUndefined();
+      await expect(preflight("wallMs")).resolves.toEqual({
+        code: original.plan.code,
+        harness: original.plan.harness,
+        packages: original.plan.packages,
+      });
       const select = (metric) =>
         authorizeConfirmation(frozen, directory, {
           replay,

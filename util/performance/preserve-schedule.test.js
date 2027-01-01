@@ -28,13 +28,22 @@ const coordinates = [
   { source: "npm", version: "0.1.0" },
   { source: "archive", archive: "local.tgz" },
 ];
+function dependency(version) {
+  return {
+    slots: ["sample"],
+    version,
+    integrity:
+      "sha512-" +
+      Buffer.alloc(64, version.endsWith("1") ? 1 : 0).toString("base64"),
+  };
+}
 const packages = coordinates.map(({ source }, i) => ({
   source,
   version: "0.1." + i,
   name: "@hadden-industries/owlapi",
   archive: String(i).repeat(64),
   installed: String(i + 2).repeat(64),
-  dependencies: [],
+  dependencies: [dependency("1.0.1")],
 }));
 const slots = [];
 function admit(coordinate, path, pin) {
@@ -42,14 +51,14 @@ function admit(coordinate, path, pin) {
   if (pin) return { identity: pin };
   const index = slots.length - 1;
   if (!coordinate.commit) return { identity: packages[index] };
-  const { name, version, installed, dependencies } = packages[index];
+  const { name, version, installed } = packages[index];
   return {
     identity: {
       ...coordinate,
       name,
       version,
       installed,
-      dependencies,
+      dependencies: [],
       sourceSha256: String(index).repeat(64),
       packageLockSha256: "a".repeat(64),
       developmentPinsSha256: "b".repeat(64),
@@ -98,8 +107,11 @@ jest.unstable_mockModule("./preserve-confirmation.mjs", () => ({
 const { planDigest } = await import("./records.mjs");
 const { planCampaign, bindPreserveTrials, checkSavedSize } =
   await import("./campaign-plan.mjs");
+const { measurementMethod } = await import("./plan.mjs");
 const { performanceCommand } = await import("./cli.mjs");
 const options = { test: "preserve-load", "dry-run": true };
+const follows = "20010102T000000Z-00000000";
+const repeat = ["--follows", follows, "--case", "9", "--metric", "wallMs"];
 
 test("dry-run resolves every pinned request, preserving ordinary control clocks", async () => {
   const selected = await planCampaign(options, coordinates);
@@ -232,6 +244,11 @@ test("signed schedules use independent sibling slots and refuse overrides before
       first,
     ]);
     expect(slots[2].pin).toEqual(result.draft.packages[0]);
+    preflight.mockResolvedValueOnce(result.draft);
+    await expect(
+      invoke("--dry-run", ...commits.slice(0, -1), "c".repeat(40), ...repeat),
+    ).rejects.toThrow(/saved package coordinates/u);
+    expect(slots).toHaveLength(3);
     expect(result.draft.packages.map(({ commit }) => commit)).toEqual([
       first,
       second,
@@ -296,9 +313,6 @@ test("installed dry runs preserve npm/archive order and separate the control", a
   }
 });
 
-const follows = "20010102T000000Z-00000000";
-const repeat = ["--follows", follows, "--case", "9", "--metric", "wallMs"];
-
 async function withPreset(check) {
   slots.length = 0;
   jest.clearAllMocks();
@@ -327,12 +341,44 @@ async function withPreset(check) {
   }
 }
 
+test.each(["source", "version", "code", "harness"])(
+  "confirmation rejects a changed %s before installation",
+  async (field) => {
+    await withPreset(async (invoke) => {
+      const saved = {
+        ...(await measurementMethod()),
+        packages: structuredClone(packages),
+      };
+      const coordinate = field === "source" || field === "version";
+      if (field === "source") saved.packages[1] = packages[0];
+      else if (field === "version") saved.packages[0].version = "0.1.1";
+      else saved[field] = "0".repeat(saved[field].length);
+      preflight.mockResolvedValueOnce(saved);
+      await expect(invoke(...repeat)).rejects.toThrow(
+        coordinate ? /saved package coordinates/u : /harness or revision/u,
+      );
+      expect(slots).toEqual([]);
+      expect(resolveFixture).not.toHaveBeenCalled();
+      expect(capturePreserveTrials).not.toHaveBeenCalled();
+      expect(measureShare).not.toHaveBeenCalled();
+    });
+  },
+);
+
 // Substitute the Job and its sealed evidence at the caller boundary. Keep
 // the real freeze, binding, digest, assignment and command lock.
 test.each([false, true])(
   "single preserve dispatch, repeat %s",
   async (confirm) => {
     await withPreset(async (invoke, directory, lockPath) => {
+      // A fresh resolution now selects 1.0.1 for the same coordinates.
+      const expected = confirm
+        ? packages.map((subject, i) => ({
+            ...subject,
+            installed: String(i + 4).repeat(64),
+            dependencies: [dependency("1.0.0")],
+          }))
+        : packages;
       if (confirm) {
         const crossing = {
           case: 9,
@@ -345,7 +391,10 @@ test.each([false, true])(
             runs: ["b", "c", "d"].map((digit) => digit.repeat(64)),
           },
         };
-        preflight.mockResolvedValueOnce(undefined);
+        preflight.mockResolvedValueOnce({
+          ...(await measurementMethod()),
+          packages: expected,
+        });
         authorize
           .mockResolvedValueOnce(crossing)
           .mockResolvedValueOnce(crossing);
@@ -361,12 +410,17 @@ test.each([false, true])(
       expect(measureShare).toHaveBeenCalledTimes(1);
       const [[trial]] = capturePreserveTrials.mock.calls;
       const [[share]] = measureShare.mock.calls;
+      expect(slots.map(({ pin }) => pin)).toEqual(
+        confirm
+          ? [...expected, expected[0]]
+          : [undefined, undefined, expected[0]],
+      );
       expect(trial.subjects.map((subject) => subject.identity)).toEqual(
-        packages,
+        expected,
       );
       expect(share.subjects.map((subject) => subject.identity)).toEqual([
-        packages[0],
-        ...packages,
+        expected[0],
+        ...expected,
       ]);
       expect(trial.draft.trialRuns).toHaveLength(2);
       expect(new Set(trial.draft.trialRuns).size).toBe(2);
