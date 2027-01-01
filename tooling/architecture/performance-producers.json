@@ -592,7 +592,7 @@
       "readers": "performance verify with ordered runs and pin, balanced confirmation and local diagnostics",
       "replacement": "runComparisonBlock and measureProtectedIsolated with publicLoadSampler and the shared records writer",
       "parity": "block-cli.test.mjs, comparison-block-route.test.mjs and isolated-handoff.test.mjs check routing, worker refusal, diagnostic limits, native JVM receipts and interrupted attempts.",
-      "retirement": "Retire the run alias after its last caller moves. Keep protected dispatch and independent historical verify."
+      "retirement": "Retire the run alias after its last caller moves. Keep protected dispatch and sealed replay. Recover raw measured reports at their recorded revision."
     },
     {
       "id": "legacy-correctness",
@@ -603,7 +603,7 @@
       ],
       "callers": "compare:java-js and release-semantics",
       "subject": "Verified JS package or explicit source candidate and Released Java classpath or separate pinned source oracle",
-      "operation": "Judge behavior and structure without performance request",
+      "operation": "Judge behavior and structure and verify untimed native observations",
       "metrics": "No timing",
       "output": "Comparison proof",
       "readers": "Release corpus and semantic tests",

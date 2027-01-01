@@ -1,5 +1,12 @@
 import { expect, jest, test } from "@jest/globals";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -14,10 +21,7 @@ import {
   replayTimedCase,
   runComparison,
 } from "./compare-java-js.mjs";
-import {
-  campaignToolchain,
-  matchingPilotHost,
-} from "./comparison-campaign.mjs";
+import { matchingPilotHost } from "./comparison-campaign.mjs";
 import {
   assertFunctionalWitnessObservation,
   corpusWitnessLimit,
@@ -31,6 +35,7 @@ import {
   referenceCaptureVerdicts,
 } from "./comparison-reference-captures.mjs";
 import {
+  balancedConfirmation,
   assertJavaRdfLoadJob,
   earlyMeasurementPlan,
   measurementRoster,
@@ -857,11 +862,41 @@ windowsTest(
   },
 );
 
+async function sealTestPilot(
+  directory,
+  launch,
+  caseId,
+  executionId,
+  selection,
+) {
+  const name = "block-completion.json";
+  const bytes = Buffer.from(
+    JSON.stringify({
+      schemaVersion: 1,
+      protocol: "comparison-load/1",
+      mode: "pilot",
+      caseId,
+      executionId,
+      attemptName: "pilot",
+      launch: comparisonIdentity(launch),
+      selection,
+    }),
+  );
+  await writeFile(join(directory, name), bytes);
+  return {
+    directory,
+    receipt: { name, byteLength: bytes.length, sha256: sha256(bytes) },
+  };
+}
+
 test.each(["standard", "constrainedHost", null])(
   "%s confirmation bounds the pilot decision and waits for replay before building a roster",
   (name) =>
     withScratch(async (campaignDirectory) => {
-      const envelope = name && { name };
+      const { envelope } = await selectComparisonEnvelope(
+        { envelopeName: name ?? undefined },
+        [],
+      );
       const environment = {
         campaignDirectory,
         pilotAttempt: "pilot",
@@ -878,6 +913,13 @@ test.each(["standard", "constrainedHost", null])(
         writeFile(join(prior, name + ".json"), JSON.stringify(value));
       const plan = {
         launchId: "01234567-89ab-cdef-0123-456789abcdef",
+        attemptName: "pilot",
+        protectedJob: true,
+        packed: true,
+        reservedHost: false,
+        requestedProtocol: { coldSamples: 3, warmups: 2, repetitions: 5 },
+        requestedMemory: { jobMiB: null, nodeHeapMiB: null, javaHeapMiB: null },
+        sourceTiming: null,
         backgroundCpuProtocol,
         envelope,
       };
@@ -889,9 +931,6 @@ test.each(["standard", "constrainedHost", null])(
         { ...environment, pilotAttempt: undefined, balancedPilot: true },
         entry,
       );
-      // Historical pilots can have fewer iterations than today's design.
-      if (!envelope)
-        balanced.plan = balancedLoadPlan({ ...balanced.plan, repetitions: 6 });
       const limit = balanced.plan.repetitions;
       const inputs = {
         candidate: { mode: "INSTALLED_CANDIDATE" },
@@ -899,7 +938,8 @@ test.each(["standard", "constrainedHost", null])(
         harnessSha256: await captureHarnessIdentity(),
         oracle: {},
         protocols: {
-          measurement: plan,
+          measurement: { ...plan, toolchain: { node: process.version } },
+          performance: plan.requestedProtocol,
           balanced,
           envelope,
           reportCampaign: {},
@@ -912,19 +952,6 @@ test.each(["standard", "constrainedHost", null])(
         executionId,
         required: [entry.caseId],
       });
-      await retain("report", { executionId });
-      const saveAnalysis = (analysis) =>
-        retain("independent-verification", {
-          executionId,
-          cases: [{ caseId: entry.caseId, status: "passed" }],
-          measurement: { status: "diagnostic" },
-          balanced: {
-            caseId: entry.caseId,
-            mode: "pilot",
-            analysis,
-          },
-        });
-      const save = (pilot) => saveAnalysis({ status: "pilot", pilot });
       const decision = {
         status: "planned",
         processes: 2,
@@ -932,21 +959,31 @@ test.each(["standard", "constrainedHost", null])(
         warmups: limit - 4,
         repetitions: 4,
       };
-      const replay = jest.fn(async () => decision);
+      let selected = decision;
+      const replay = jest.fn(async ({ attempt }) =>
+        balancedConfirmation(attempt, { status: "diagnostic" }, selected, true),
+      );
       const resolvePilot = () =>
         resolveBalancedSchedule(environment, entry, replay);
-      for (const analysis of [
-        analyzeBalancedLoads(balanced.plan, []),
-        { status: "incomplete", pilot: { ...decision, processes: 3 } },
-        { status: "pilot" },
-        undefined,
-      ]) {
-        await saveAnalysis(analysis);
+      await expect(resolvePilot()).rejects.toThrow(/sealed pilot completion/iu);
+      environment.blockPilot = await sealTestPilot(
+        prior,
+        plan,
+        entry.caseId,
+        executionId,
+        null,
+      );
+      await expect(resolveBalancedSchedule(environment, entry)).rejects.toThrow(
+        /sealed pilot reader/iu,
+      );
+      expect(replay).not.toHaveBeenCalled();
+      replay.mockRejectedValueOnce(Error("worker mismatch"));
+      await expect(resolvePilot()).rejects.toThrow("worker mismatch");
+      for (selected of [undefined, {}, { status: "incomplete" }])
         await expect(resolvePilot()).rejects.toThrow(
           /balanced pilot decision/iu,
         );
-      }
-      await save({ ...decision, processes: 3 });
+      selected = { ...decision, processes: 3 };
       await expect(resolvePilot()).rejects.toThrow(/pilot process count/iu);
       const invalidWindows = [
         { warmups: 1, repetitions: limit },
@@ -958,23 +995,14 @@ test.each(["standard", "constrainedHost", null])(
         { repetitions: "4" },
       ];
       for (const window of invalidWindows) {
-        await save({ ...decision, ...window });
+        selected = { ...decision, ...window };
         await expect(resolvePilot()).rejects.toThrow(
           /pilot iteration window/iu,
         );
       }
-      expect(replay).not.toHaveBeenCalled();
-
-      // An eager builder would reject the invalid block count before replay.
-      await save({ ...decision, blocks: 1 });
-      replay.mockRejectedValueOnce(Error("worker mismatch"));
-      await expect(resolvePilot()).rejects.toThrow("worker mismatch");
-      await save(decision);
-      await expect(resolveBalancedSchedule(environment, entry)).rejects.toThrow(
-        /replay/iu,
-      );
-      replay.mockResolvedValueOnce(undefined);
-      await expect(resolvePilot()).rejects.toThrow(/balanced pilot decision/iu);
+      selected = { ...decision, repetitions: 5, blocks: 1 };
+      await expect(resolvePilot()).rejects.toThrow(/pilot iteration window/iu);
+      selected = decision;
       await expect(resolvePilot()).resolves.toMatchObject({
         balanced: {
           plan: {
@@ -985,24 +1013,12 @@ test.each(["standard", "constrainedHost", null])(
           },
         },
       });
-      for (const window of invalidWindows) {
-        replay.mockResolvedValueOnce({ ...decision, ...window });
-        await expect(resolvePilot()).rejects.toThrow(
-          /pilot iteration window/iu,
-        );
-      }
-      // The builder would reject one block if reached before validation.
-      replay.mockResolvedValueOnce({ ...decision, repetitions: 5, blocks: 1 });
-      await expect(resolvePilot()).rejects.toThrow(/pilot iteration window/iu);
       for (const status of ["below-resolution", "warmup-unsettled"]) {
-        const closure = { status };
-        await save(closure);
-        replay.mockResolvedValueOnce(closure);
+        selected = { status };
         await expect(resolvePilot()).resolves.toMatchObject({
-          pilotClosure: { pilot: closure },
+          pilotClosure: { pilot: selected },
         });
       }
-      expect(replay).toHaveBeenCalledTimes(6 + invalidWindows.length);
     }),
 );
 
@@ -1182,40 +1198,12 @@ windowsTest(
           },
         };
         const executionId = comparisonIdentity(inputs);
-        const cases = [{ caseId, status: "passed" }];
         await retain("attempt", {
           ...inputs,
           schemaVersion: 2,
           executionId,
           required: [caseId],
         });
-        const measurementHostSha256 = "e".repeat(64);
-        await retain("report", { executionId, cases, measurementHostSha256 });
-        const proof = {
-          executionId,
-          cases,
-          measurement: {
-            status: "diagnostic",
-            processor: null,
-            completedWorkers: original.roster.length,
-            hostEvidenceSha256: measurementHostSha256,
-          },
-          balanced: {
-            caseId,
-            mode: "pilot",
-            analysis: {
-              status: "pilot",
-              pilot: {
-                status: "planned",
-                blocks: 2,
-                processes: 1,
-                warmups: 0,
-                repetitions: 4,
-              },
-            },
-          },
-        };
-        await retain("independent-verification", proof);
         const identities = {
           executionId,
           host,
@@ -1230,6 +1218,16 @@ windowsTest(
           pilot: identities,
           baseline,
         };
+        await expect(run(resolved)).rejects.toThrow(
+          /sealed pilot completion/iu,
+        );
+        selected.blockPilot = await sealTestPilot(
+          prior,
+          original,
+          caseId,
+          executionId,
+          comparisonIdentity(resolved),
+        );
         await expect(run(resolved)).resolves.toBeUndefined();
         await expect(
           run(resolved, false, { backgroundCpuLimit: undefined }),
@@ -1244,7 +1242,7 @@ windowsTest(
           { pilotClosure: {} },
         ])
           await expect(run(resolved, false, settings)).rejects.toThrow(
-            /balanced/iu,
+            /balanced|explicit pilot attempt/iu,
           );
         for (const invalid of [
           { plan: confirmation, transport },
@@ -1263,27 +1261,12 @@ windowsTest(
             plan: balancedLoadPlan({ ...confirmation, blocks: 3 }),
           },
         ])
-          await expect(run(invalid)).rejects.toThrow(/balanced/iu);
-        await retain("independent-verification", {
-          ...proof,
-          balanced: {
-            ...proof.balanced,
-            analysis: analyzeBalancedLoads(pilot, []),
-          },
-        });
-        await expect(run(resolved)).rejects.toThrow(
-          /balanced pilot decision/iu,
-        );
-        proof.balanced.analysis.pilot.processes = 3;
-        await retain("independent-verification", proof);
-        await expect(run(resolved)).rejects.toThrow(/pilot process count/iu);
-        proof.balanced.analysis.pilot.processes = 1;
-        proof.balanced.analysis.pilot.status = "below-resolution";
-        await retain("independent-verification", proof);
-        await expect(run(resolved)).rejects.toThrow(/balanced/iu);
-
+          await expect(run(invalid)).rejects.toThrow(
+            /sealed confirmation selection/iu,
+          );
+        await retain("block-completion", {});
+        await expect(run(resolved)).rejects.toThrow(/pilot completion file/iu);
         // A different harness can still have internally consistent pilot evidence.
-        proof.balanced.analysis.pilot.status = "planned";
         inputs.harnessSha256 = comparisonIdentity([
           "other",
           inputs.harnessSha256,
@@ -1295,18 +1278,18 @@ windowsTest(
           executionId: otherId,
           required: [caseId],
         });
-        await retain("report", {
-          executionId: otherId,
-          cases,
-          measurementHostSha256,
-        });
-        await retain("independent-verification", {
-          ...proof,
-          executionId: otherId,
-        });
-        await expect(
-          run({ ...resolved, pilot: { ...identities, executionId: otherId } }),
-        ).rejects.toThrow(/harness/iu);
+        const other = {
+          ...resolved,
+          pilot: { ...identities, executionId: otherId },
+        };
+        selected.blockPilot = await sealTestPilot(
+          prior,
+          original,
+          caseId,
+          otherId,
+          comparisonIdentity(other),
+        );
+        await expect(run(other)).rejects.toThrow(/harness/iu);
       },
     ),
 );
@@ -1500,117 +1483,66 @@ windowsTest(
     }),
 );
 
-windowsTest(
-  "interrupted javaRdfLoad native verification binds the original balanced selection",
-  () =>
+test.each([
+  [{ loadOnly: true }, {}, "isolated-load"],
+  [{ measurements: ["performance"] }, {}, "comparison-load"],
+  [
+    { suite: "paired-corpus", measurements: ["structure", "performance"] },
+    { nativeObservations: true },
+    "comparison-load",
+  ],
+])(
+  "raw verification refuses %j before acquisition or publication",
+  async (selection, settings, route) =>
     withScratch(async (directory) => {
-      const request = {
-        action: "verify",
-        suite: "paired-corpus",
-        input: "w3c-time-gregorian",
-        profile: "normative-v1",
-        parsingMode: "compatible",
-        measurements: ["performance"],
-      };
-      const environment = await selectComparisonEnvelope(
-        {
-          envelopeName: "javaRdfLoad",
-          backgroundCpuLimit: "off",
-          campaignDirectory: directory,
-          outputDirectory: directory,
-          candidateDirectory: directory,
-          nativeObservations: true,
-          classpathFile: join(directory, "missing-classpath"),
-          balancedKind: "js-js",
-          balancedBlocks: 4,
-        },
-        [],
-      );
-      const balanced = {
-        transport: "stream",
-        plan: balancedLoadPlan({
-          kind: "js-js",
-          mode: "control",
-          blocks: 4,
-          processes: 1,
-          repetitions: 5,
-          warmups: 2,
-          maxBlocks: 20,
-          delta: 0.03,
-        }),
-      };
-      const launch = {
-        ...earlyMeasurementPlan(request, { ...environment, balanced }),
-        launchId: "01234567-89ab-cdef-0123-456789abcdef",
-      };
-      const writeStart = (plan) =>
-        writeFile(
-          join(directory, "measurement-start.json"),
-          JSON.stringify({ plan, sha256: comparisonIdentity(plan) }),
-        );
-      await writeStart(launch);
-      const protocols = {
-        reportCampaign: { sourceCommit: launch.requestedSubject },
-        envelope: environment.envelope,
-        balanced,
-        performance: launch.requestedProtocol,
-        measurement: {
-          ...launch,
-          toolchain: campaignToolchain(
-            fileURLToPath(new URL("../../", import.meta.url)),
-            launch.requestedSubject,
-            true,
-          ),
-        },
-      };
-      const inputs = {
-        candidate: { mode: "INSTALLED_CANDIDATE" },
-        oracle: {},
-        node: process.version,
-        protocols,
-        attemptId: "interrupted",
-        harnessSha256: await captureHarnessIdentity(),
-        measurements: request.measurements,
-      };
-      const writeAttempt = () =>
-        writeFile(
-          join(directory, "attempt.json"),
-          JSON.stringify({
-            ...inputs,
-            schemaVersion: 2,
-            executionId: comparisonIdentity(inputs),
-            required: comparisonCases(request).map((entry) => entry.caseId),
-          }),
-        );
-      await writeAttempt();
-      const verify = (overrides) =>
-        runComparison(request, { ...environment, ...overrides });
-      await expect(verify()).rejects.toThrow(/missing-classpath/u);
-      for (const changed of [
-        { performanceProtocol: { coldSamples: 4 } },
-        { balancedBlocks: 6 },
-      ])
-        await expect(verify(changed)).rejects.toThrow(/measurement selection/u);
-      for (const changes of [
-        { performance: { ...launch.requestedProtocol, repetitions: 6 } },
-        { sourceThroughLoad: {} },
-      ]) {
-        inputs.protocols = { ...protocols, ...changes };
-        await writeAttempt();
-        await expect(verify()).rejects.toThrow(/Measurement roster/u);
-      }
-      inputs.protocols = protocols;
-      await writeAttempt();
-      await writeStart({
-        ...launch,
-        reservedHost: true,
-      });
-      await expect(verify({ reservedHost: true })).rejects.toThrow(
-        /Measurement roster/u,
-      );
+      const fetchImpl = jest.fn();
       await expect(
-        readFile(join(directory, "native-verification.json")),
-      ).rejects.toMatchObject({ code: "ENOENT" });
+        runComparison(
+          { action: "verify", ...selection },
+          {
+            ...settings,
+            campaignDirectory: directory,
+            outputDirectory: directory,
+            fetchImpl,
+          },
+        ),
+      ).rejects.toThrow("performance -- verify --test " + route);
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(await readdir(directory)).toEqual([]);
+    }),
+);
+test.each([true, false])(
+  "untimed verification refuses a measured attempt with native selection %s",
+  (nativeObservations) =>
+    withScratch(async (directory) => {
+      const original = JSON.stringify({
+        schemaVersion: 2,
+        protocols: {
+          performance: {},
+          reportCampaign: { sourceCommit: "a".repeat(40) },
+        },
+      });
+      await writeFile(join(directory, "attempt.json"), original);
+      await expect(
+        runComparison(
+          {
+            action: "verify",
+            suite: "paired-corpus",
+            input: "w3c-time-gregorian",
+            measurements: ["behavior"],
+          },
+          {
+            campaignRevision: "a".repeat(40),
+            nativeObservations,
+            campaignDirectory: directory,
+            outputDirectory: directory,
+          },
+        ),
+      ).rejects.toThrow("pinned producing revision");
+      expect(await readdir(directory)).toEqual(["attempt.json"]);
+      expect(await readFile(join(directory, "attempt.json"), "utf8")).toBe(
+        original,
+      );
     }),
 );
 
@@ -1731,13 +1663,8 @@ windowsTest(
           ).rejects.toThrow("Public registry qualification");
           await expect(
             dispatch({ ...request, action: "verify" }, environment),
-          ).rejects.toThrow("measurement-start.json");
-          expect(events.slice(3)).toEqual([
-            "locked",
-            "released",
-            "locked",
-            "released",
-          ]);
+          ).rejects.toThrow("performance -- verify --test comparison-load");
+          expect(events.slice(3)).toEqual(["locked", "released"]);
           const verification = {
             ...request,
             measurements: ["performance"],
@@ -1750,8 +1677,9 @@ windowsTest(
           };
           await expect(
             dispatch(verification, { ...environment, fetchImpl }),
-          ).rejects.toThrow("measurement-start.json");
-          expect(verification.action).toBe("run");
+          ).rejects.toThrow("performance -- verify --test comparison-load");
+          expect(verification.action).toBe("verify");
+          expect(events.slice(3)).toEqual(["locked", "released"]);
           expect(fetchImpl).not.toHaveBeenCalled();
         });
       } finally {

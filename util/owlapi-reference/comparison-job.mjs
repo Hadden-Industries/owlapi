@@ -364,6 +364,10 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
         }),
       },
     };
+  if (!environment.blockPilot)
+    throw Error(
+      "Missing sealed pilot completion. Supply --block-pilot with --pilot-attempt. For historical evidence use the pinned producing revision.",
+    );
   const { output } = comparisonCampaignPaths(
     {
       ...environment,
@@ -401,139 +405,95 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
       "The verified pilot differs from the requested case, host assurance, background CPU policy, envelope or estimator",
     );
   const { launchId, toolchain, ...pilotSelection } = original;
-  if (environment.blockPilot !== undefined && !toolchain)
-    throw Error("Missing pilot toolchain");
+  if (!toolchain) throw Error("Missing pilot toolchain");
   // Replay the pilot's own sampling design before deriving confirmation inputs.
   assertBalancedRoster(originalPlan);
   if (
-    environment.envelope?.name === "javaRdfLoad" ||
-    environment.blockPilot !== undefined
-  ) {
-    if (
-      original.attemptName !== environment.pilotAttempt ||
-      !isDeepStrictEqual(
-        attempt.protocols.performance,
-        original.requestedProtocol,
-      ) ||
-      !isDeepStrictEqual(
-        attempt.protocols.sourceThroughLoad ?? null,
-        original.sourceTiming,
-      ) ||
-      !isDeepStrictEqual(attempt.protocols.balanced, {
-        transport,
-        plan: balancedLoadPlan(originalPlan),
-      })
-    )
-      throw Error("Invalid balanced pilot launch");
-  }
+    original.attemptName !== environment.pilotAttempt ||
+    !isDeepStrictEqual(
+      attempt.protocols.performance,
+      original.requestedProtocol,
+    ) ||
+    !isDeepStrictEqual(
+      attempt.protocols.sourceThroughLoad ?? null,
+      original.sourceTiming,
+    ) ||
+    !isDeepStrictEqual(attempt.protocols.balanced, {
+      transport,
+      plan: balancedLoadPlan(originalPlan),
+    })
+  )
+    throw Error("Invalid balanced pilot launch");
   const pilotStart = await verifyMeasurementStart(output, pilotSelection);
   if (pilotStart.launchId !== launchId)
     throw Error("The verified pilot differs from its original launch");
-  if (environment.blockPilot !== undefined) {
-    if (
-      original.reservedHost !== (environment.reservedHost === true) ||
-      original.protectedJob !== true ||
-      !original.packed ||
-      !isDeepStrictEqual(
-        original.requestedProtocol,
-        measurementProtocol(environment),
-      ) ||
-      !isDeepStrictEqual(original.requestedMemory, {
-        jobMiB: environment.memoryBudgetMiB ?? null,
-        nodeHeapMiB: environment.nodeHeapMiB ?? null,
-        javaHeapMiB: environment.javaHeapMiB ?? null,
-      }) ||
-      !isDeepStrictEqual(original.envelope, environment.envelope) ||
-      !isDeepStrictEqual(
-        original.comparisonMemory,
-        environment.comparisonMemory,
-      ) ||
-      original.balancedSha256 !==
-        (environment.envelope.name === "javaRdfLoad"
-          ? comparisonIdentity(attempt.protocols.balanced)
-          : undefined)
-    )
-      throw Error("Changed sealed pilot selection");
-    if (attempt.harnessSha256 !== (await currentHarnessIdentity()))
-      throw Error("Changed sealed pilot harness");
-    if (!replayPilot) throw Error("Missing sealed pilot reader");
-    const { directory, receipt } = environment.blockPilot;
-    const name = "block-completion.json";
-    if (
-      !isAbsolute(directory) ||
-      receipt?.name !== name ||
-      !Number.isSafeInteger(receipt.byteLength) ||
-      receipt.byteLength < 1 ||
-      receipt.byteLength > 16384 ||
-      !jsonEquals(environment.blockPilot, {
-        directory,
-        receipt: {
-          name,
-          byteLength: receipt.byteLength,
-          sha256: receipt.sha256,
-        },
-      })
-    )
-      throw Error("Invalid pilot completion pin");
-    const path = join(output, name);
-    const file = await lstat(path);
-    if (!file.isFile() || file.nlink !== 1 || file.size !== receipt.byteLength)
-      throw Error("Changed pilot completion file");
-    const bytes = await readFile(path);
-    if (bytes.length !== receipt.byteLength || sha256(bytes) !== receipt.sha256)
-      throw Error("Changed pilot completion pin");
-    const saved = JSON.parse(bytes.toString("utf8"));
-    if (
-      saved.schemaVersion !== 1 ||
-      saved.protocol !== "comparison-load/1" ||
-      saved.executionId !== executionId ||
-      saved.caseId !== caseId ||
-      saved.launch !== comparisonIdentity(pilotStart) ||
-      saved.attemptName !== environment.pilotAttempt ||
-      saved.mode !== "pilot"
-    )
-      throw Error("Wrong pilot completion");
-    return replayPilot({ attempt, saved, output, directory });
-  }
-  const proof = await readJson(join(output, "independent-verification.json"));
-  const retained = proof.balanced;
   if (
-    proof.executionId !== executionId ||
-    !proof.cases?.some(
-      (row) => row.caseId === caseId && row.status === "passed",
+    original.reservedHost !== (environment.reservedHost === true) ||
+    original.protectedJob !== true ||
+    !original.packed ||
+    !isDeepStrictEqual(
+      original.requestedProtocol,
+      measurementProtocol(environment),
     ) ||
-    retained?.caseId !== caseId ||
-    retained.mode !== "pilot" ||
-    !["diagnostic", "timing-review"].includes(proof.measurement?.status)
+    !isDeepStrictEqual(original.requestedMemory, {
+      jobMiB: environment.memoryBudgetMiB ?? null,
+      nodeHeapMiB: environment.nodeHeapMiB ?? null,
+      javaHeapMiB: environment.javaHeapMiB ?? null,
+    }) ||
+    !isDeepStrictEqual(original.envelope, environment.envelope) ||
+    !isDeepStrictEqual(
+      original.comparisonMemory,
+      environment.comparisonMemory,
+    ) ||
+    original.balancedSha256 !==
+      (environment.envelope.name === "javaRdfLoad"
+        ? comparisonIdentity(attempt.protocols.balanced)
+        : undefined)
   )
-    throw Error(
-      "The verified pilot differs from the requested case, host assurance, background CPU policy, envelope or estimator",
-    );
-  const saved =
-    retained.analysis?.status === "pilot" ? retained.analysis.pilot : null;
-  assertPilotDecision(saved, originalPlan);
-  const report = await readJson(join(output, "report.json"));
-  const measurement = proof.measurement;
-  if (
-    report.executionId !== executionId ||
-    (environment.envelope?.name === "javaRdfLoad" &&
-      (!report.cases?.some(
-        (row) => row.caseId === caseId && row.status === "passed",
-      ) ||
-        measurement.completedWorkers !== original.roster.length ||
-        !measurement.hostEvidenceSha256 ||
-        report.measurementHostSha256 !== measurement.hostEvidenceSha256))
-  )
-    throw Error("The balanced pilot report differs from the verified attempt");
+    throw Error("Changed sealed pilot selection");
   if (attempt.harnessSha256 !== (await currentHarnessIdentity()))
-    throw Error("The verified pilot differs from the requested harness");
-  if (!replayPilot) throw Error("Balanced confirmation requires pilot replay");
-  const pilot = await replayPilot({ attempt, proof, report, output });
-  return balancedConfirmation(attempt, measurement, pilot, true);
+    throw Error("Changed sealed pilot harness");
+  if (!replayPilot) throw Error("Missing sealed pilot reader");
+  const { directory, receipt } = environment.blockPilot;
+  const name = "block-completion.json";
+  if (
+    !isAbsolute(directory) ||
+    receipt?.name !== name ||
+    !Number.isSafeInteger(receipt.byteLength) ||
+    receipt.byteLength < 1 ||
+    receipt.byteLength > 16384 ||
+    !jsonEquals(environment.blockPilot, {
+      directory,
+      receipt: {
+        name,
+        byteLength: receipt.byteLength,
+        sha256: receipt.sha256,
+      },
+    })
+  )
+    throw Error("Invalid pilot completion pin");
+  const path = join(output, name);
+  const file = await lstat(path);
+  if (!file.isFile() || file.nlink !== 1 || file.size !== receipt.byteLength)
+    throw Error("Changed pilot completion file");
+  const bytes = await readFile(path);
+  if (bytes.length !== receipt.byteLength || sha256(bytes) !== receipt.sha256)
+    throw Error("Changed pilot completion pin");
+  const saved = JSON.parse(bytes.toString("utf8"));
+  if (
+    saved.schemaVersion !== 1 ||
+    saved.protocol !== "comparison-load/1" ||
+    saved.executionId !== executionId ||
+    saved.caseId !== caseId ||
+    saved.launch !== comparisonIdentity(pilotStart) ||
+    saved.attemptName !== environment.pilotAttempt ||
+    saved.mode !== "pilot"
+  )
+    throw Error("Wrong pilot completion");
+  return replayPilot({ attempt, saved, output, directory });
 }
 
-/** Shared projection after independent replay, including the original
- * process and warm iteration ceiling even for older pilot designs. */
+/** Project the decision only after replay against the original pilot limits. */
 export function balancedConfirmation(
   attempt,
   measurement,
@@ -606,8 +566,7 @@ async function assertBalancedJob(environment, entry) {
   const { balanced } = await resolveBalancedSchedule(
     environment,
     entry,
-    ({ proof, saved }) => {
-      if (!saved) return proof.balanced.analysis.pilot;
+    ({ saved }) => {
       // The launcher checks the controller's exact selection. Both the
       // controller and the admitted Job separately reopen the entire roster.
       if (saved.selection !== comparisonIdentity(environment.balanced))

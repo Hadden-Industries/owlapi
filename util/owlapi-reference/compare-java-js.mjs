@@ -51,10 +51,7 @@ import {
   replayComparisonMemory,
   resolveComparisonMemory,
 } from "./comparison-envelopes.mjs";
-import {
-  ontologyTimePosition,
-  peakWorkingSetVerdict,
-} from "./comparison-verdicts.mjs";
+import { peakWorkingSetVerdict } from "./comparison-verdicts.mjs";
 import { captureHarnessIdentity } from "./comparison-report-git.mjs";
 import {
   fetchRegistryMetadata,
@@ -109,10 +106,8 @@ import {
 } from "./comparison-performance.mjs";
 import {
   assertMeasurementEnvelope,
-  admitsFixedReserve,
   assessCampaignMeasurement,
   backgroundCpuProtocol,
-  declaresPerformanceAffinity,
   normalizeBackgroundCpuLimit,
   plannedLoadWorkers,
   sealMeasurementHost,
@@ -137,8 +132,6 @@ import {
   balancedConfirmation,
   comparisonNodeHeapFlag,
   balancedSelection,
-  resolveBalancedSchedule,
-  balancedTransport,
   snapshotCampaign,
   earlyMeasurementPlan,
   measurementProtocol,
@@ -2070,37 +2063,6 @@ async function replayBlockView(
   });
 }
 
-function workerReceiptMatches(receipt, sample) {
-  return (
-    receipt.caseId === sample.caseId &&
-    receipt.executionId === sample.executionId &&
-    receipt.sampleId === sample.sampleId &&
-    receipt.status === sample.status &&
-    receipt.sampleSha256 === comparisonIdentity(sample) &&
-    (!Object.hasOwn(receipt, "sample") ||
-      comparisonIdentity(receipt.sample) === receipt.sampleSha256) &&
-    comparisonIdentity(receipt.workerWindow) ===
-      comparisonIdentity(sample.workerWindow)
-  );
-}
-
-async function verifyNativeSampleReceipt(directory, sample, required) {
-  const file = join(directory, sample.sampleId + "-observed.json");
-  let receipt;
-  try {
-    receipt = await readJson(file);
-  } catch (error) {
-    if (!required && error.code === "ENOENT") return;
-    throw error;
-  }
-  if (
-    !receipt ||
-    typeof receipt !== "object" ||
-    Array.isArray(receipt) ||
-    !workerReceiptMatches(receipt, sample)
-  )
-    throw Error("Native sample differs from its original worker receipt");
-}
 async function nativeHostObservations(directory) {
   const raw = await readFile(
     join(directory, "host-observations.jsonl"),
@@ -2412,107 +2374,40 @@ async function verifyWorkerArtifacts(directory, js, native) {
   }
 }
 
-async function verifiedLoadSamples(
-  performance,
-  group,
-  directory,
-  executionId,
-  protocol,
-) {
-  if (!group) {
-    if (performance.javaBaseline)
-      throw new Error("Unexpected shared Java load series");
-    return performance.samples;
-  }
-  const reference = performance.javaBaseline;
-  if (
-    reference?.caseId !== group.caseId ||
-    comparisonIdentity(Object.keys(performance.samples ?? {})) !==
-      comparisonIdentity(["js"])
-  ) {
-    throw new Error(
-      "Performance receipt references the wrong Java load series",
-    );
-  }
-  if (group.reference) {
-    if (comparisonIdentity(reference) !== comparisonIdentity(group.reference))
-      throw new Error("Java load series digest differs between configurations");
-  } else {
-    const raw = await readEvidence(
-      join(directory, group.caseId),
-      reference.artifact,
-      "java-performance.json",
-      group.caseId,
-      executionId,
-    );
-    if (
-      raw.nativeLoadKey !== group.key ||
-      comparisonIdentity(raw.protocol) !== comparisonIdentity(protocol) ||
-      !Array.isArray(raw.samples?.cold) ||
-      raw.samples.cold.length !== protocol.coldSamples ||
-      ![...raw.samples.cold, raw.samples.warm].every(
-        (v, i) =>
-          v?.caseId === group.caseId &&
-          v.executionId === executionId &&
-          v.sampleId ===
-            (i === protocol.coldSamples ? "java-warm-0" : `java-cold-${i}`),
-      )
-    ) {
-      throw new Error(
-        "Java load series has the wrong inputs, sampling protocol or trial identities",
-      );
-    }
-    group.reference = reference;
-    group.samples = raw.samples;
-    group.source = raw.sourceThroughLoad;
-  }
-  return { js: performance.samples.js, java: group.samples };
+function refuseRawVerification(isolated) {
+  const test = isolated ? "isolated-load" : "comparison-load";
+  throw Error(
+    "Raw load verification is retired. Use npm run performance -- verify --test " +
+      test +
+      " with sealed runs and their pin. For historical evidence use the pinned producing revision.",
+  );
 }
 
-/** Interrupted native recovery needs the frozen selection, even without a host seal. */
-async function verifyLaunchSelection(
-  entries,
-  options,
-  { protocols, candidate },
-) {
-  const directory = options.outputDirectory;
-  const plan = protocols.measurement;
-  const selection = await verifyMeasurementStart(
-    directory,
-    options.expectedMeasurement,
-  );
-  const roster = measurementRoster(entries, options);
+async function readSemanticAttempt(directory) {
+  const attempt = await readJson(join(directory, "attempt.json"));
+  const { measurements, protocols } = attempt;
+  const isolated =
+    measurements?.includes("load-only") ||
+    protocols?.isolatedLoad !== undefined;
   if (
-    (options.envelope?.name === "javaRdfLoad" &&
-      (comparisonIdentity(protocols.performance ?? null) !==
-        comparisonIdentity(selection.requestedProtocol) ||
-        comparisonIdentity(protocols.sourceThroughLoad ?? null) !==
-          comparisonIdentity(selection.sourceTiming) ||
-        comparisonIdentity({ ...selection, toolchain: plan.toolchain }) !==
-          comparisonIdentity(plan))) ||
-    comparisonIdentity(plan.comparisonMemory ?? null) !==
-      comparisonIdentity(selection.comparisonMemory ?? null) ||
-    plan.launchId !== selection.launchId ||
-    plan.reservedHost !== selection.reservedHost ||
-    plan.backgroundCpuLimit !== selection.backgroundCpuLimit ||
-    plan.backgroundCpuProtocol !== selection.backgroundCpuProtocol ||
-    plan.pilotTimingEligible !== selection.pilotTimingEligible ||
-    comparisonIdentity(plan.requestedMemory) !==
-      comparisonIdentity(selection.requestedMemory) ||
-    comparisonIdentity(plan.roster) !== comparisonIdentity(roster) ||
-    plan.packed !== (candidate.mode === "INSTALLED_CANDIDATE") ||
-    comparisonIdentity(plan.toolchain) !==
-      comparisonIdentity(
-        campaignToolchain(repository, options.campaignRevision, plan.packed),
-      )
+    isolated ||
+    measurements?.includes("performance") ||
+    protocols?.performance !== undefined ||
+    protocols?.measurement !== undefined ||
+    protocols?.javaLoadSeries !== undefined ||
+    protocols?.balanced !== undefined ||
+    protocols?.sourceThroughLoad !== undefined ||
+    protocols?.jsPerformanceOnly !== undefined ||
+    protocols?.managerClocks !== undefined
   )
-    throw Error("Measurement roster, selected package or toolchain changed");
+    refuseRawVerification(isolated);
+  return attempt;
 }
 
 /** Admit completed Java workers from a campaign even if other cases never produced a result. */
 async function verifyNativeObservations(entries, measurements, options) {
   const directory = options.outputDirectory,
-    attempt = await readJson(join(directory, "attempt.json"));
+    attempt = await readSemanticAttempt(directory);
   const {
     candidate,
     oracle,
@@ -2523,8 +2418,6 @@ async function verifyNativeObservations(entries, measurements, options) {
     executionId,
   } = attempt;
   assertMeasurementEnvelope(protocols, options.envelope ?? null);
-  if (options.envelope?.name === "javaRdfLoad")
-    await verifyLaunchSelection(entries, options, attempt);
   if (
     !protocols.reportCampaign ||
     attempt.schemaVersion !== 2 ||
@@ -2634,110 +2527,7 @@ async function verifyNativeObservations(entries, measurements, options) {
           : full.status !== "failed"))
     )
       throw Error("Native result disagrees with completed case");
-    const observation = { input: definition.input.id, caseId, native: pin };
-    const nativeFile = join(where, "java-performance.json");
-    const seriesBytes = await readFile(nativeFile).catch((e) => {
-      if (e.code !== "ENOENT") throw e;
-      return null;
-    });
-    if (seriesBytes) {
-      const seriesPin = {
-        name: "java-performance.json",
-        byteLength: seriesBytes.length,
-        sha256: sha256(seriesBytes),
-      };
-      if (full?.performance) {
-        const owner = await readEvidence(
-          where,
-          full.performance,
-          "performance.json",
-          caseId,
-          executionId,
-        );
-        if (
-          owner.javaBaseline?.caseId !== caseId ||
-          comparisonIdentity(owner.javaBaseline.artifact) !==
-            comparisonIdentity(seriesPin)
-        )
-          throw Error("Native series differs from its completed case pin");
-      }
-      const series = JSON.parse(seriesBytes),
-        group = options.javaLoadSeries?.get(caseId),
-        protocol = protocols.performance;
-      if (
-        !group ||
-        group.caseId !== caseId ||
-        group.key !== series.nativeLoadKey ||
-        series.caseId !== caseId ||
-        series.executionId !== executionId ||
-        comparisonIdentity(protocol) !== comparisonIdentity(series.protocol) ||
-        series.samples?.cold?.length !== protocol.coldSamples
-      )
-        throw Error("Native sampling basis mismatch");
-      for (const [i, t] of [
-        ...series.samples.cold,
-        series.samples.warm,
-      ].entries()) {
-        const warm = i === protocol.coldSamples,
-          field = t.status === "completed" ? "wallNanos" : "refusalNanos";
-        const valid =
-          t.kind === "worker-error"
-            ? t.status === "failed"
-            : t.status === native.javaLoad.status &&
-              t.networkAttempts === 0 &&
-              t[field]?.length === (warm ? protocol.repetitions : 1) &&
-              t[field].every((n) => Number.isSafeInteger(n) && n > 0) &&
-              (t.status === "completed"
-                ? t.axioms === native.javaLoad.ontology.counts.axioms
-                : t.category === native.javaLoad.category) &&
-              (warm || hasMemoryCheckpoints(t, ["before", "after"], "java"));
-        if (
-          t.caseId !== caseId ||
-          t.executionId !== executionId ||
-          t.sampleId !== (warm ? "java-warm-0" : "java-cold-" + i) ||
-          !valid
-        )
-          throw Error(
-            "Native trial differs from its independently identified load",
-          );
-        await verifyNativeSampleReceipt(
-          where,
-          t,
-          Boolean(protocols.measurement),
-        );
-      }
-      if (protocols.sourceThroughLoad) {
-        const source = series.sourceThroughLoad;
-        if (
-          comparisonIdentity(source?.protocol ?? null) !==
-          comparisonIdentity(protocols.sourceThroughLoad)
-        )
-          throw Error("Native source clock differs from its original protocol");
-        reportSourceLoadSummary(
-          { ...source.samples, protocol: source.protocol },
-          definition,
-          "java",
-        );
-        for (const sample of [...source.samples.cold, source.samples.warm]) {
-          if (
-            sample.caseId !== caseId ||
-            sample.executionId !== executionId ||
-            (sample.kind !== "worker-error" &&
-              (sample.networkAttempts !== 0 ||
-                sample.status !== native.javaLoad.status ||
-                (sample.status === "completed"
-                  ? sample.axioms !== native.javaLoad.ontology.counts.axioms
-                  : sample.category !== native.javaLoad.category)))
-          )
-            throw Error(
-              "Native source sample differs from its originating verified load",
-            );
-          await verifyNativeSampleReceipt(where, sample, true);
-        }
-      }
-      observation.series = seriesPin;
-    }
-    observations.push(observation);
+    observations.push({ input: definition.input.id, caseId, native: pin });
   }
   if (!observations.length)
     throw Error("The attempt has no complete verified native observation");
@@ -2752,8 +2542,13 @@ async function verifyNativeObservations(entries, measurements, options) {
 /** Verify original artifacts against the requested roster and trusted subject. */
 async function verifyComparison(entries, measurements, options) {
   const directory = options.outputDirectory;
-  const attempt = await readJson(join(directory, "attempt.json"));
+  const attempt = await readSemanticAttempt(directory);
   const report = await optionalEvidence(join(directory, "report.json"));
+  if (!report) throw Error("The comparison report is absent");
+  if (options.registryVersion !== undefined)
+    options.registryMetadata = await fetchRegistryMetadata(
+      options.registryVersion,
+    );
   const expectedCandidate = await observeComparisonSubject(options);
   const {
     candidate,
@@ -2766,44 +2561,15 @@ async function verifyComparison(entries, measurements, options) {
   } = attempt;
   const expectedIds = entries.map(({ caseId }) => caseId);
   assertMeasurementEnvelope(protocols, options.envelope ?? null);
-  const plan = protocols?.measurement;
-  const verifiedSamples = new Map();
-  const equivalent = new Set();
-  const memory = {};
-  let balanced;
-  let seal;
-  if (plan) {
-    await verifyLaunchSelection(entries, options, attempt);
-    const observations = await nativeHostObservations(directory);
-    seal = await optionalEvidence(join(directory, "measurement-host.json"));
-    if (!seal && !report)
-      seal = sealMeasurementHost(
-        executionId,
-        plan,
-        observations,
-        "interrupted",
-      );
-    if (
-      !seal ||
-      comparisonIdentity(observations) !==
-        comparisonIdentity(seal.original?.observations)
-    )
-      throw Error("Native host observations differ from the sealed originals");
-    checkPilotHost(options, plan.toolchain, observations);
-    if (report && report.measurementHostSha256 !== seal.sha256)
-      throw Error("The comparison report refers to different host evidence");
-  }
-  if (options.balanced) await balancedBaseline(options, expectedCandidate);
   const { identity: expectedOracle } = await admitReleasedClasspath(options);
   const recordedOracle = Object.fromEntries(
     Object.keys(expectedOracle).map((key) => [key, oracle?.[key] ?? null]),
   );
   if (
     attempt.schemaVersion !== 2 ||
-    (report &&
-      (report.schemaVersion !== 2 ||
-        report.action !== "run" ||
-        executionId !== report.executionId)) ||
+    report.schemaVersion !== 2 ||
+    report.action !== "run" ||
+    executionId !== report.executionId ||
     executionId !==
       comparisonIdentity({
         candidate,
@@ -2825,49 +2591,15 @@ async function verifyComparison(entries, measurements, options) {
         protocols.captureUnpairedModel !==
           (options.captureUnpairedModel === true))) ||
     Boolean(protocols.publicReceipts) !== Boolean(options.publicReceipts) ||
-    Boolean(protocols.jsPerformanceOnly) !==
-      Boolean(options.jsPerformanceOnly) ||
-    protocols.javaLoadSeries !==
-      (options.javaLoadSeries?.size ? "per-native-input" : undefined) ||
-    comparisonIdentity(protocols.isolatedLoad ?? null) !==
-      comparisonIdentity(options.isolatedLoad ?? null) ||
-    comparisonIdentity(protocols.balanced ?? null) !==
-      comparisonIdentity(options.balanced ?? null) ||
     comparisonIdentity(protocols.envelope ?? null) !==
       comparisonIdentity(options.envelope ?? null) ||
-    comparisonIdentity(protocols.sourceThroughLoad ?? null) !==
-      comparisonIdentity(options.sourceTiming ?? null) ||
-    comparisonIdentity(protocols.performance ?? null) !==
-      comparisonIdentity(
-        measurements.includes("performance") || options.isolatedLoad
-          ? options.performanceProtocol
-          : null,
-      ) ||
     comparisonIdentity(attempt.required) !== comparisonIdentity(expectedIds) ||
-    (report &&
-      (!Array.isArray(report.cases) || report.cases.length !== entries.length))
+    !Array.isArray(report.cases) ||
+    report.cases.length !== entries.length
   ) {
     throw new Error(
       "Comparison report has the wrong subject, protocol or required case roster",
     );
-  }
-  if (!report) {
-    if (!plan) throw Error("The comparison report is absent");
-    return {
-      schemaVersion: 2,
-      action: "verify",
-      executionId,
-      status: "incomplete",
-      cases: [],
-      measurement: await verifyMeasuredWorkers(
-        directory,
-        executionId,
-        plan,
-        seal,
-        verifiedSamples,
-        false,
-      ),
-    };
   }
   const byId = new Map(
     report.cases.map((receipt) => [receipt.caseId, receipt]),
@@ -2908,71 +2640,6 @@ async function verifyComparison(entries, measurements, options) {
       if (version !== 1 || origin !== executionId)
         throw Error("Unexpected comparison receipt identity");
       assertPublishedComparisonRow(row, fromReceipt, options.publicReceipts);
-      if (options.isolatedLoad) {
-        const raw = await readEvidence(
-          caseDirectory,
-          receipt.evidence,
-          "load-only.json",
-          caseId,
-          executionId,
-        );
-        const expectedProtocol = {
-          ...options.isolatedLoad,
-          coldSamples: options.performanceProtocol.coldSamples,
-        };
-        if (
-          comparisonIdentity(raw.protocol) !==
-          comparisonIdentity(expectedProtocol)
-        )
-          throw new Error("Isolated load settings changed");
-        const rebuilt = isolatedLoadReport(raw.samples, expectedProtocol, {
-          caseId,
-          executionId,
-        });
-        const expectedProfiles = expectedProtocol.allocationProfile
-          ? raw.samples.js.cold.flatMap((s, i) =>
-              s.status === "completed"
-                ? [`js-cold-${i}-load.heapprofile`, `js-cold-${i}.heapprofile`]
-                : [],
-            )
-          : [];
-        if (
-          comparisonIdentity(raw.profiles.map((pin) => pin.name)) !==
-          comparisonIdentity(expectedProfiles)
-        )
-          throw new Error("Allocation profile roster changed");
-        if (expectedProtocol.allocationProfile) {
-          const live = raw.samples.js.cold
-            .filter((sample) => sample.status === "completed")
-            .map((sample) => sample.allocationProfile);
-          if (
-            comparisonIdentity(live) !==
-            comparisonIdentity(raw.profiles.filter((_, i) => i % 2 === 0))
-          )
-            throw new Error(
-              "Live allocation profile differs from its worker receipt",
-            );
-        }
-        for (const pin of raw.profiles)
-          if (!(await verifyPinnedFile(join(caseDirectory, pin.name), pin)))
-            throw new Error("Allocation profile changed");
-        for (const [key, value] of Object.entries(rebuilt)) {
-          if (comparisonIdentity(value) !== comparisonIdentity(receipt[key]))
-            throw new Error(
-              "Isolated load receipt disagrees with worker evidence",
-            );
-        }
-        const published = {
-          input: input.id,
-          caseId,
-          ...rebuilt,
-          evidence: receipt.evidence,
-          receipt: row.receipt,
-        };
-        assertPublishedComparisonRow(row, published, options.publicReceipts);
-        cases.push({ input: input.id, caseId, ...rebuilt });
-        continue;
-      }
       const js = await readEvidence(
         caseDirectory,
         receipt.js?.evidence,
@@ -3010,143 +2677,7 @@ async function verifyComparison(entries, measurements, options) {
         measurements,
         functionalWitnessLimit,
       );
-      const performance = measurements.includes("performance")
-        ? await readEvidence(
-            caseDirectory,
-            receipt.performance,
-            "performance.json",
-            caseId,
-            executionId,
-          )
-        : null;
-      if (performance) {
-        const group = options.javaLoadSeries?.get(caseId);
-        const samples = await verifiedLoadSamples(
-          performance,
-          group,
-          directory,
-          executionId,
-          options.performanceProtocol,
-        );
-        const rebuilt = summarizeLoadPerformance(
-          definition,
-          js,
-          native,
-          samples,
-          options.performanceProtocol,
-          { caseId, executionId },
-          group?.caseId,
-          options.jsPerformanceOnly,
-        );
-        if (
-          comparisonIdentity(performance.protocol) !==
-            comparisonIdentity(options.performanceProtocol) ||
-          comparisonIdentity(performance.summary) !==
-            comparisonIdentity(rebuilt.summary) ||
-          comparisonIdentity(performance.comparison) !==
-            comparisonIdentity(rebuilt.comparison)
-        ) {
-          throw new Error(
-            "Performance comparison disagrees with the requested protocol and retained samples",
-          );
-        }
-        if (plan) {
-          for (const { cold, warm } of Object.values(samples)) {
-            for (const sample of [...cold, warm]) {
-              const key = sample.caseId + "/" + sample.sampleId;
-              if (!verifiedSamples.has(key)) verifiedSamples.set(key, sample);
-            }
-          }
-          if (rebuilt.comparison.status === "qualified") equivalent.add(caseId);
-        }
-        if (options.sourceTiming) {
-          const outer = performance.sourceThroughLoad;
-          if (
-            comparisonIdentity(outer?.protocol ?? null) !==
-              comparisonIdentity(options.sourceTiming) ||
-            (group &&
-              (comparisonIdentity(outer.javaBaseline) !==
-                comparisonIdentity(performance.javaBaseline) ||
-                comparisonIdentity(group.source?.protocol ?? null) !==
-                  comparisonIdentity(options.sourceTiming)))
-          )
-            throw Error(
-              "A source-through-load result requires its original native clock",
-            );
-          const outerSamples = group
-            ? { js: outer.samples.js, java: group.source.samples }
-            : outer.samples;
-          const sourceReport = summarizeSourcePerformance(
-            definition,
-            js,
-            native,
-            outerSamples,
-            options.sourceTiming,
-            { caseId, executionId },
-            group?.caseId,
-          );
-          if (
-            comparisonIdentity(outer.summary) !==
-              comparisonIdentity(sourceReport.summary) ||
-            comparisonIdentity(outer.comparison) !==
-              comparisonIdentity(sourceReport.comparison)
-          )
-            throw Error(
-              "Source-through-load comparison differs from its original samples",
-            );
-          const admission = seal?.original.observations.find(
-            ({ kind }) => kind === "admission",
-          );
-          memory[caseId] = peakWorkingSetVerdict({
-            js: outerSamples.js,
-            java: outerSamples.java,
-            comparable:
-              Boolean(options.envelopeName) &&
-              options.envelopeName === options.envelope?.name &&
-              sourceReport.comparison.coldComplete &&
-              plan?.protectedJob &&
-              admitsFixedReserve(
-                options.envelope,
-                seal?.original.observations,
-              ) &&
-              admission?.budgetMiB === options.envelope?.windowsJobMiB &&
-              admission?.processor?.classification === "performance-only" &&
-              declaresPerformanceAffinity(admission.processor),
-            budget: options.comparisonBudget,
-            envelope: options.envelope,
-          });
-          for (const { cold, warm } of Object.values(outerSamples))
-            for (const sample of [...cold, warm])
-              verifiedSamples.set(
-                sample.caseId + "/" + sample.sampleId,
-                sample,
-              );
-        } else if (performance.sourceThroughLoad !== undefined) {
-          throw Error("Unexpected source-through-load series");
-        }
-        if (options.balanced) {
-          balanced = balancedLoadView({
-            options,
-            performance,
-            definition,
-            caseId,
-            executionId,
-            js,
-            native,
-            candidate,
-            verifiedSamples,
-          });
-        } else if (performance.balanced !== undefined) {
-          throw Error("Unexpected balanced worker series");
-        }
-      }
-      const verdict = caseVerdict(
-        definition,
-        measurements,
-        js,
-        native,
-        performance,
-      );
+      const verdict = caseVerdict(definition, measurements, js, native);
       const published = {
         status: receipt.status,
         offline: receipt.offline,
@@ -3168,40 +2699,11 @@ async function verifyComparison(entries, measurements, options) {
       cases.push({ input: input.id, caseId, ...errorRecord(error) });
     }
   }
-  const measurement = plan
-    ? await verifyMeasuredWorkers(
-        directory,
-        executionId,
-        plan,
-        seal,
-        verifiedSamples,
-        equivalent.size === expectedIds.length &&
-          cases.every(({ status }) => status === "passed"),
-      )
-    : null;
   return {
     schemaVersion: 2,
     action: "verify",
     executionId,
     cases,
-    ...(measurement ? { measurement } : {}),
-    ...(options.sourceTiming ? { peakWorkingSet: memory } : {}),
-    ...(balanced
-      ? {
-          balanced: {
-            ...balanced,
-            status:
-              measurement?.status === "timing-review"
-                ? balanced.analysis.status
-                : "diagnostic",
-            timePosition: ontologyTimePosition(
-              options.balanced.plan,
-              balanced.analysis,
-              measurement?.status === "timing-review",
-            ),
-          },
-        }
-      : {}),
   };
 }
 
@@ -3387,39 +2889,6 @@ async function executePinnedSourceComparison(request, options, entries) {
 }
 
 async function executeComparison(request, environment = {}) {
-  if (request.action === "verify" && measuresCampaign(request, environment)) {
-    const { output } = comparisonCampaignPaths(environment, repository);
-    if (output && !(await optionalEvidence(join(output, "attempt.json")))) {
-      const plan = await verifyMeasurementStart(
-        output,
-        environment.expectedMeasurement,
-      );
-      const observations = await nativeHostObservations(output);
-      const seal =
-        (await optionalEvidence(join(output, "measurement-host.json"))) ??
-        sealMeasurementHost(null, plan, observations, "interrupted");
-      if (
-        comparisonIdentity(observations) !==
-        comparisonIdentity(seal.original?.observations)
-      )
-        throw Error(
-          "Native host observations differ from the sealed originals",
-        );
-      return {
-        schemaVersion: 2,
-        action: "verify",
-        status: "incomplete",
-        cases: [],
-        measurement: assessCampaignMeasurement({
-          executionId: null,
-          plan,
-          seal,
-          samples: [],
-          pairedWork: false,
-        }),
-      };
-    }
-  }
   const links =
     request.action === "verify" && request.suite === "api-benchmarks"
       ? await import("../performance/batch-links.mjs")
@@ -4724,7 +4193,7 @@ async function executeComparisonCases(request, environment, available, block) {
     entries.some(({ definition }) => definition.scenario !== "direct-load")
   )
     throw Error("Balanced comparison requires the public direct-load workload");
-  if (environment.registryVersion !== undefined)
+  if (environment.registryVersion !== undefined && request.action !== "verify")
     options.registryMetadata = block
       ? block.registryMetadata
       : await fetchRegistryMetadata(environment.registryVersion);
@@ -5119,27 +4588,6 @@ function checkPilotHost(options, toolchain, observations, recordedJdk) {
     );
 }
 
-async function configureBalancedCampaign(request, environment) {
-  const entries = balancedSelection(request, environment);
-  if (!entries) return environment;
-  if (request.action === "prepare") return environment;
-  const transport = balancedTransport(
-    entries[0],
-    environment.sourceTiming?.jsTransport,
-  );
-  if (environment.sourceTiming)
-    environment = {
-      ...environment,
-      sourceTiming: { ...environment.sourceTiming, jsTransport: transport },
-    };
-  const resolved = await resolveBalancedSchedule(
-    environment,
-    entries[0],
-    (evidence) => replayBalancedPilot(entries, evidence),
-  );
-  return { ...environment, ...resolved };
-}
-
 /** A completion binds the private archive and dispatch. No samples, host
  * readings, report, estimates or caller-supplied qualification are retained. */
 async function inspectBalancedBlock(output, paths, pin, previousPaths) {
@@ -5337,8 +4785,8 @@ export async function completeBalancedBlock(
   return frozenSnapshot({ directory, receipt });
 }
 
-async function replayCompletedPilot(
-  entry,
+async function replayBalancedPilot(
+  [entry],
   { output, attempt, saved, directory },
 ) {
   const paths = (ids) =>
@@ -5359,106 +4807,7 @@ async function replayCompletedPilot(
   return decision;
 }
 
-async function replayBalancedPilot(entries, evidence) {
-  if (evidence.saved) return replayCompletedPilot(entries[0], evidence);
-  const { caseId } = entries[0];
-  const { attempt, proof, output, report } = evidence;
-  const { executionId } = attempt;
-  const retained = proof.balanced;
-  const originalPlan = attempt.protocols.balanced.plan;
-  const original = attempt.protocols.measurement;
-  const casePath = join(output, caseId);
-  const caseRow = report.cases?.find((row) => row.caseId === caseId);
-  const result = await readEvidence(
-    casePath,
-    caseRow?.receipt,
-    "result.json",
-    caseId,
-    attempt.executionId,
-  );
-  const performance = await readEvidence(
-    casePath,
-    result.performance,
-    "performance.json",
-    caseId,
-    attempt.executionId,
-  );
-  const analysis = analyzeBalancedLoads(
-    originalPlan,
-    performance.balanced.samples,
-  );
-  const sealed = await readJson(join(output, "measurement-host.json"));
-  const samples = new Map(
-    performance.balanced.samples.map((sample) => [
-      caseId + "/" + sample.sampleId,
-      sample,
-    ]),
-  );
-  const nativeSeries = planJavaLoadSeries(entries).get(caseId);
-  const legacy = await verifiedLoadSamples(
-    performance,
-    nativeSeries,
-    output,
-    executionId,
-    attempt.protocols.performance,
-  );
-  const source = performance.sourceThroughLoad;
-  const expectedSource = attempt.protocols.sourceThroughLoad;
-  if (
-    comparisonIdentity(source?.protocol ?? null) !==
-      comparisonIdentity(expectedSource ?? null) ||
-    (source &&
-      nativeSeries &&
-      comparisonIdentity(nativeSeries.source?.protocol ?? null) !==
-        comparisonIdentity(expectedSource))
-  )
-    throw Error("The verified pilot is missing its original source clock");
-  const sourceSamples =
-    source &&
-    (nativeSeries
-      ? { js: source.samples.js, java: nativeSeries.source?.samples }
-      : source.samples);
-  for (const pair of [legacy, sourceSamples].filter(Boolean))
-    for (const series of Object.values(pair)) {
-      if (!Array.isArray(series?.cold) || !series.warm)
-        throw Error("The verified pilot is missing original workers");
-      const { cold, warm } = series;
-      for (const sample of [...cold, warm])
-        samples.set(sample.caseId + "/" + sample.sampleId, sample);
-    }
-  if (
-    samples.size !== original.roster.length ||
-    original.roster.some(
-      (slot) => !samples.has(slot.caseId + "/" + slot.sampleId),
-    )
-  )
-    throw Error("The verified pilot is missing original workers");
-  const measurement = await verifyMeasuredWorkers(
-    output,
-    attempt.executionId,
-    original,
-    sealed,
-    samples,
-    result.status === "passed",
-  );
-  if (
-    report.executionId !== attempt.executionId ||
-    report.measurementHostSha256 !== sealed.sha256 ||
-    sealed.original.launch !== "exited" ||
-    result.status !== "passed" ||
-    comparisonIdentity(await nativeHostObservations(output)) !==
-      comparisonIdentity(sealed.original.observations) ||
-    comparisonIdentity(analysis) !== comparisonIdentity(retained.analysis) ||
-    comparisonIdentity(measurement) !== comparisonIdentity(proof.measurement) ||
-    measurement.completedWorkers !== original.roster.length
-  )
-    throw Error(
-      "The pilot decisions differ from their worker and host originals",
-    );
-  return analysis.pilot;
-}
-
-/** Both scheduled entry points share dispatch. Historical verify stays separate. */
+/** Both scheduled entry points share dispatch. */
 export async function runBlockCampaign(request, environment, directory) {
   return runComparisonBlock(request, environment, true, directory);
 }
@@ -5833,6 +5182,11 @@ export async function runComparison(request, environment = {}, directory) {
   )
     return runFormatPerformance(request, environment, repository);
   const javaRdfLoad = usesJavaRdfLoad(request, environment);
+  if (
+    request.action === "verify" &&
+    (request.loadOnly || selectsPublicLoad(request))
+  )
+    refuseRawVerification(request.loadOnly);
   if (javaRdfLoad) {
     ({ request, environment } = snapshotCampaign(request, environment));
     if (
@@ -5878,31 +5232,15 @@ export async function runComparison(request, environment = {}, directory) {
           );
     environment = await selectComparisonEnvelope(environment, inputs);
   }
-  environment = await configureBalancedCampaign(request, environment);
-  if (environment.pilotClosure) {
-    const { output } = comparisonCampaignPaths(environment, repository);
-    if (!output) throw Error("Select an attempt for the closed experiment");
-    const evidence = { schemaVersion: 1, ...environment.pilotClosure };
-    if (
-      request.action !== "verify" ||
-      comparisonIdentity(evidence) !==
-        comparisonIdentity(
-          await readJson(join(output, "balanced-closure.json")),
-        )
-    )
-      throw Error(
-        "The closure does not match the independently verified pilot",
-      );
-    return { action: request.action, status: evidence.pilot.status, evidence };
-  }
+  balancedSelection(request, environment);
   if (measured) {
     environment = {
       ...environment,
       expectedMeasurement: earlyMeasurementPlan(request, environment),
     };
-    if (request.action === "verify" || request.action === "prepare")
+    if (request.action === "prepare")
       return withComparisonHostProducerLock(() =>
-        request.action === "prepare" && javaRdfLoad
+        javaRdfLoad
           ? runWindowsComparisonJob(
               request,
               environment,

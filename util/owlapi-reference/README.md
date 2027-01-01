@@ -121,7 +121,7 @@ Keep the returned `pin` JSON independently and preserve all sealed runs in their
 Reopen the observation with `npm run performance -- verify --test comparison-load --output DIR --pin JSON` and one `--run FILE` for each returned absolute path.
 This local check grants no qualification.
 For a new balanced confirmation also provide the pilot's returned `completion` JSON via `--block-pilot JSON` with `--pilot-attempt NAME`.
-The matching legacy `verify` selections below apply to earlier raw reports.
+Recover earlier raw reports with the [recorded implementation](../../docs/performance/performance-report-maintenance.md#recover-earlier-private-runs).
 Untimed semantic comparisons continue to use their separate evidence.
 
 Run from the OwlAPI checkout at the intended Git revision, with its dependencies installed from the committed lock.
@@ -129,11 +129,12 @@ Run from the OwlAPI checkout at the intended Git revision, with its dependencies
 
 Paired performance campaigns reserve the same host lock used by repository builds, full tests and archive verification.
 On Windows the measurement Job applies the performance-core affinity mask and records native host observations.
-Use `--reserved-host` on both `run` and `verify` when you have reserved the benchmark window.
+Use `--reserved-host` when scheduling a reserved benchmark window.
 Complete preparations and other benchmark runs outside that window.
 The cooperative lock coordinates repository commands under the same OS account.
 
-Use the same `--background-cpu-limit` on run and verification.
+Set `--background-cpu-limit` when scheduling.
+Replay uses the recorded limit.
 
 - `off` records activity at every level and applies no CPU threshold.
   This is the default.
@@ -151,7 +152,7 @@ Use `--envelope standard` for the pinned 2,048 MiB heaps and 4,096 MiB Windows J
 `--envelope constrainedHost` selects the separately reported 384 MiB control.
 Preparation with a selected JDK fills the oracle build cache before measurements.
 
-For the Java RDF load campaign on Windows, pass `--envelope javaRdfLoad` to `prepare`, `run` and `verify` with the same campaign selection.
+For the Java RDF load campaign on Windows, pass `--envelope javaRdfLoad` to `prepare` and `schedule` with the same campaign selection.
 Use `--suite paired-corpus --measure structure,behavior,performance --js-performance-only` or the packed `--balanced js-js` protocol below with performance enabled.
 The guarded Job requires at least 3 GiB each of available RAM and commit headroom at admission.
 It limits the process tree to 2 GiB and continuously protects a 1 GiB reserve for both resources.
@@ -162,16 +163,14 @@ Verification checks the recorded admission limits outside the Job.
 Keep results separate from other envelopes.
 
 For a packed, direct-load selection with one fixture, profile and parsing mode, `--balanced js-js --balanced-pilot` runs the starting package against itself.
-Use `--balanced js-js --pilot-attempt NAME` to take the frozen plan from a complete, independently verified pilot and compare its installed package with the selected candidate.
+Use `--balanced js-js --pilot-attempt NAME --block-pilot JSON` to take the frozen plan from a complete, independently verified pilot and compare its installed package with the selected candidate.
 For `javaRdfLoad`, the launch binds the complete balanced plan and the transport selected for the input and clock, separately from manager and source sampling counts.
 New guarded pilots use 12 repetitions per process so verification can reconstruct the schedule.
-Analysis still supports retained pilots with 6 to 12 repetitions.
 Only a confirmation carries pilot and baseline identities.
-The launcher and worker check both against the named pilot's retained verification before admitting the schedule.
+The launcher and worker check both against the named pilot's sealed completion before admitting the schedule.
 Each also checks that the current comparison harness matches the pilot's harness.
 A diagnostic pilot supports a diagnostic follow-up under its recorded activity policy.
 `--balanced js-java --balanced-blocks 4` runs a descriptive cross-engine control with a prespecified block count.
-Pass the same options to verification.
 
 Select `--load-clock source-through-load` to retain both timing series for a direct load.
 The source-through-load series includes root acquisition and uses the offline file stream on Java.
@@ -199,7 +198,7 @@ npm run performance -- schedule --test comparison-load --suite paired-corpus --i
 ```
 
 Supply the selected JDK with `--java-home` when needed.
-For reproducible resource comparisons, specify the same `--memory-budget-mib`, `--java-heap-mib` and `--node-heap-mib` for the run and verification.
+For reproducible resource comparisons, specify the same `--memory-budget-mib`, `--java-heap-mib` and `--node-heap-mib` across runs.
 Shard by ontology to give its four JS configurations one fresh Java series.
 Cross-execution resource ratios require the same identified measurement host, workload, method and limits.
 On platforms without a working-set sampler, API timings and behavior remain available, and memory is marked unavailable.
@@ -214,15 +213,13 @@ The tracked HTML and selection are frozen.
 The former update and preview commands refuse new editions.
 Use the [maintenance guide](../../docs/performance/performance-report-maintenance.md#rebuild-or-export) to verify or export the historical report.
 
-### Verify historical observations
+### Verify semantic observations
 
-The shared verifier writes `independent-verification.json` to the attempt directory.
-A verified refusal or structural difference remains a measured outcome even when the CLI reports that the parity checks did not all pass.
+Untimed paired-corpus verification writes `independent-verification.json` to the attempt directory.
 
 In the frozen report, a verified checkout result labelled `SOURCE` links to its Git commit.
 Package and release claims require an `INSTALLED_CANDIDATE` observation.
-For an interrupted ontology attempt, `verify --native-observations` under the same selectors verifies complete native workers independently.
-For `javaRdfLoad`, verification checks the requested counts, clock and balanced selection against both the original launch and the retained attempt, even if the Job never completed.
+For an interrupted untimed paired-corpus attempt, `verify --native-observations` under the same selectors verifies complete native workers independently.
 Use `--capture-unpaired-model` when a diagnosis specifically needs a Java Functional Syntax export.
 The report gives the pinned input and the local `materialize` command for each source-backed literal range.
 The [one-time migration adapter](https://github.com/Hadden-Industries/owlapi/blob/79e1b96d3dc803a869974e9797af242dd345781f/util/owlapi-reference/import-comparison-report.mjs) records how the first portable selection was assembled.
