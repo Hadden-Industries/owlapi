@@ -3833,7 +3833,7 @@ export function requireCurrentPlan(plan, source = "Run") {
           ". " +
           recoveryGuide,
       ),
-      { code: "UNSUPPORTED_RUN_VERSION" },
+      { code: "UNSUPPORTED_RUN_VERSION", version: plan.schema },
     );
 }
 

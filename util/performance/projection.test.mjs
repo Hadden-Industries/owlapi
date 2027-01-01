@@ -804,6 +804,30 @@ test.each([
     expect(() => single(header.plan, bytes, empty.slice(1))).toThrow(
       /attachments/,
     );
+    const linked = (attachment) =>
+      single(header.plan, bytes, [
+        [header.run.run, "batch", attachment],
+        ...empty.slice(1),
+      ]);
+    for (const schema of [1, 2]) {
+      const original = line({ t: "plan", schema });
+      const attachment = Buffer.from(original);
+      expect(() => linked(attachment)).toThrow(
+        new RegExp(
+          "^Linked batch: Unsupported run version " +
+            schema +
+            "\\. Use the recorded reader revision.*DEC-179",
+        ),
+      );
+      expect(attachment.toString()).toBe(original);
+    }
+    for (const hostile of [
+      line({ t: "plan", schema: "C:/private" }),
+      "C:/private Unsupported run version 1\n",
+    ])
+      expect(() => linked(Buffer.from(hostile))).toThrow(
+        /^Invalid private projection attachments$/,
+      );
     witness.cases[0].status = "observed";
     empty[2][2] = json(witness);
     expect(() => single(header.plan, bytes, empty)).toThrow(/attachments/);

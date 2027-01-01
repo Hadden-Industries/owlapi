@@ -41,6 +41,7 @@ import {
   programWorkerIdentity,
   nativeDispatch,
   readSealedRun,
+  requireCurrentPlan,
   runLimit,
   workerJvmLimits,
 } from "./records.mjs";
@@ -146,10 +147,16 @@ function checkProof(records, proof, traces = []) {
   }
   // Errors from private readers may contain arbitrary user strings.
   try {
-    checkAttachments(records, byRun);
-  } catch {
-    throw Error("Invalid private projection attachments");
+    return checkAttachments(records, byRun);
+  } catch (error) {
+    // Rebuild the public diagnostic without forwarding private source text.
+    if (
+      error?.code === "UNSUPPORTED_RUN_VERSION" &&
+      Number.isInteger(error.version)
+    )
+      requireCurrentPlan({ schema: error.version }, "Linked batch");
   }
+  throw Error("Invalid private projection attachments");
 }
 
 function take(files, purpose) {
