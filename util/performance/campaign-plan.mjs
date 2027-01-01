@@ -229,7 +229,10 @@ async function preserveTreatment(coordinates) {
   const { selectPreserveLoadEnvelope } =
     await import("../owlapi-reference/comparison-envelopes.mjs");
   let treatment;
-  for (const source of new Set(coordinates.map((item) => item.source))) {
+  const checked = new Set();
+  for (const { source } of coordinates) {
+    if (checked.has(source)) continue;
+    checked.add(source);
     const { node, worker } = await selectPreserveLoadEnvelope({
       protocol: "preserve-load/1",
       source,

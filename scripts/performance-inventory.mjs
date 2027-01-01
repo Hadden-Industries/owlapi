@@ -669,7 +669,67 @@ function fixtureFlow(scopeKey, inRole) {
     );
   }
 
+  // An option name comes from the parser, not the user-supplied value.
+  function optionName(value, definition, imported) {
+    if (value?.type !== "Identifier") return false;
+    const binding = definition(value);
+    const loop = binding?.parent?.parent;
+    if (
+      binding?.parent?.kind !== "const" ||
+      loop.type !== "ForOfStatement" ||
+      binding.name.parent.computed ||
+      binding.name.parent.key?.name !== "name" ||
+      loop.right.type !== "Identifier"
+    )
+      return false;
+    const tokens = definition(loop.right);
+    const init = tokens?.node.init;
+    if (
+      tokens?.parent?.kind !== "const" ||
+      tokens.name.parent.computed ||
+      tokens.name.parent.key?.name !== "tokens" ||
+      init?.type !== "CallExpression"
+    )
+      return false;
+    const parser = imported(init.callee);
+    return parser?.module === "util" && parser.name === "parseArgs";
+  }
+
   const protocolField = (field) => field === "suite" || field === "scenario";
+
+  // A field named source by itself is ambiguous inside a loader. Require
+  // a package record, coordinate or profile selection at that boundary.
+  // The flow check still vetoes any selector supplied by a fixture.
+  function packageSelector(value, definition) {
+    if (value.type === "MemberExpression" && property(value) === "source") {
+      const subject = definition(value.object);
+      return (
+        subject?.name.parent.type === "ArrayPattern" &&
+        property(subject.node.init) === "packages"
+      );
+    }
+    if (value.type !== "Identifier") return false;
+    const binding = definition(value);
+    const field = binding?.name.parent;
+    if (field?.type === "Property" && field.key.name === "source") {
+      const keys = new Set(field.parent.properties.map((p) => p.key?.name));
+      return (
+        (keys.has("version") && keys.has("archive")) ||
+        (keys.has("fixture") && keys.has("profile") && keys.has("cache"))
+      );
+    }
+    // Standalone selection uses the explicit coordinate or the prior
+    // package when the caller supplied no replacement archive.
+    const init = binding?.node.init;
+    const fallback = init?.right;
+    return (
+      init?.operator === "??" &&
+      property(init.left) === "source" &&
+      fallback?.type === "ConditionalExpression" &&
+      property(fallback.test) === "archive" &&
+      property(fallback.alternate.expression) === "source"
+    );
+  }
 
   // The worker entry points decode a request before dispatch. Recognize
   // their lexical bindings, never a variable merely named "request".
@@ -714,13 +774,13 @@ function fixtureFlow(scopeKey, inRole) {
     value,
     definition,
     seen = new Set(),
-    protocol = false,
+    projection = "",
   ) {
     // Shared initializers have already contributed all their origins.
     if (seen.has(value)) return [];
     if (!value || seen.size >= 48) return ["unknown"];
     seen.add(value);
-    const trace = (node) => origins(source, node, definition, seen, protocol);
+    const trace = (node) => origins(source, node, definition, seen, projection);
     if (value.type === "Literal") return [];
     // Lexical choices still pass through the loader and call-flow checks.
     if (
@@ -731,6 +791,21 @@ function fixtureFlow(scopeKey, inRole) {
           value.parent.parent.callee === value.parent))
     )
       return ["local"];
+    // An argv list containing a fixture does not set an object's source.
+    // Preserve source fields of coordinate objects within a list.
+    if (projection === "source" && value.type === "ArrayExpression")
+      return value.elements.flatMap((entry) => {
+        const element =
+          entry?.type === "SpreadElement" ? entry.argument : entry;
+        const init =
+          element?.type === "Identifier"
+            ? definition(element)?.node.init
+            : element;
+        return init?.type === "ObjectExpression" ||
+          init?.type === "ArrayExpression"
+          ? trace(init)
+          : [];
+      });
     if (value.type === "ArrayExpression")
       return ["local", ...value.elements.flatMap(trace)];
     if (
@@ -740,6 +815,16 @@ function fixtureFlow(scopeKey, inRole) {
     )
       return ["local", ...value.arguments.flatMap(trace)];
     if (value.type === "ChainExpression") return trace(value.expression);
+    // Project the package discriminator, including saved/CLI alternatives.
+    // The surrounding request can also carry a fixture. A fixture passed
+    // as the source must still reach the predicate via the source edge.
+    if (
+      projection === "selector" &&
+      value.type === "MemberExpression" &&
+      !value.computed &&
+      value.property.name === "source"
+    )
+      return origins(source, value.object, definition, seen, "source");
     if (
       value.type === "MemberExpression" &&
       property(value) === "id" &&
@@ -763,15 +848,26 @@ function fixtureFlow(scopeKey, inRole) {
       return value.expressions.flatMap(trace);
     // A request can carry an ontology ID without selecting a protocol by
     // that ID. Follow spreads, but trace a supplied selector as a scalar.
-    if (protocol && value.type === "ObjectExpression")
+    if (
+      (projection === "protocol" || projection === "source") &&
+      value.type === "ObjectExpression"
+    )
       return value.properties.flatMap((entry) => {
         if (entry.type === "SpreadElement") return trace(entry.argument);
         if (
           !entry.computed &&
-          !protocolField(entry.key.name ?? literal(entry.key))
+          !(projection === "source"
+            ? (entry.key.name ?? literal(entry.key)) === "source"
+            : protocolField(entry.key.name ?? literal(entry.key)))
         )
           return [];
-        return origins(source, entry.value, definition, new Set(seen));
+        return origins(
+          source,
+          entry.value,
+          definition,
+          new Set(seen),
+          projection === "source" ? "selector" : "",
+        );
       });
     if (value.type === "ObjectExpression")
       return value.properties.flatMap((entry) =>
@@ -782,6 +878,18 @@ function fixtureFlow(scopeKey, inRole) {
     if (!binding && value.name === "undefined") return [];
     if (!binding) return [identity(value.name) ? "fixture" : "unknown"];
     const pattern = binding.name.parent;
+    const field =
+      pattern.type === "AssignmentPattern" ? pattern.parent : pattern;
+    if (
+      projection === "selector" &&
+      field.type === "Property" &&
+      !field.computed &&
+      field.key.name === "source"
+    ) {
+      if (pattern.type === "AssignmentPattern" && trace(pattern.right).length)
+        return ["unknown"];
+      projection = "source";
+    }
     if (
       pattern.type === "Property" &&
       identity(pattern.key.name ?? literal(pattern.key))
@@ -794,7 +902,7 @@ function fixtureFlow(scopeKey, inRole) {
         scopeKey(source, binding.node) +
           ":" +
           binding.index +
-          (protocol ? ":protocol" : ""),
+          (projection && projection !== "selector" ? ":" + projection : ""),
       ];
     }
     if (binding.type === "ImportBinding" && property(value.parent) === "length")
@@ -857,6 +965,19 @@ function fixtureFlow(scopeKey, inRole) {
         .references(value)
         .filter((ref) => ref.isWrite());
       if (
+        projection === "source" &&
+        writes.length &&
+        writes.every(
+          ({ identifier }) =>
+            identifier.parent.type === "AssignmentExpression" &&
+            identifier.parent.left === identifier &&
+            identifier.parent.operator === "=",
+        )
+      )
+        return writes.flatMap(({ identifier }) =>
+          trace(identifier.parent.right),
+        );
+      if (
         writes.some(
           ({ identifier }) => identifier.parent.type === "AssignmentExpression",
         )
@@ -894,14 +1015,16 @@ function fixtureFlow(scopeKey, inRole) {
         if (decodedRequest(source, value, definition, imported))
           connect(["decoded"], key + ":protocol");
         if (keys.some((k) => k === "fixture" || k.includes(":")))
-          connect(
-            origins(source, value, definition, new Set(), true),
-            key + ":protocol",
-          );
+          for (const field of ["protocol", "source"])
+            connect(
+              origins(source, value, definition, new Set(), field),
+              key + ":" + field,
+            );
       });
     },
     guard(source, selector, definition, line, imported) {
       if (catalogueRole(selector, definition, imported)) return false;
+      if (optionName(selector, definition, imported)) return false;
       const protocol =
         selector?.type === "MemberExpression" &&
         !selector.computed &&
@@ -911,15 +1034,29 @@ function fixtureFlow(scopeKey, inRole) {
         decodedRequest(source, selector.object, definition, imported)
       )
         return false;
-      const keys = origins(source, selector, definition, new Set(), protocol);
+      const keys = origins(
+        source,
+        selector,
+        definition,
+        new Set(),
+        protocol ? "protocol" : "selector",
+      );
       // An explicit fixture origin still wins over a capability field,
       // e.g. a local object initialized with { platform: row.id }.
       if (capability(selector, definition)) return keys.includes("fixture");
       if (!keys.length || keys.includes("unknown") || keys.includes("fixture"))
         return true;
       const scope = enclosingFunction(selector);
-      if (loader.test(implementation(scope))) return true;
-      predicates.push({ source, line, keys, scope: scopeKey(source, scope) });
+      const provenance =
+        keys.every((key) => key.endsWith(":source")) &&
+        packageSelector(selector, definition);
+      if (!provenance && loader.test(implementation(scope))) return true;
+      predicates.push({
+        source,
+        line,
+        keys,
+        scope: provenance ? undefined : scopeKey(source, scope),
+      });
       return false;
     },
     verify(report) {

@@ -1538,7 +1538,7 @@ describe("native dependency graph contract", () => {
       readFileSync(path.join(REPOSITORY_ROOT, file), "utf8");
     const data = JSON.parse(read(catalogue));
     const foaf = data.fixtures.find(({ id }) => id === "foaf");
-    (foaf.aliases ??= []).push("api-benchmarks");
+    (foaf.aliases ??= []).push("api-benchmarks", "archive");
     (data.fixtures[0].aliases ??= []).push(
       "root",
       "subpaths",
@@ -1594,6 +1594,25 @@ describe("native dependency graph contract", () => {
       tree.set(file, read(file));
     }
     const changes = new Map([
+      [
+        "util/performance/profile-observation.mjs",
+        [
+          'subject.source === "archive"',
+          'definition.load.fixture === "archive"',
+        ],
+      ],
+      [
+        "util/performance/profile-owner.mjs",
+        [
+          "checkOptions(options);",
+          "checkOptions({ ...options, source: options.fixture });",
+          'source !== "archive"',
+        ],
+      ],
+      [
+        "util/performance/cli.mjs",
+        ['name === "archive"', 'values.fixture === "archive"'],
+      ],
       [
         "util/owlapi-reference/run-comparison-js.mjs",
         [
@@ -1925,6 +1944,7 @@ describe("native dependency graph contract", () => {
                   "string",
                   "object",
                   "api-benchmarks",
+                  "archive",
                 ],
               },
               { id: "pistoia-idmp" },
@@ -1933,6 +1953,14 @@ describe("native dependency graph contract", () => {
         );
         expect((await checkPerformance(root)).errors).toEqual([]);
         for (const [mutation, reason] of [
+          [
+            'function run(opaque) { if (opaque.source === "archive") load(opaque); }',
+            "Ontology identity branch",
+          ],
+          [
+            'function loadThing({source}) { return source === "archive"; }',
+            "Ontology identity branch",
+          ],
           [
             'function select(request) {return request.scenario === "api-benchmarks";} function via(x) {select({input:x,scenario:x});} via(row.id);',
             "Ontology identity branch",
