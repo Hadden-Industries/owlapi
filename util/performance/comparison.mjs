@@ -1,8 +1,10 @@
 import { median } from "../owlapi-reference/comparison-statistics.mjs";
 import { pairedEstimate } from "./calculations.mjs";
 import {
+  campaignIssue,
   claimConflict,
   clockIssue,
+  followsIssue,
   isCurrentLoad,
   isScheduled,
   matchesControls,
@@ -24,10 +26,10 @@ const slots = (plan) =>
   Array.from({ length: plan.packages.length + 1 }, (_, i) => i);
 
 /** One predecessor for the entire campaign, including interrupted attempts. */
-export function checkFollows({ campaign, follows }, records) {
+export function checkFollows(prior, records) {
   if (
-    (follows !== undefined && follows !== null && follows === campaign) ||
-    records.some(({ run }) => run.follows !== follows)
+    followsIssue(prior) ||
+    records.some(({ run }) => followsIssue(prior, run))
   )
     throw Error("Invalid or conflicting campaign follows");
 }
@@ -51,13 +53,12 @@ export function validateCampaign(
   { prior = records[0], contextual = false, allowPreserve = false } = {},
 ) {
   if (!prior) return [];
-  checkFollows(prior.run, records);
   const conflict = claimConflict(records);
   const groups = new Map();
   for (const record of records) {
     const { run, plan } = record;
     const key = run.share + "/" + run.attempt;
-    const issue = conflict(run);
+    const issue = campaignIssue(prior.run, run) ?? conflict(run);
     if (
       issue &&
       (!contextual ||
@@ -75,9 +76,7 @@ export function validateCampaign(
     if (
       plan.schema !== prior.plan.schema ||
       plan.protocol !== prior.plan.protocol ||
-      (!isScheduled(plan) && !preserve) ||
-      run.campaign !== prior.run.campaign ||
-      run.plan !== prior.run.plan
+      (!isScheduled(plan) && !preserve)
     )
       throw Error("Expected one frozen campaign");
     // The authenticated preserve reader owns its treatment and control slots.

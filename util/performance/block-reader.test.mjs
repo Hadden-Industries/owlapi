@@ -1,4 +1,11 @@
-import { copyFile, mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  readFile,
+  rename,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import {
   completeJvm,
   javaVmName,
@@ -37,6 +44,7 @@ import {
   newRunId,
   planDigest,
   readRun,
+  recoverRuns,
 } from "./records.mjs";
 
 let directory;
@@ -475,6 +483,38 @@ it("replays JS controls behind treatment slots and rejects a different dispatch"
   await expect(readBlock(paths.toReversed())).rejects.toThrow();
   await expect(readBlock(paths, paths)).rejects.toThrow();
 });
+
+it.each(["launch", "predecessor", "matching"])(
+  "checks pending block peers before recovery (%s)",
+  async (field) => {
+    const { plan, cases, dispatch } = await example({ preview: true });
+    dispatch.attempt = 2;
+    dispatch.predecessor = dispatch.roster.map(digest);
+    const [first, second] = blockHeaders(plan, cases, dispatch);
+    if (field === "launch") second.run.launch = digest("another launch");
+    if (field === "predecessor")
+      second.run.predecessor[0] = digest("another seal");
+    const left = await createRun(directory, first);
+    const right = await createRun(directory, second);
+    const opening = join(directory, first.run.run + ".opening");
+    await rename(left.path, opening);
+    await writeFile(right.path, '{"t":', { flag: "a" });
+    if (field === "matching") {
+      const paths = await recoverRuns(directory);
+      expect(paths).toHaveLength(2);
+      for (const path of paths)
+        expect((await readRun(path)).end.state).toBe("interrupted");
+      return;
+    }
+    const snapshot = () =>
+      Promise.all([readFile(opening), readFile(right.path)]);
+    const before = await snapshot();
+    await expect(recoverRuns(directory)).rejects.toThrow(
+      /campaign membership|conflicting dispatch|launch|predecessor/i,
+    );
+    expect(await snapshot()).toEqual(before);
+  },
+);
 
 it("reserves the whole dispatch even against a disjoint sibling roster", async () => {
   const paths = await example();

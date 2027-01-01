@@ -112,6 +112,24 @@ export function sameDispatch(a, b) {
   );
 }
 
+export function followsIssue(prior, run = prior) {
+  if (
+    prior.follows !== run.follows ||
+    (run.follows !== undefined &&
+      run.follows !== null &&
+      run.follows === run.campaign)
+  )
+    return "Invalid or conflicting campaign follows";
+}
+
+// Retry identities and assignments are fresh. Only the frozen plan and
+// the campaign being followed must survive a change of share or attempt.
+export function campaignIssue(prior, run) {
+  if (prior.campaign !== run.campaign || prior.plan !== run.plan)
+    return "Expected one frozen campaign";
+  return followsIssue(prior, run);
+}
+
 function* rosterClaims(run) {
   // An in-memory comparison can receive a substituted slot even when
   // the roster still names the original participant.
@@ -124,19 +142,28 @@ function* rosterClaims(run) {
  * selection. Unrelated disputes have no bearing on the selected runs.
  * The wire reader checks the role at its assigned position. Descriptive
  * comparisons must also distinguish a missing roster from a conflict. */
-export function claimConflict(selected) {
+export function claimConflict(selected, dispatchIssue) {
+  const campaigns = new Map();
   const owners = new Map();
-  for (const { run } of selected)
+  for (const { run } of selected) {
+    if (run.campaign) campaigns.set(run.campaign, run);
     for (const key of rosterClaims(run)) owners.set(key, run);
+  }
   return (run) => {
+    const prior = campaigns.get(run.campaign);
+    if (prior) {
+      const issue = campaignIssue(prior, run);
+      if (issue) return issue;
+    }
     let rosterIssue;
+    let checked;
     for (const key of rosterClaims(run)) {
       const owner = owners.get(key);
-      if (!owner || owner === run) continue;
+      if (!owner || owner === run || owner === checked) continue;
+      checked = owner;
       if (!sameDispatch(owner, run)) return "Conflicting run ID in campaign";
-      if (owner.plan !== run.plan) return "Expected one frozen campaign";
-      if (owner.follows !== run.follows)
-        return "Invalid or conflicting campaign follows";
+      const issue = campaignIssue(owner, run);
+      if (issue) return issue;
       if (!same(owner.assignment, run.assignment))
         return "Conflicting dispatch assignment";
       if (!same(owner.roster, run.roster))
@@ -144,6 +171,10 @@ export function claimConflict(selected) {
           owner.roster && run.roster
             ? "conflicting dispatch roster"
             : "missing dispatch roster";
+      else if (run.roster && dispatchIssue) {
+        const detail = dispatchIssue(owner, run);
+        if (detail) return detail;
+      }
     }
     return rosterIssue;
   };

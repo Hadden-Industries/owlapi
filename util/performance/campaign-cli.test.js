@@ -316,6 +316,43 @@ test("a valid --like reuses the saved selection and recovers pending work before
   assert.deepEqual(await readFile(pending.path), before);
   assert.equal(installs.length, 0);
   const recovered = join(directory, next + ".jsonl");
+  const like = (id) => invoke("measure", "--like", id, "--dry-run");
+  await assert.rejects(like(newRunId()), /No saved run .*Check --directory/);
+  const selected = join(directory, run.run + ".jsonl");
+  const copy = join(directory, "renamed.jsonl");
+  await writeFile(
+    copy,
+    Buffer.concat([await readFile(selected), Buffer.from("torn")]),
+  );
+  const conflict = await snapshotRuns();
+  await assert.rejects(like(run.run), /Conflicting run copies/);
+  assert.deepEqual(await snapshotRuns(), conflict);
+  assert.equal(installs.length, 0);
+  await rm(copy);
+  const scheduled = await invoke(
+    "schedule",
+    ...identical,
+    ...focus,
+    "--dry-run",
+    "--follows",
+    newRunId(),
+  );
+  const [control] = await writers(
+    scheduled,
+    1,
+    1,
+    [newRunId(), run.run, newRunId()],
+    undefined,
+    [0],
+  );
+  const path = await control.seal("interrupted");
+  installs.length = 0;
+  const claimed = await snapshotRuns();
+  await assert.rejects(like(run.run), /campaign membership/i);
+  assert.deepEqual(await snapshotRuns(), claimed);
+  assert.equal(installs.length, 0);
+  await rm(path);
+  await copyFile(selected, copy);
   beforeInstall.mockImplementationOnce(() => {
     assert.ok(existsSync(recovered));
   });
@@ -585,6 +622,37 @@ test.each(["shared", "disjoint"])(
     await rm(control);
     await rm(renamed);
     assert.equal((await campaign())[0].control.status, "unavailable");
+  },
+);
+
+test.each(["plan", "follows"])(
+  "an unfinished retry with fresh IDs cannot change the campaign %s",
+  async (field) => {
+    const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+    const paths = await sealedShare(saved);
+    const campaign = () => invoke("compare", "--campaign", saved.campaign);
+    const explicit = () => invoke("compare", ...paths.slice(1));
+    const retry = structuredClone(saved);
+    if (field === "plan") retry.plan.rounds = 6;
+    else retry.follows = newRunId();
+    const [pending] = await writers(retry, 2, 1, undefined, undefined, [0]);
+    const before = await snapshotRuns();
+    const conflict = /campaign membership|frozen campaign|campaign follows/i;
+    assert.throws(() => preflightRoster(paths), conflict);
+    await assert.rejects(campaign(), conflict);
+    await assert.rejects(explicit(), conflict);
+    for (const id of [saved.campaign, undefined])
+      await assert.rejects(recoverRuns(directory, undefined, id), conflict);
+    assert.deepEqual(await snapshotRuns(), before);
+
+    await rm(pending.path);
+    await writers(saved, 2);
+    await writers({ ...retry, campaign: newRunId() }, 2);
+    preflightRoster(paths);
+    const pair = await explicit();
+    assert.equal(pair.results[0].estimate.geometricMean, 1);
+    assert.deepEqual(await campaign(), [pair]);
+    assert.equal((await recoverRuns(directory)).length, 6);
   },
 );
 

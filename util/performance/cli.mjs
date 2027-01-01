@@ -469,7 +469,11 @@ export async function performanceCommand(
   return withRunDirectory(directory, lockPath, execute, {
     preflight: async () => {
       if (local)
-        return planMeasurement(values, await localRun(directory, like), method);
+        return planMeasurement(
+          values,
+          readSelectedRuns(directory, [like])[0],
+          method,
+        );
     },
     // Report unverified openings even for a malformed selector.
     validate: () => {

@@ -29,6 +29,7 @@ import {
   parserProgramCase,
 } from "./parser-contract.mjs";
 import {
+  campaignIssue,
   claimConflict,
   clockIssue,
   participantIds,
@@ -2126,26 +2127,30 @@ export function blockWindow(row) {
   return { n: row.n, start: startedAtMs, ms: finishedAtMs - startedAtMs };
 }
 
+// Block participants share one launch and one ordered predecessor proof.
+// Keep this projection identical for prefix admission and sealed replay.
+function blockDispatchProof({ environment, launch, predecessor }) {
+  return { environment, launch, predecessor };
+}
+
+function blockDispatchIssue(owner, run) {
+  if (
+    Object.hasOwn(run, "launch") &&
+    !jsonEquals(blockDispatchProof(owner), blockDispatchProof(run))
+  )
+    return "Conflicting dispatch launch, host or predecessor";
+}
+
 function verifyBlockHeaders(records) {
   const { plan, cases, run } = records[0];
   assert(blockProtocol(plan));
-  const {
-    roster,
-    campaign,
-    attempt,
-    follows,
-    environment,
-    launch,
-    predecessor,
-  } = run;
+  const { roster, campaign, attempt, follows } = run;
   const headers = blockHeaders(plan, cases, {
     roster,
     campaign,
     attempt,
     follows,
-    environment,
-    launch,
-    predecessor,
+    ...blockDispatchProof(run),
   });
   assert.equal(records.length, headers.length);
   for (const [i, record] of records.entries()) {
@@ -2158,7 +2163,7 @@ function verifyBlockHeaders(records) {
 function verifyBlockRoster(records, previous) {
   verifyBlockHeaders(records);
   const { run } = records[0];
-  const { attempt, campaign, follows, roster, predecessor } = run;
+  const { attempt, roster, predecessor } = run;
   if (attempt === 1) return assert.equal(previous.length, 0);
   assert.equal(previous.length, records.length);
   assert.deepEqual(
@@ -2167,10 +2172,8 @@ function verifyBlockRoster(records, previous) {
   );
   verifyBlockHeaders(previous);
   const prior = previous[0].run;
-  assert.equal(prior.campaign, campaign);
-  assert.equal(prior.follows, follows);
+  assert.equal(campaignIssue(prior, run), undefined);
   assert.equal(prior.attempt, attempt - 1);
-  assert.equal(prior.plan, run.plan);
   assert(!prior.roster.some((id) => roster.includes(id)));
   verifyBlockState(previous);
 }
@@ -3790,7 +3793,7 @@ function readRunBytes(path, headerOnly = false) {
           chunk.subarray(start, lf + 1),
           lf + 1 - start,
         );
-        if (start === 0) requireCurrentPlan(row);
+        if (start === 0) requireCurrentPlan(row, path);
         start = lf + 1;
         if (row.t === "run") return chunk.subarray(0, start);
       }
@@ -4100,7 +4103,10 @@ function reconcile(selected, headers) {
     if (!run) fragments.add(id);
     else for (const key of participantIds(run)) claimed.add(key);
   }
-  const conflict = claimConflict(selected.filter(({ run }) => run));
+  const conflict = claimConflict(
+    selected.filter(({ run }) => run),
+    blockDispatchIssue,
+  );
   const names = new Map(),
     copies = [];
   for (const entry of headers) {
@@ -4157,7 +4163,17 @@ export function readSelectedRuns(directory, ids) {
       throw Error("Expected a local run ID");
     return join(directory, id + ".jsonl");
   });
-  preflightRoster(paths);
+  try {
+    preflightRoster(paths);
+  } catch (error) {
+    const i = paths.indexOf(error.path);
+    if (error.code === "ENOENT" && i >= 0)
+      error.message =
+        missingSelection("No saved run " + ids[i], directory).message +
+        ". " +
+        error.message;
+    throw error;
+  }
   return paths.map((path, i) => {
     const { record } = readSealedRun(path);
     if (record.run.run !== ids[i]) throw Error("Run name mismatch: " + ids[i]);
@@ -4168,6 +4184,7 @@ export function readSelectedRuns(directory, ids) {
 /** Read the selected headers first. Only the named campaign, authenticated
  * preserve followers or pending recovery inputs can supply observations. */
 function discover(directories, campaign, operands, recovery, followers) {
+  const trials = new Map();
   const headers = [],
     selected = [],
     pending = [],
@@ -4183,12 +4200,15 @@ function discover(directories, campaign, operands, recovery, followers) {
         if (kind !== "jsonl") selected.push(entry);
       } else if (run.campaign === campaign) selected.push(entry);
       else if (followers && followsPreserveCampaign(plan, campaign)) {
-        if (plan.mode === "scheduled") selected.push(entry);
-        else followers.onTrial?.({ plan, run });
+        selected.push(entry);
+        if (plan.mode === "trial") trials.set(run.run, { plan, run });
       }
     }
   }
   reconcile(selected, headers);
+  // Only reconciled trial identities count. A lone unfinished trial still
+  // reserves its target, but cannot provide a reading or a seal.
+  for (const trial of trials.values()) followers.onTrial?.(trial);
   function add(record) {
     const { run, end } = record;
     const existing = records.get(run.run);
@@ -4198,6 +4218,7 @@ function discover(directories, campaign, operands, recovery, followers) {
   }
   for (const record of operands) add(record);
   for (const { kind, path, run } of selected) {
+    if (run && trials.has(run.run)) continue;
     const sealed = kind === "jsonl";
     if (!sealed && !recovery) {
       if (followers) throw Error("Unsealed campaign evidence");

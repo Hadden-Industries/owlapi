@@ -8148,6 +8148,23 @@ it("discovers all sealed preserve confirmations without supplied proof, private 
   expect(report.confirmations[0].workers).toHaveLength(60);
   expect(report.results[0].indication).toBe("confirmed-excess");
   expect(comparisonTable(report)).toContain("confirmed-excess");
+  const confirmationTrial = report.confirmations[0].plan.trialRuns[0];
+  const original = readFileSync(join(directory, confirmationTrial + ".jsonl"));
+  const copy = join(directory, "confirmation-copy.jsonl");
+  writeFileSync(copy, original);
+  const duplicate = await compare();
+  expect(duplicate.confirmations).toHaveLength(1);
+  expect(duplicate.results).toEqual(report.results);
+  writeFileSync(copy, "torn", { flag: "a" });
+  await expect(compare()).rejects.toThrow(/Conflicting run copies/);
+  rmSync(copy);
+  const shadow = join(directory, confirmationTrial + ".partial.jsonl");
+  writeFileSync(shadow, original);
+  await expect(compare()).rejects.toThrow(
+    /Conflicting unfinished|Conflicting run evidence/,
+  );
+  expect(readFileSync(shadow)).toEqual(original);
+  rmSync(shadow);
   const path = join(directory, report.confirmations[0].participants[1].run.run);
   renameSync(path + ".jsonl", path + ".partial.jsonl");
   await expect(compare()).rejects.toThrow(/Unsealed campaign/);
@@ -8481,20 +8498,33 @@ test.each(["load-profile/1", "load-profile/99"])(
     const path = join(directory, id + ".jsonl");
     const witness = rowLine(sample.header.plan);
     writeFileSync(path, witness, { flag: "wx" });
+    const selected = new RegExp(
+      id +
+        '[.]jsonl.*Unsupported profile protocol "' +
+        protocol +
+        '".*recorded reader',
+      "u",
+    );
+    const peer = newRunId();
+    const other = await createRun(directory, {
+      ...header,
+      run: { ...run, run: peer },
+    });
+    const sealed = await other.seal("interrupted");
+    for (const command of [
+      ["profile", "--read", peer, "--read", id],
+      ["compare", peer, id],
+      ["compare", sealed, path],
+    ])
+      await expect(
+        performanceCommand([...command, "--directory", directory]),
+      ).rejects.toThrow(selected);
     await expect(
       performanceCommand(
         ["list", "--directory", directory],
         join(directory, "lock.sqlite"),
       ),
-    ).rejects.toThrow(
-      new RegExp(
-        id +
-          '[.]jsonl.*Unsupported profile protocol "' +
-          protocol +
-          '".*recorded reader',
-        "u",
-      ),
-    );
+    ).rejects.toThrow(selected);
     expect(readFileSync(path, "utf8")).toBe(witness);
     expect(readFileSync(pending.path)).toEqual(original);
     expect(() => planDigest(sample.header.plan, sample.header.cases)).toThrow(
