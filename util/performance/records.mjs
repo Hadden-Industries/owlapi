@@ -346,6 +346,12 @@ export function nativeWorker(
 const nativeOutcomeBytes = 1024;
 const nativeWorkerBytes = (plan) => 3072 + jvmBytes(plan);
 
+// Check only the launch window. Protocols own their measurement precision.
+function checkWorkerWindow({ n, start, ms }, run, advance) {
+  const issue = clockIssue([{ n, start, ms }], [run.run], advance);
+  if (issue) throw Error(issue);
+}
+
 function checkNativeRow(row, selected, run, plan, expected) {
   const worker = row.t === "worker";
   const ids = nativeDispatch(run, selected, worker ? row.round : 0);
@@ -1181,6 +1187,7 @@ function checkProgramWorker(row, plan, program, run, turn) {
     (row.reason === "idle" && row.idleRetries !== 4)
   )
     throw Error("Invalid program worker interval or retries");
+  checkWorkerWindow(row, run);
   if (refused) return;
   const { binding, phases } = row;
   if (
@@ -3432,16 +3439,7 @@ function begin(plan, cases, run) {
         if (native) {
           beforeLaunch(row.case, row.round);
           checkNativeRow(row, selected[row.case - 1], run, plan, slot.expected);
-          if (row.start !== undefined) {
-            // checkNativeRow owns native load precision. Compare windows only.
-            const { n, start, ms } = row;
-            const issue = clockIssue(
-              [{ n, start, ms }],
-              [run.run],
-              nativeClock,
-            );
-            if (issue) throw Error(issue);
-          }
+          if (row.start !== undefined) checkWorkerWindow(row, run, nativeClock);
         } else checkReadings(row, slot);
         slot.round++;
         if (row.status === "lost") slot.lost++;

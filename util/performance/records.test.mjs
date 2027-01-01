@@ -1276,7 +1276,7 @@ test("full cold roster reserves three rotations per input and retains interrupte
       ...turn,
       status: "refused",
       reason: "timeout",
-      start: 100,
+      start: Date.UTC(2026, 11, 24, 18, 15, 1),
       ms: 120001,
       idleRetries: 0,
       checkpoints: [
@@ -2046,6 +2046,9 @@ test("parser idle refusal records exhausted retries and a launch interval", asyn
     reason: "idle",
     idleRetries: 4,
   };
+  await expect(
+    file.append({ ...refusal, start: Date.UTC(2026, 11, 24, 18, 15) - 1 }),
+  ).rejects.toThrow(/predates/);
   await expect(file.append({ ...refusal, idleRetries: 3 })).rejects.toThrow(
     /retries/,
   );
@@ -2057,6 +2060,19 @@ test("parser idle refusal records exhausted retries and a launch interval", asyn
   expect((await readRun(await file.seal())).workers).toEqual([
     { ...refusal, outside: programPoll.outside },
   ]);
+});
+
+test("interrupted parser replay checks the launch against the run second", async () => {
+  const { header, receipt } = await parserExample();
+  const file = await createRun(directory, header);
+  const start = Date.UTC(2026, 11, 24, 18, 15);
+  await file.append({ ...receipt, start });
+  const path = await file.seal("interrupted");
+  expect((await readRun(path)).workers[0].start).toBe(start);
+  resealFixture(path, (lines) => {
+    lines[3] = JSON.stringify({ ...JSON.parse(lines[3]), start: start - 1 });
+  });
+  await expect(readRun(path)).rejects.toThrow(/predates/);
 });
 
 test("parser replay checks consumption even after a consistent rewrite and reseal", async () => {

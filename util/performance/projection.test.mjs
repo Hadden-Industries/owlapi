@@ -472,6 +472,10 @@ test.each(["parser", "javascript"])(
     expect(eligible).toBe(false);
     expect(originals[0].equals(bytes)).toBe(true);
     expect(records[0].workers[0].phases).toEqual(receipt.phases);
+    const early = { ...receipt, start: Date.UTC(2026, 11, 24, 18, 15) - 1 };
+    expect(() =>
+      single(header.plan, seal(header, [early, programPoll], 1)),
+    ).toThrow(/predates/);
     const altered = structuredClone(receipt);
     altered.phases[0].verdict = "approved";
     expect(() =>
@@ -599,6 +603,10 @@ test("profile manifest binds every private original without copying its contents
   };
   const prefix = seal(header, [partial], 1, "interrupted");
   expect(single(header.plan, prefix).eligible).toBe(false);
+  const early = { ...partial, start: Date.UTC(2026, 11, 24, 18, 15) - 1 };
+  expect(() =>
+    single(header.plan, seal(header, [early], 1, "interrupted")),
+  ).toThrow(/predates/);
   expect(() => single(header.plan, prefix, extras)).toThrow(/attachments/);
   expect(JSON.stringify(replay)).not.toMatch(/"pid"|Private VM/u);
   for (const launch of [
