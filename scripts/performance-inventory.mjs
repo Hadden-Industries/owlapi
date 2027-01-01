@@ -211,15 +211,74 @@ function identities(files, read) {
   );
 }
 
+// Follow the discriminant, not the spelling of a local variable. Unknown
+// expressions remain guarded. The transport selector normalizes a capability
+// through a literal mapping before falling back to the requested transport.
+function capability(value, definition, seen = new Set()) {
+  const field = (name) =>
+    ["syntax", "format", "transport", "sourceTransport"].includes(name);
+  if (!value || seen.has(value) || seen.size >= 48) return false;
+  const check = (child) =>
+    capability(child, definition, new Set(seen).add(value));
+  if (value.type === "ChainExpression") return check(value.expression);
+  if (value.type === "ConditionalExpression")
+    return check(value.consequent) && check(value.alternate);
+  if (value.type === "LogicalExpression" && value.operator === "??")
+    return check(value.left) && check(value.right);
+  if (value.type === "MemberExpression") {
+    if (!value.computed) return field(value.property.name);
+    if (value.object.type === "ObjectExpression")
+      return (
+        value.object.properties.every(
+          (entry) => typeof literal(entry.value) === "string",
+        ) && check(value.property)
+      );
+    return field(literal(value.property));
+  }
+  if (value.type !== "Identifier") return false;
+  const entry = definition(value);
+  const pattern = entry?.name.parent;
+  if (
+    (entry?.type === "Parameter" || entry?.parent?.kind === "const") &&
+    pattern?.type === "Property" &&
+    pattern.value === entry.name
+  )
+    return field(pattern.computed ? literal(pattern.key) : pattern.key.name);
+  return (
+    entry?.parent?.kind === "const" &&
+    entry.node.id.type === "Identifier" &&
+    check(entry.node.init)
+  );
+}
+
 // A quoted ID in a declaration is data. Matching it as a condition changes
 // executable behavior when an otherwise equivalent ontology is renamed.
-function fixtureBranch(node, ids, replay) {
-  const value = literal(node);
-  if (!ids.has(value)) return false;
+function fixtureBranch(node, ids, replay, evaluate, definition) {
   const parent = node.parent;
-  if (parent.type === "SwitchCase") return parent.test === node;
+  if (
+    !parent ||
+    ![
+      "SwitchCase",
+      "ArrayExpression",
+      "BinaryExpression",
+      "CallExpression",
+    ].includes(parent.type)
+  )
+    return false;
+  const value = ["Identifier", "BinaryExpression", "TemplateLiteral"].includes(
+    node.type,
+  )
+    ? evaluate(node)
+    : literal(node);
+  if (!ids.has(value)) return false;
+  const guarded = (selector) => !capability(selector, definition);
+  if (parent.type === "SwitchCase")
+    return parent.test === node && guarded(parent.parent.discriminant);
   if (parent.type === "ArrayExpression")
-    return property(parent.parent) === "includes";
+    return (
+      property(parent.parent) === "includes" &&
+      guarded(parent.parent.parent.arguments?.[0])
+    );
   if (parent.type === "BinaryExpression") {
     // A literal catalogue pin for replay is a lookup, not an execution
     // branch. Keep this limited to the exact historical XML declaration.
@@ -227,7 +286,7 @@ function fixtureBranch(node, ids, replay) {
     const call = predicate?.parent;
     if (
       replay &&
-      value === "pistoia-idmp" &&
+      literal(node) === "pistoia-idmp" &&
       parent.operator === "===" &&
       parent.left.name === "id" &&
       predicate.type === "ArrowFunctionExpression" &&
@@ -240,14 +299,18 @@ function fixtureBranch(node, ids, replay) {
       call.parent.parent.parent.type === "Program"
     )
       return false;
-    return ["==", "===", "!=", "!=="].includes(parent.operator);
+    return (
+      ["==", "===", "!=", "!=="].includes(parent.operator) &&
+      guarded(parent.left === node ? parent.right : parent.left)
+    );
   }
   return (
     parent.type === "CallExpression" &&
     ["includes", "has", "startsWith", "endsWith"].includes(
       property(parent.callee),
     ) &&
-    parent.arguments[0] === node
+    parent.arguments[0] === node &&
+    guarded(parent.callee.object)
   );
 }
 
@@ -544,7 +607,7 @@ function decisionChecks(files, read, owners, rows) {
         report(source, "Direct package load", node);
     }
   }
-  function observe(source, node, name, specifier) {
+  function observe(source, node, name, specifier, evaluate, definition) {
     const owns = (decision) => owners.get(decision) === source;
     const decision = implementation(node);
 
@@ -577,6 +640,8 @@ function decisionChecks(files, read, owners, rows) {
         node,
         ids,
         replay?.role === "historical" && replay.paths.includes(source),
+        evaluate,
+        definition,
       ) &&
       !archivedPin(source, node) &&
       !(
@@ -1543,6 +1608,8 @@ export function checkProducerInventory(
           resolved
             ? "./" + posix.relative(posix.dirname(source), resolved)
             : specifier,
+          evaluate,
+          definition,
         );
         if (typeof specifier === "string" && specifier.startsWith("."))
           edge(

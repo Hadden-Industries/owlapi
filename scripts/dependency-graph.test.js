@@ -1049,14 +1049,37 @@ describe("native dependency graph contract", () => {
         write("other/bridge.mjs", 'export * from "./evidence.mjs";');
         write(
           helper,
-          'export const syntax = row.syntax === "turtle"; export function age(start){ return Date.now() - start; }',
+          'const { syntax: kind } = row; const transport = clock ? ({"lazy-stream":"stream"}[row.sourceTransport] ?? row.sourceTransport) : row.sourceTransport; export const syntax = row.syntax === "turtle" && ["turtle"].includes(kind) && transport === "stream"; export function age(start){ return Date.now() - start; }',
         );
         write(
           "correctness.js",
           'import "./index.js"; if (row.id === "additional-pin") await manager.loadOntologyFromOntologyDocument(source);',
         );
         expect((await checkPerformance(root)).errors).toEqual([]);
+        // Adding aliases to data alone must not change capability checks.
+        write(
+          "util/owlapi-reference/comparison-fixtures.json",
+          JSON.stringify({
+            fixtures: [
+              { id: "additional-pin", aliases: ["stream", "turtle"] },
+              { id: "pistoia-idmp" },
+            ],
+          }),
+        );
+        expect((await checkPerformance(root)).errors).toEqual([]);
         for (const [mutation, reason] of [
+          [
+            'const transport = row.id; if (transport === "stream") load(row);',
+            "Ontology identity branch",
+          ],
+          [
+            'const { id: syntax } = row; if (["turtle"].includes(syntax)) load(row);',
+            "Ontology identity branch",
+          ],
+          [
+            'const pin = "pistoia-idmp"; if (candidate === pin) qualify();',
+            "Ontology identity branch",
+          ],
           ['import "../index.js";', "Direct checkout load"],
           ['import "../internal/valid.js";', "Direct checkout load"],
           [
