@@ -1376,8 +1376,25 @@ describe("native dependency graph contract", () => {
       "undefined",
       "bigint",
       "symbol",
+      "linux",
+      "win32",
     );
     const changes = new Map([
+      [
+        "util/performance/measurement-host.mjs",
+        ['process.platform === "linux"', 'row.aliases[0] === "linux"'],
+      ],
+      [
+        "util/performance/block-owner.mjs",
+        ['process.platform === "win32"', 'row.id === "win32"'],
+      ],
+      [
+        "util/performance/worker-environment.mjs",
+        [
+          'process.platform === "win32"',
+          '({ platform: row.id }).platform === "win32"',
+        ],
+      ],
       [
         "util/performance/parser-contract.mjs",
         [

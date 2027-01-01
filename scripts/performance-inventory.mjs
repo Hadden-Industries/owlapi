@@ -494,7 +494,14 @@ function identities(files, read) {
 // through a literal mapping before falling back to the requested transport.
 function capability(value, definition, seen = new Set()) {
   const field = (name) =>
-    ["syntax", "format", "transport", "sourceTransport"].includes(name);
+    [
+      "syntax",
+      "format",
+      "transport",
+      "sourceTransport",
+      "platform",
+      "os",
+    ].includes(name);
   if (!value || seen.has(value) || seen.size >= 48) return false;
   const check = (child) =>
     capability(child, definition, new Set(seen).add(value));
@@ -728,8 +735,10 @@ function fixtureFlow(scopeKey) {
       });
     },
     guard(source, selector, definition, line) {
-      if (capability(selector, definition)) return false;
       const keys = origins(source, selector, definition);
+      // An explicit fixture origin still wins over a capability field,
+      // e.g. a local object initialized with { platform: row.id }.
+      if (capability(selector, definition)) return keys.includes("fixture");
       if (!keys.length || keys.includes("unknown") || keys.includes("fixture"))
         return true;
       const scope = enclosingFunction(selector);
