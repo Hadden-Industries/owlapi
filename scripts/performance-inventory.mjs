@@ -1598,27 +1598,57 @@ function runCompatibility(node, evaluate, definition) {
     )
   )
     return "Retired report adapter";
-  // Follow local aliases, including destructured headers. A release pin's
-  // schema, a scenarioVersion or a protocol suffix is not a run selector.
+  // Follow both the header and its schema through lexical bindings. Keep
+  // unknown named headers guarded. A closed protocol literal without the
+  // required t discriminator is independent of the run plan contract.
+  const headerName = (name) => /^(?:plan|run|header|record|row)$/iu.test(name);
+  function field(entry) {
+    const pattern = entry?.name.parent;
+    if (pattern?.type === "Property" && pattern.value === entry.name)
+      return pattern.computed
+        ? evaluate(pattern.key)
+        : (pattern.key.name ?? literal(pattern.key));
+  }
+  function protocolLiteral(value) {
+    if (value?.type !== "ObjectExpression") return false;
+    let protocol = false;
+    for (const item of value.properties) {
+      if (item.type !== "Property" || item.computed || item.kind !== "init")
+        return false;
+      const key = item.key.name ?? literal(item.key);
+      if (key === "t" || key === "__proto__") return false;
+      if (key === "protocol")
+        protocol = typeof literal(item.value) === "string";
+    }
+    return protocol;
+  }
+  function header(value) {
+    const seen = new Set();
+    let named = false;
+    let constant = true;
+    while (value && !seen.has(value)) {
+      seen.add(value);
+      if (value.type === "ChainExpression") value = value.expression;
+      named ||= headerName(property(value));
+      if (value.type !== "Identifier") break;
+      const entry = definition(value);
+      if (headerName(field(entry))) return true;
+      if (entry?.node.id?.type !== "Identifier") break;
+      constant &&= entry.parent?.kind === "const";
+      value = entry.node.init;
+    }
+    return named && !(constant && protocolLiteral(value));
+  }
   function selector(value, seen = new Set()) {
     if (value?.type === "ChainExpression") value = value.expression;
     if (value?.type === "MemberExpression")
-      return (
-        property(value) === "schema" &&
-        /^(?:plan|run|header|record|row)$/iu.test(property(value.object))
-      );
+      return property(value) === "schema" && header(value.object);
     if (value?.type !== "Identifier" || seen.has(value)) return false;
     seen.add(value);
-    const binding = definition(value)?.node;
-    if (binding?.id?.type === "ObjectPattern")
-      return (
-        /^(?:plan|run|header|record|row)$/iu.test(property(binding.init)) &&
-        binding.id.properties.some(
-          (entry) =>
-            entry.key?.name === "schema" && entry.value.name === value.name,
-        )
-      );
-    return selector(binding?.init, seen);
+    const entry = definition(value);
+    if (entry?.node.id?.type === "ObjectPattern")
+      return field(entry) === "schema" && header(entry.node.init);
+    return selector(entry?.node.init, seen);
   }
 
   if (

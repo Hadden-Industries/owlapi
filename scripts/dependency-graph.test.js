@@ -866,6 +866,9 @@ describe("native dependency graph contract", () => {
         [
           'if (plan.schema !== 3) throw Error("Unsupported run version");',
           'if (plan.schema === 2) throw Error("Recover the original revision");',
+          'const saved = record.plan; if (saved.schema === 2) throw Error("Recover the original revision");',
+          'const policy = {protocol: "release-policy", schema: 2, strict: true};',
+          "function release() { const plan = policy; const {schema} = plan; return plan.schema === 2 && schema === 2; }",
           'const ok = pin.schema === 1 && plan.scenarioVersion === 2 && profile === "normative-v1";',
         ].join("\n"),
       ],
@@ -928,6 +931,41 @@ describe("native dependency graph contract", () => {
         helper,
         'const url = new URL("../run-2.schema.json", import.meta.url);',
         "Retired run schema dependency",
+      ],
+      [
+        helper,
+        "const saved = record.plan; if (saved.schema === 2) readOld(saved);",
+        "Retired run selector",
+      ],
+      [
+        helper,
+        "const {plan: saved} = record; const copy = saved; const {schema: id} = copy; if (id === 1) readOld(copy);",
+        "Retired run selector",
+      ],
+      [
+        helper,
+        'const saved = record?.["plan"]; const id = saved?.schema; const read = readers[id];',
+        "Run schema dispatch",
+      ],
+      [
+        helper,
+        'const plan = {protocol: "policy", schema: 2}; function read(plan) { const saved = plan; if (saved.schema === 2) readOld(saved); }',
+        "Retired run selector",
+      ],
+      [
+        helper,
+        'const plan = {protocol: "policy", schema: 2, ...unknown}; if (plan.schema === 2) readOld(plan);',
+        "Retired run selector",
+      ],
+      [
+        helper,
+        'const plan = {t: "plan", protocol: "ontology-load/1", schema: 2}; if (plan.schema === 2) readOld(plan);',
+        "Retired run selector",
+      ],
+      [
+        helper,
+        "const plan = readUnknown(); const saved = plan; if (saved.schema === 2) readOld(saved);",
+        "Retired run selector",
       ],
       [helper, "if (plan?.schema === 2) returnOld();", "Retired run selector"],
       [
