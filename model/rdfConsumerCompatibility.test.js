@@ -1918,7 +1918,7 @@ describe("bounded RDF consumer compatibility", () => {
       true,
     ],
   ])(
-    "retains Java punned rdf:type annotations on %s using %s",
+    "retains Java punned rdf:type annotations on %s using %s (%s, loadAnnotationAxioms=%s)",
     async (owner, members, axiomKind, loadAnnotationAxioms) => {
       const ontology = await loadJavaType(
         `

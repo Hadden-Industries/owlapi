@@ -125,12 +125,12 @@ test.each([
 );
 
 test.each([
-  ["en--US", "en--us"],
+  ["en--US", "en--US", "en--us"],
   // Lowercasing the Kelvin sign first would turn a non-ASCII source into a valid tag.
-  ["Ka", "ka"],
+  ["{U+212A}a", "Ka", "ka"],
 ])(
   "Java RDF/XML folds typed %s while Turtle refuses its source spelling",
-  async (tag, folded) => {
+  async (_label, tag, folded) => {
     const manager = OWLManager.createOWLOntologyManager({
       behaviorProfileId: "java-owlapi-5.5.1",
     });

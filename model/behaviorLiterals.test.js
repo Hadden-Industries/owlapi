@@ -12,16 +12,25 @@ const normativeFactory =
   OWLManager.createOWLOntologyManager().getOWLDataFactory();
 const { literalRows, languageRows } = readLiteralFactoryRows();
 
-test.each([
-  ["rdf:PlainLiteral", "café@catalog\t\n\r\u{10000}@en", true],
-  ["rdf:PlainLiteral", "catalog\u000B@en", false],
-  ["rdf:PlainLiteral", "catalog\uFFFE@", false],
-  ["xsd:string", "café@catalog\t\n\r\u{10000}", true],
-  ["xsd:string", "catalog\u000B", false],
-  ["xsd:string", "catalog\uFFFE", false],
-])(
+const xmlLabel = (value) => value.replace("\uFFFE", "{U+FFFE}");
+
+test.each(
+  [
+    ["rdf:PlainLiteral", "café@catalog\t\n\r\u{10000}@en", true],
+    ["rdf:PlainLiteral", "catalog\u000B@en", false],
+    ["rdf:PlainLiteral", "catalog\uFFFE@", false],
+    ["xsd:string", "café@catalog\t\n\r\u{10000}", true],
+    ["xsd:string", "catalog\u000B", false],
+    ["xsd:string", "catalog\uFFFE", false],
+  ].map(([type, lexical, admitted]) => [
+    type,
+    xmlLabel(lexical),
+    lexical,
+    admitted,
+  ]),
+)(
   "checks XML characters in %s literal %j",
-  async (type, lexical, admitted) => {
+  async (type, _label, lexical, admitted) => {
     const manager = OWLManager.createOWLOntologyManager();
     const ontology = manager.createOntology();
     const data = manager.getOWLDataFactory();
@@ -51,9 +60,14 @@ test("the independent factory observation covers lexical, datatype, language and
   expect(languageRows).toHaveLength(6);
 });
 
-test.each(["café", "catalog\u000B", "catalog\uFFFE"])(
+test.each(
+  ["café", "catalog\u000B", "catalog\uFFFE"].map((value) => [
+    xmlLabel(value),
+    value,
+  ]),
+)(
   "checks the same XML character repertoire in both Functional literal spellings for %j",
-  async (value) => {
+  async (_label, value) => {
     const admitted = value === "café";
     for (const literal of [
       `"${value}"@en`,

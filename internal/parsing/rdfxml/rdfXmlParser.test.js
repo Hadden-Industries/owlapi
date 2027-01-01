@@ -397,7 +397,7 @@ test.each([
   'rdf:nodeID="book" ex:label="Catalog"',
   'ex:label="Catalog" rdf:nodeID="book"',
 ])(
-  "allows object properties with a node identifier in either attribute order",
+  "allows object properties with a node identifier in either attribute order %s",
   async (attributes) => {
     const text = document(
       `<rdf:Description rdf:about="a"><ex:p ${attributes}/></rdf:Description>`,
@@ -510,7 +510,7 @@ test.each([
   'rdf:version="1.2-basic" its:dir="rtl"',
   'its:dir="rtl" rdf:version="1.2-basic"',
 ])(
-  "applies RDF/XML direction before reading attributes regardless of order",
+  "applies RDF/XML direction before reading attributes regardless of order %s",
   async (controls) => {
     const text = document(
       '<rdf:Description xmlns:its="http://www.w3.org/2005/11/its" rdf:about="a" xml:lang="ar" ' +
