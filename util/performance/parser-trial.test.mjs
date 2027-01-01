@@ -1,3 +1,5 @@
+import { jest } from "@jest/globals";
+import { fileURLToPath } from "node:url";
 import { writeFileSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -248,6 +250,52 @@ test("child death after the last sample retains all evidence without success", a
   expect(result).not.toHaveProperty("results");
   expect(worker.phases.map(({ samples }) => samples.length)).toEqual([1, 6, 6]);
 }, 60_000);
+
+test("checkout parser output is admitted before planning or recovery", async () => {
+  const checkout = fileURLToPath(new URL("../../", import.meta.url));
+  const inside = join(checkout, "util", "performance", "parser-output");
+  const ignored = join(checkout, ".release", "parser-output");
+  const records = await import("./records.mjs");
+  const planning = await import("./plan.mjs");
+  const method = jest.fn(() => ({}));
+  const recover = jest.fn(() => {
+    throw Error("Reached recovery");
+  });
+  try {
+    jest.unstable_mockModule("./records.mjs", () => ({
+      ...records,
+      recoverRuns: recover,
+      defaultRunDirectory: () => inside,
+    }));
+    jest.unstable_mockModule("./plan.mjs", () => ({
+      ...planning,
+      measurementMethod: method,
+    }));
+    await jest.isolateModulesAsync(async () => {
+      const { performanceCommand } = await import("./cli.mjs");
+      const run = (args) => performanceCommand(args, join(directory, "lock"));
+      const args = parserArguments("rdfxml");
+      for (const flags of [[], ["--dry-run"]])
+        await expect(
+          run([...args, "--directory", inside, ...flags]),
+        ).rejects.toThrow(/Git-ignored/u);
+      // Direct parser delegates use the default directory.
+      await expect(run(args)).rejects.toThrow(/Git-ignored/u);
+      expect(method).not.toHaveBeenCalled();
+      expect(recover).not.toHaveBeenCalled();
+      for (const output of [directory, ignored])
+        await expect(run([...args, "--directory", output])).rejects.toThrow(
+          "Reached recovery",
+        );
+      await expect(run(["list", "--directory", inside])).rejects.toThrow(
+        "Reached recovery",
+      );
+    });
+  } finally {
+    jest.unstable_unmockModule("./plan.mjs");
+    jest.unstable_unmockModule("./records.mjs");
+  }
+});
 
 test("CLI selects the exact diagnostic trial and rejects incompatible live options", async () => {
   const select = (program, ...args) =>

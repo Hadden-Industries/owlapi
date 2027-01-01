@@ -456,6 +456,15 @@ export async function performanceCommand(
       lockPath,
       prompt,
     );
+  // Even a dry run can recover partials before planning the checkout study.
+  if (values.source === "checkout" && values.test === "parser.program") {
+    const { assertSourceQualificationOutputDirectory } =
+      await import("../owlapi-reference/comparison-subject.mjs");
+    assertSourceQualificationOutputDirectory(
+      fileURLToPath(new URL("../../", import.meta.url)),
+      directory,
+    );
+  }
   const { measurementMethod, planMeasurement } = await import("./plan.mjs");
   const method = command === "measure" ? await measurementMethod() : undefined;
   const { like } = values;
