@@ -1837,9 +1837,16 @@ function runCompatibility(node, evaluate, definition) {
   // unknown named headers guarded. A closed protocol literal without the
   // required t discriminator is independent of the run plan contract.
   const headerName = (name) => /^(?:plan|run|header|record|row)$/iu.test(name);
-  function field(entry) {
-    const pattern = entry?.name.parent;
-    if (pattern?.type === "Property" && pattern.value === entry.name)
+  // A parameter's definition points to the function. Follow the actual
+  // binding through its pattern, including renamed fields and defaults.
+  function boundProperty(binding) {
+    if (binding?.parent?.type === "AssignmentPattern") binding = binding.parent;
+    const pattern = binding?.parent;
+    if (pattern?.type === "Property" && pattern.value === binding)
+      return pattern;
+  }
+  function field(pattern) {
+    if (pattern)
       return pattern.computed
         ? evaluate(pattern.key)
         : (pattern.key.name ?? literal(pattern.key));
@@ -1867,7 +1874,7 @@ function runCompatibility(node, evaluate, definition) {
       named ||= headerName(property(value));
       if (value.type !== "Identifier") break;
       const entry = definition(value);
-      if (headerName(field(entry))) return true;
+      if (headerName(field(boundProperty(entry?.name)))) return true;
       if (entry?.node.id?.type !== "Identifier") break;
       constant &&= entry.parent?.kind === "const";
       value = entry.node.init;
@@ -1881,8 +1888,12 @@ function runCompatibility(node, evaluate, definition) {
     if (value?.type !== "Identifier" || seen.has(value)) return false;
     seen.add(value);
     const entry = definition(value);
-    if (entry?.node.id?.type === "ObjectPattern")
-      return field(entry) === "schema" && header(entry.node.init);
+    const pattern = boundProperty(entry?.name);
+    if (pattern) {
+      if (field(pattern) !== "schema") return false;
+      const owner = boundProperty(pattern.parent);
+      return owner ? headerName(field(owner)) : header(entry.node.init);
+    }
     return selector(entry?.node.init, seen);
   }
 

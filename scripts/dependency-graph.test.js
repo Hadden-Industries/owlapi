@@ -902,6 +902,9 @@ describe("native dependency graph contract", () => {
           'if (plan.schema !== 3) throw Error("Unsupported run version");',
           'if (plan.schema === 2) throw Error("Recover the original revision");',
           'const saved = record.plan; if (saved.schema === 2) throw Error("Recover the original revision");',
+          'function refuse({plan: {schema: version}}) { if (version === 2) throw Error("Unsupported run version"); }',
+          "function policyVersion({policy: {schema: version}}) { return version === 2; }",
+          "function scoped({plan: {schema: version}}) { return (version) => version === 2; }",
           'const policy = {protocol: "release-policy", schema: 2, strict: true};',
           "function release() { const plan = policy; const {schema} = plan; return plan.schema === 2 && schema === 2; }",
           'const ok = pin.schema === 1 && plan.scenarioVersion === 2 && profile === "normative-v1";',
@@ -1000,6 +1003,21 @@ describe("native dependency graph contract", () => {
       [
         helper,
         "const plan = readUnknown(); const saved = plan; if (saved.schema === 2) readOld(saved);",
+        "Retired run selector",
+      ],
+      [
+        helper,
+        "function read({plan: {schema: version}}) { if (version === 2) return decodeOld(); }",
+        "Retired run selector",
+      ],
+      [
+        helper,
+        'const read = ({["header"]: {schema: version = 3} = {}}) => { const alias = version; return readers[alias]; };',
+        "Run schema dispatch",
+      ],
+      [
+        helper,
+        "function read({plan: saved}) { if (saved?.schema === 1) return decodeOld(); }",
         "Retired run selector",
       ],
       [helper, "if (plan?.schema === 2) returnOld();", "Retired run selector"],
