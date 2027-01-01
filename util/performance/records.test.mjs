@@ -8469,14 +8469,39 @@ test("profile rejects a shadowed selection before opening the first private repo
   await expect(read()).resolves.toHaveLength(6);
 });
 
-test("a superseded profile requires its recorded reader", async () => {
-  const { header } = await profileExample("v8-stages");
-  header.plan.protocol = "load-profile/1";
-  delete header.cases[0].definition.selectionSha256;
-  expect(() => planDigest(header.plan, header.cases)).toThrow(
-    /Unsupported profile protocol.*recorded reader/u,
-  );
-});
+test.each(["load-profile/1", "load-profile/99"])(
+  "an unsupported profile identifies %s and its recorded reader before recovery",
+  async (protocol) => {
+    const sample = await profileExample("v8-stages");
+    sample.header.plan.protocol = protocol;
+    delete sample.header.cases[0].definition.selectionSha256;
+    const pending = await createRun(directory, header);
+    const original = readFileSync(pending.path);
+    const id = newRunId();
+    const path = join(directory, id + ".jsonl");
+    const witness = rowLine(sample.header.plan);
+    writeFileSync(path, witness, { flag: "wx" });
+    await expect(
+      performanceCommand(
+        ["list", "--directory", directory],
+        join(directory, "lock.sqlite"),
+      ),
+    ).rejects.toThrow(
+      new RegExp(
+        id +
+          '[.]jsonl.*Unsupported profile protocol "' +
+          protocol +
+          '".*recorded reader',
+        "u",
+      ),
+    );
+    expect(readFileSync(path, "utf8")).toBe(witness);
+    expect(readFileSync(pending.path)).toEqual(original);
+    expect(() => planDigest(sample.header.plan, sample.header.cases)).toThrow(
+      'Unsupported profile protocol "' + protocol + '"',
+    );
+  },
+);
 
 test.each(["webvowl-open", "webvowl-reopen"])(
   "reject consistently rebound signed %s without a comparison view",

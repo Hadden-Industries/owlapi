@@ -3965,7 +3965,13 @@ export function requireCurrentPlan(plan, source = "Run") {
     plan.protocol.startsWith("load-profile/") &&
     plan.protocol !== profileProtocol
   )
-    throw Error(source + ": Unsupported profile protocol. " + recoveryGuide);
+    throw Error(
+      source +
+        ": Unsupported profile protocol " +
+        JSON.stringify(plan.protocol) +
+        ". " +
+        recoveryGuide,
+    );
 }
 
 /** No implicit import. Only inspect the former root on default selection. */
