@@ -1753,6 +1753,22 @@ describe("native dependency graph contract", () => {
             loadBody +
             "; }",
           'import { go as read } from "../other/bridge.mjs"; const start = process.hrtime.bigint(); await read(); const end = process.hrtime.bigint(), finish = end; print(Number(finish - start));',
+          'import { go } from "../other/bridge.mjs"; const start = process.hrtime(); await go(); print(process.hrtime(start));',
+          'import { hrtime as tick } from "node:process"; const start = tick(); await ' +
+            loadBody +
+            "; const [seconds, nanos] = tick(start); print(seconds, nanos);",
+          "const { hrtime: tick } = process; const time = tick, start = time(); await " +
+            loadBody +
+            "; const elapsed = time(start); print(elapsed);",
+          'import proc from "node:process"; const tick = proc.hrtime, start = tick(); await ' +
+            loadBody +
+            "; print(tick(start));",
+          'const proc = require("node:process"); const tick = proc.hrtime, start = tick(); ' +
+            loadBody +
+            "; print(tick(start));",
+          "const tick = process.hrtime.bigint, start = tick(); await " +
+            loadBody +
+            "; const finish = tick(); print(finish - start);",
           "async function run(start) { const go = () => " +
             loadBody +
             "; await go(); const end = Date.now(); return end - start; } run(Date.now());",
@@ -1778,6 +1794,20 @@ describe("native dependency graph contract", () => {
           // A listing takes one timestamp before reading the records. Their
           // age says nothing about the time spent loading them.
           'import { go } from "../other/bridge.mjs"; const now = Date.now(); const record = await go(); print(now - Date.parse(record.date));',
+          "await " + loadBody + "; print(process.hrtime());",
+          "await " + loadBody + "; print(process.hrtime(undefined));",
+          "const elapsed = process.hrtime(start); await " +
+            loadBody +
+            "; print(elapsed);",
+          "await " +
+            loadBody +
+            "; if (process.hrtime(start)[0] > 10) throw Error();",
+          "function log(start){ return process.hrtime(start); } await " +
+            loadBody +
+            ";",
+          "function verify(process, start) { " +
+            loadBody +
+            "; return process.hrtime(start); }",
           "function go(){ return " +
             loadBody +
             "; } go(); async function verify(){ const go = () => true; " +

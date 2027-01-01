@@ -2125,9 +2125,8 @@ export function checkProducerInventory(
     }
   }
   const dispatch = dispatchChecks(rows, complete, scopeKey, callTarget);
-  // A duration can use a clock value saved before subtraction. Resolve its
-  // lexical declaration rather than guessing from the variable name.
-  function clockReading(value, imported, definition) {
+  // Follow lexical aliases of both the clock function and its saved readings.
+  function clockSource(value, definition) {
     const seen = new Set();
     while (value?.type === "Identifier") {
       const decl = definition(value)?.node;
@@ -2136,17 +2135,67 @@ export function checkProducerInventory(
         decl.id.type !== "Identifier" ||
         seen.has(decl)
       )
-        return;
+        break;
       seen.add(decl);
       value = decl.init;
     }
+    return value;
+  }
+  function clockReading(node, imported, definition) {
+    if (node.type === "CallExpression") {
+      if (elapsedTuple(node, imported, definition)) return node;
+      return;
+    }
+    if (node.type !== "BinaryExpression" || node.operator !== "-") return;
+    const value = clockSource(node.left, definition);
+    if (value?.type !== "CallExpression") return;
+    const callee = clockSource(value.callee, definition);
     if (
-      value?.type === "CallExpression" &&
       /^(?:now|hrtime|bigint)$/u.test(
-        imported(value.callee)?.name ?? property(value.callee),
+        imported(callee)?.name ?? property(callee),
       )
     )
       return value;
+  }
+  // Node's tuple API computes the elapsed time itself when given a prior
+  // reading. A bare hrtime() is only a timestamp.
+  function elapsedTuple(node, imported, definition) {
+    if (node.arguments.length !== 1) return false;
+    const [start] = node.arguments;
+    if (
+      start.type === "Identifier" &&
+      start.name === "undefined" &&
+      !definition(start)
+    )
+      return false;
+    const callee = clockSource(node.callee, definition);
+    const binding = imported(callee);
+    if (binding)
+      return binding.module === "process" && binding.name === "hrtime";
+    let owner;
+    if (callee?.type === "MemberExpression" && property(callee) === "hrtime")
+      owner = callee.object;
+    else if (callee?.type === "Identifier") {
+      const entry = definition(callee);
+      const key = entry?.node.id?.properties?.find(
+        (item) => item.value === entry.name,
+      )?.key;
+      if ((key?.name ?? key?.value) === "hrtime") owner = entry.node.init;
+    }
+    if (!owner) return false;
+    owner = clockSource(owner, definition);
+    const namespace = imported(owner);
+    if (namespace)
+      return namespace.module === "process" && namespace.name === "*";
+    return (
+      (owner?.type === "Identifier" &&
+        owner.name === "process" &&
+        !definition(owner)) ||
+      (owner?.type === "CallExpression" &&
+        owner.callee.name === "require" &&
+        !definition(owner.callee) &&
+        /^(?:node:)?process$/u.test(literal(owner.arguments[0])))
+    );
   }
   const { relationships, diagnostics } = observeFileDependencies(
     authored,
@@ -2178,13 +2227,14 @@ export function checkProducerInventory(
         }
         boundary?.observe(source, node, imported, definition);
         coverage?.observe(source, node, evaluate);
-        if (
-          node.type === "BinaryExpression" &&
-          node.operator === "-" &&
-          !["<", ">", "<=", ">="].includes(node.parent.operator)
-        ) {
-          const end = clockReading(node.left, imported, definition);
-          if (end) {
+        const end = clockReading(node, imported, definition);
+        if (end) {
+          const use =
+            node.parent.type === "MemberExpression" &&
+            node.parent.object === node
+              ? node.parent.parent
+              : node.parent;
+          if (!["<", ">", "<=", ">="].includes(use.operator)) {
             const scope = enclosingFunction(node);
             const key = scopeKey(source, scope);
             const position =
