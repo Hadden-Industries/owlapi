@@ -1,9 +1,10 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256 } from "./comparison-evidence.mjs";
 import {
   javaWorkerObservation,
+  reopenLoadJvms,
   readPinnedJavaSettings,
 } from "./comparison-java-handoff.mjs";
 import { measureComparisonWorker } from "./comparison-performance.mjs";
@@ -230,4 +231,69 @@ test("missing, invalid or duplicated completion cannot supply settings", async (
   const swapped = create();
   swapped.onWorkerClose(42);
   await expect(swapped.take()).rejects.toThrow(/Invalid comparison JVM/);
+});
+
+test("reopen all Java phases against private originals in launch order", async () => {
+  const output = directory;
+  const folder = join(output, identity.caseId);
+  await mkdir(folder);
+  const memory = {
+    limits: {
+      javaHeapMiB: null,
+      javaInitialHeapMiB: null,
+      javaCollector: null,
+    },
+  };
+  const turns = [];
+  const samples = [];
+  const evidence = { jdk, javaVmName, pins: [] };
+  const reopen = () => reopenLoadJvms(output, turns, samples, memory, evidence);
+  for (const sampleId of [
+    "java-cold-0",
+    "java-warm-0",
+    "source-java-cold-0",
+    "block-1-a-0",
+  ]) {
+    const id = { ...identity, sampleId };
+    const pid = 30 + turns.length;
+    turns.push({ slot: { ...id, engine: "java" } });
+    samples.push({
+      ...id,
+      status: "completed",
+      kind: "sample",
+      networkAttempts: 0,
+    });
+    const file = join(folder, sampleId + "-request.json");
+    const request = JSON.stringify({
+      ...id,
+      javaObservation: true,
+      performance: { sampleId },
+    });
+    await writeFile(file, request);
+    await writeFile(file + "." + pid + ".jvm.json", bytes(pid, { sampleId }));
+    const launch = javaWorkerObservation(file, { ...expected, sampleId });
+    launch.onWorkerClose(pid);
+    await launch.take(async (pin) => {
+      const retained = { pin, requestSha256: sha256(request) };
+      evidence.pins.push(retained);
+      await writeFile(
+        join(folder, sampleId + "-jvm-pin.json"),
+        JSON.stringify(retained),
+      );
+    });
+  }
+  expect(await reopen()).toStrictEqual([
+    settings,
+    settings,
+    settings,
+    settings,
+  ]);
+  evidence.pins.reverse();
+  await expect(reopen()).rejects.toThrow();
+  evidence.pins.reverse();
+  memory.limits.javaCollector = "G1";
+  await expect(reopen()).rejects.toThrow();
+  memory.limits.javaCollector = null;
+  await writeFile(join(folder, "java-warm-0-request.json"), "{}");
+  await expect(reopen()).rejects.toThrow(/Changed JVM request/);
 });

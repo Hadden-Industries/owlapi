@@ -6,6 +6,7 @@ import {
 } from "./block-observation.mjs";
 import { privateBlockReceipt, restoreBlockSample } from "./block-receipts.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import { reopenLoadJvms } from "../owlapi-reference/comparison-java-handoff.mjs";
 import { preserveControls } from "./comparison.mjs";
 import {
   blockContext,
@@ -102,6 +103,17 @@ export async function readBlock(paths, previousPaths = [], evidence) {
     series.set(caseId, { ...entry, ...result });
   }
   assert.equal(index, turns.length);
+  if (evidence && plan.comparisonMemory) {
+    const settings = await reopenLoadJvms(
+      evidence.output,
+      turns,
+      ordered,
+      plan.comparisonMemory,
+      evidence.javaEvidence,
+    );
+    for (const [i, row] of workers.entries())
+      assert.deepEqual(row.jvm, settings[i]);
+  }
   const { control, issues } = preserveControls(
     records.map((record) => ({
       ...record,

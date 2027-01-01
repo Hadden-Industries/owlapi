@@ -66,6 +66,7 @@ test("standalone blocks cannot opt into campaign or unprotected controls", async
 const windows = process.platform === "win32" ? test : test.skip;
 windows.each([
   ["standard", "direct-load", "PUBLIC_REGISTRY"],
+  [undefined, "direct-load", "PUBLIC_REGISTRY"],
   ["constrainedHost", "strict-first", "INSTALLED_CANDIDATE"],
 ])(
   "binds the ordinary %s %s launch to its own directory",
@@ -87,7 +88,27 @@ windows.each([
         const { original, subject, entries } = await verifyBlockLaunch(input);
         assert.equal(subject, mode);
         assert.equal(original.packed, packed);
-        assert.equal(original.envelope.name, envelopeName);
+        assert.equal(original.envelope?.name, envelopeName);
+        assert.equal(input.settings.envelopeName, envelopeName);
+        assert.equal(input.settings.memoryBudgetMiB, undefined);
+        assert.equal(
+          original.comparisonMemory.mode,
+          envelopeName ? "named" : "diagnostic",
+        );
+        if (!envelopeName) {
+          assert.deepEqual(original.requestedMemory, {
+            jobMiB: 3072,
+            nodeHeapMiB: 1536,
+            javaHeapMiB: null,
+          });
+          await assert.rejects(
+            verifyBlockLaunch({
+              ...input,
+              settings: { ...input.settings, memoryBudgetMiB: 3072 },
+            }),
+            /differs from the original request/,
+          );
+        }
         assert.equal(entries[0].definition.scenario, scenario);
         await assert.rejects(
           verifyBlockLaunch({ ...input, output: join(root, "different") }),

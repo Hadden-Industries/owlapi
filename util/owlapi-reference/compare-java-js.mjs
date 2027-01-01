@@ -39,6 +39,9 @@ import {
   measuresCampaign,
   usesJavaRdfLoad,
   selectComparisonEnvelope,
+  comparisonLoadSettings,
+  replayComparisonMemory,
+  resolveComparisonMemory,
 } from "./comparison-envelopes.mjs";
 import {
   ontologyTimePosition,
@@ -78,9 +81,15 @@ import {
   comparisonJavaTools,
   compileComparisonOracle,
   executeComparisonProcess,
+  ontologyRequestBytes,
   oracleLockPath,
   oracleVersion,
 } from "./comparison-oracle.mjs";
+import {
+  javaLoadExpected,
+  javaWorkerObservation,
+  reopenLoadJvms,
+} from "./comparison-java-handoff.mjs";
 import {
   isolatedLoadReport,
   hasMemoryCheckpoints,
@@ -1134,8 +1143,25 @@ export function publicLoadSampler({
 }) {
   const { caseId, executionId } = jsRequest;
   const isolated = environment.isolatedLoad;
-  return async (slot) => {
+  return async (slot, retainJvm) => {
     const { engine, mode, sampleId: name, protocol: sampling } = slot;
+    const memory = block && engine === "java" && environment.comparisonMemory;
+    let observer, javaRequest;
+    if (memory) {
+      assert.ok(environment.measurement);
+      assert.equal(typeof retainJvm, "function");
+      assert.equal(slot.caseId, caseId);
+      observer = javaWorkerObservation(
+        join(directory, name + "-request.json"),
+        javaLoadExpected(
+          slot,
+          executionId,
+          memory,
+          java.identity.jdk,
+          java.javaVmName,
+        ),
+      );
+    }
     let subject = jsRequest;
     if (slot.variant) {
       const baseline =
@@ -1182,11 +1208,13 @@ export function publicLoadSampler({
           options: { cwd: directory },
         };
       } else {
-        worker = await java.performanceWorker(
-          { ...nativeRequest, performance },
-          directory,
-          name,
-        );
+        javaRequest = {
+          ...nativeRequest,
+          performance,
+          ...(observer && { javaObservation: true }),
+        };
+        worker = await java.performanceWorker(javaRequest, directory, name);
+        if (observer) worker.onWorkerClose = observer.onWorkerClose;
       }
       result = await measureComparisonWorker(
         worker,
@@ -1211,6 +1239,31 @@ export function publicLoadSampler({
     }
     if (environment.measurement) {
       result.workerWindow = { startedAtMs, finishedAtMs: Date.now() };
+      // Evidence failures must escape the worker-error conversion. Never
+      // include file verification in the observed process window.
+      if (observer && result.status === "completed") {
+        const bytes = await readFile(join(directory, name + "-request.json"));
+        assert.ok(
+          bytes.equals(ontologyRequestBytes(javaRequest)),
+          "Changed JVM request",
+        );
+        const requestSha256 = sha256(bytes);
+        let retained;
+        const settings = await observer.take(async (pin) => {
+          retained = { pin, requestSha256 };
+          await publishComparisonJson(
+            directory,
+            name + "-jvm-pin.json",
+            retained,
+          );
+        });
+        retainJvm(
+          retained,
+          result.kind === "sample" && result.networkAttempts === 0
+            ? settings
+            : undefined,
+        );
+      }
       await publishComparisonJson(directory, name + "-observed.json", {
         ...blockLaunchReceipt(result),
         caseId,
@@ -2056,6 +2109,20 @@ export async function readLegacyBlockView(
   assert.ok(launch.toolchain, "Missing comparison toolchain");
   delete launch.toolchain;
   assert.deepEqual(launch, start, "Changed private measurement plan");
+  assert.deepEqual(plan.comparisonMemory, start.comparisonMemory);
+  if (plan.comparisonMemory) {
+    const { envelope, limits } = plan.comparisonMemory;
+    assert.deepEqual(start.envelope, envelope);
+    assert.deepEqual(protocols.envelope ?? null, envelope);
+    assert.deepEqual(start.requestedMemory, {
+      jobMiB: limits.windowsJobMiB,
+      nodeHeapMiB: limits.nodeHeapMiB,
+      javaHeapMiB: limits.javaHeapMiB,
+    });
+    assert.equal(protocols.windowsJobMemoryMiB, limits.windowsJobMiB);
+    assert.equal(protocols.nodeHeapMiB, limits.nodeHeapMiB);
+    assert.equal(protocols.javaHeapMiB, limits.javaHeapMiB ?? undefined);
+  }
   assert.ok(
     Array.isArray(samples) !== Array.isArray(attachments),
     "Expected one private handoff",
@@ -2070,6 +2137,8 @@ export async function readLegacyBlockView(
     );
   }
   const replay = await readBlock(paths, previousPaths, {
+    output,
+    javaEvidence: retained.javaEvidence,
     originals: samples,
     attachments,
     launches,
@@ -2171,6 +2240,7 @@ export async function readLegacyBlockView(
     };
     views.push({
       ...identity,
+      ...(plan.comparisonMemory && { budget: { status: "unassessed" } }),
       ...(javaOwner && { javaOwner }),
       performance,
       verdict: caseVerdict(definition, measurements, js, native, performance),
@@ -2619,6 +2689,8 @@ async function verifyLaunchSelection(
           comparisonIdentity(selection.sourceTiming) ||
         comparisonIdentity({ ...selection, toolchain: plan.toolchain }) !==
           comparisonIdentity(plan))) ||
+    comparisonIdentity(plan.comparisonMemory ?? null) !==
+      comparisonIdentity(selection.comparisonMemory ?? null) ||
     plan.launchId !== selection.launchId ||
     plan.reservedHost !== selection.reservedHost ||
     plan.backgroundCpuLimit !== selection.backgroundCpuLimit ||
@@ -3228,6 +3300,8 @@ async function verifyComparison(entries, measurements, options) {
             js: outerSamples.js,
             java: outerSamples.java,
             comparable:
+              Boolean(options.envelopeName) &&
+              options.envelopeName === options.envelope?.name &&
               sourceReport.comparison.coldComplete &&
               plan?.protectedJob &&
               admitsFixedReserve(
@@ -3951,12 +4025,16 @@ export async function runProtectedBlock(input, publish) {
         await import("../performance/block-host.mjs");
       const { subject } = await verifyBlockLaunch({
         request: selection.request,
+        settings: environment,
         environment: selected,
         output,
       });
       if (campaign) assert.notEqual(selection.mode, "PUBLIC_REGISTRY");
       else assert.equal(subject, selection.mode);
-      checkBlockAdmission(await nativeHostObservations(output), start.envelope);
+      checkBlockAdmission(
+        await nativeHostObservations(output),
+        start.envelope ?? start.comparisonMemory.limits,
+      );
       selected.localSeeds = new Map(selected.localSeeds);
       const options = await campaignEnvironment(
         selection.request,
@@ -4031,7 +4109,15 @@ async function prepareBlockWorkload(block, attempt, options, java, confirm) {
   );
   const { environment, observations, pins } = workload;
   const samples = [];
-  block.retain({ executionId, manifestSha256, binding, pins, samples });
+  const javaPins = [];
+  block.retain({
+    executionId,
+    manifestSha256,
+    binding,
+    pins,
+    samples,
+    javaPins,
+  });
   const samplers = observations.map(({ caseId, jsRequest, nativeRequest }) =>
     publicLoadSampler({
       directory: join(options.outputDirectory, caseId),
@@ -4050,7 +4136,7 @@ async function prepareBlockWorkload(block, attempt, options, java, confirm) {
   return {
     block: frozenSnapshot(workload.block),
     environment,
-    async sample(entry, slot, turn) {
+    async sample(entry, slot, turn, setJvm) {
       const index = entry.n - 1;
       if (
         observations[index]?.caseId !== entry.caseId ||
@@ -4059,7 +4145,10 @@ async function prepareBlockWorkload(block, attempt, options, java, confirm) {
         (turn.role === "baseline" && !binding.installations[2])
       )
         throw Error("Changed comparison worker selection");
-      const sample = await samplers[index](slot);
+      const sample = await samplers[index](slot, (pin, settings) => {
+        javaPins.push(pin);
+        setJvm(settings);
+      });
       samples.push(frozenSnapshot(sample));
       return sample;
     },
@@ -4189,15 +4278,25 @@ export async function selectIsolatedInvocation(request, settings) {
           definition.oracle?.kind !== "pinned-source",
       ),
   );
-  const options = await selectComparisonEnvelope(
+  const memory = await resolveComparisonMemory(
+    request,
     settings,
     entries.map(({ input }) => input.id),
   );
-  assert.ok(["standard", "constrainedHost"].includes(options.envelope.name));
+  assert.equal(memory.protocol, "isolated");
+  const options = { ...settings, ...comparisonLoadSettings(memory) };
   const performanceProtocol = measurementProtocol(options);
   assert.equal(Object.keys(performanceProtocol).length, 3);
   const { checkIsolatedSize } = await import("../performance/records.mjs");
-  checkIsolatedSize(entries.length, performanceProtocol.coldSamples);
+  checkIsolatedSize(
+    entries.length,
+    performanceProtocol.coldSamples,
+    undefined,
+    {
+      comparisonMemory: memory,
+      engine: isolatedLoad.engines.includes("java") ? "java" : "javascript",
+    },
+  );
   const roster = measurementRoster(entries, {
     isolatedLoad,
     performanceProtocol,
@@ -4225,9 +4324,10 @@ async function isolatedLaunch(binding) {
     requestedMemory: {
       jobMiB: options.memoryBudgetMiB,
       nodeHeapMiB: options.nodeHeapMiB,
-      javaHeapMiB: options.javaHeapMiB,
+      javaHeapMiB: options.javaHeapMiB ?? null,
     },
-    envelope: options.envelope,
+    envelope: options.envelope ?? null,
+    comparisonMemory: options.comparisonMemory,
     isolatedLoad,
     roster,
     method,
@@ -4301,9 +4401,13 @@ async function admitIsolated(binding, environment, prepare) {
   delete expected.launchId;
   async function checkLaunch() {
     await checkHarness(method);
-    assert.ok(
-      jsonEquals(await verifyMeasurementStart(output, expected), start),
-      "Changed isolated launch",
+    const original = await verifyMeasurementStart(output, expected);
+    assert.ok(jsonEquals(original, start), "Changed isolated launch");
+    await replayComparisonMemory(
+      original.comparisonMemory,
+      binding.request,
+      binding.settings,
+      entries.map(({ input }) => input.id),
     );
     if (installation) await checkIsolatedSubject(installation);
   }
@@ -4324,11 +4428,16 @@ async function admitIsolated(binding, environment, prepare) {
     oracle = await verifyCompiledOracle(output, options, true);
     if (prepare) {
       assert.deepEqual(oracle.identity, java.identity);
+      assert.equal(oracle.javaVmName, java.javaVmName);
       assert.equal(oracle.manifestSha256, java.helperBuild.manifestSha256);
     }
     const { jdk, harnessDigests, ...release } = oracle.identity;
     assert.ok(harnessDigests.length);
-    nativeIdentity = releasedJavaIdentity(options, release, jdk);
+    nativeIdentity = releasedJavaIdentity(
+      { javaHeapMiB: start.requestedMemory.javaHeapMiB },
+      release,
+      jdk,
+    );
   }
   const participants = isolatedLoad.engines.map((engine, i) => ({
     engine,
@@ -4406,6 +4515,8 @@ async function admitIsolated(binding, environment, prepare) {
             jsonEquals(actual, {
               ...subject,
               performance: workerProtocol(slot, isolatedLoad),
+              ...(slot.engine === "java" &&
+                start.comparisonMemory && { javaObservation: true }),
             }),
             "Changed isolated worker request",
           );
@@ -4445,16 +4556,24 @@ async function protectedIsolatedWorker(block, request, environment, publish) {
   const { runIsolatedController } =
     await import("../performance/isolated-trial.mjs");
   const samples = [];
+  const javaPins = [];
   let executionId;
   await runIsolatedController(
     options,
     grant,
-    (result) => publish({ result, samples, executionId }),
+    (result) => publish({ result, samples, executionId, javaPins }),
     async (host) => {
-      checkBlockAdmission(await nativeHostObservations(output), start.envelope);
+      checkBlockAdmission(
+        await nativeHostObservations(output),
+        start.envelope ?? start.comparisonMemory.limits,
+      );
       const admitted = await admitIsolated(binding, host.environment, true);
       executionId = admitted.attempt.executionId;
-      return { ...admitted, retain: (sample) => samples.push(sample) };
+      return {
+        ...admitted,
+        retain: (sample) => samples.push(sample),
+        retainJava: (pin) => javaPins.push(pin),
+      };
     },
     publicLoadSampler,
   );
@@ -4483,6 +4602,7 @@ export function isolatedOutcomes(start, executionId, samples) {
   }
   return required.map((caseId) => ({
     caseId,
+    ...(start.comparisonMemory && { budget: { status: "unassessed" } }),
     ...isolatedLoadReport(
       groups.get(caseId),
       { ...isolatedLoad, coldSamples: requestedProtocol.coldSamples },
@@ -4526,6 +4646,13 @@ async function drainIsolated(binding, reply) {
     false,
   );
   assert.equal(executionId, attempt.executionId);
+  if (start.comparisonMemory && attempt.oracle) {
+    input.javaEvidence = {
+      jdk: attempt.oracle.identity.jdk,
+      javaVmName: attempt.oracle.javaVmName,
+      pins: reply.javaPins,
+    };
+  } else assert.equal(reply.javaPins?.length ?? 0, 0);
   const measurement = assessCampaignMeasurement({
     executionId,
     plan: start,
@@ -4673,6 +4800,7 @@ export async function measureProtectedIsolated(
         const record = await readRun(path);
         assert.equal(record.run.run, binding.runs[i]);
         assert.equal(record.run.launch, comparisonIdentity(start));
+        assert.deepEqual(record.plan.comparisonMemory, start.comparisonMemory);
         assert.deepEqual(record.end, pin.end);
       }
       return { executionId: reply.executionId, paths, cases, measurement };
@@ -5617,7 +5745,7 @@ async function measureProtectedBlock(request, environment, output, owner) {
         );
       },
       nativeHostObservations,
-      async (retained, { pins, samples, manifestSha256 }) => {
+      async (retained, { pins, samples, manifestSha256, javaPins }) => {
         const original = await campaignEnvironment(
           { ...request, action: "verify" },
           environment,
@@ -5651,7 +5779,25 @@ async function measureProtectedBlock(request, environment, output, owner) {
           blockLaunchReceipt,
         );
         await admitted.verify();
+        const { block } = admitted;
+        const { blockDispatch } = await import("../performance/records.mjs");
+        let javaEvidence;
+        if (block.plan.comparisonMemory && block.plan.engine === "mixed")
+          javaEvidence = {
+            jdk: retained.attempt.oracle.jdk,
+            javaVmName: admitted.javaVmName,
+            pins: javaPins,
+          };
+        else assert.equal(javaPins?.length ?? 0, 0);
+        const jvm = await reopenLoadJvms(
+          output,
+          blockDispatch(block.plan, block.cases),
+          samples,
+          block.plan.comparisonMemory,
+          javaEvidence,
+        );
         evidence = {
+          javaEvidence,
           output,
           start,
           attempt: retained.attempt,
@@ -5662,11 +5808,12 @@ async function measureProtectedBlock(request, environment, output, owner) {
           entries: selection.entries,
           launches,
         };
-        return { block: admitted.block, samples, previous: [] };
+        return { block, samples, jvm, previous: [] };
       },
     );
     const paths = await measureBlock({
       request,
+      settings: invocation.environment,
       environment,
       output,
       ...handoff,
@@ -6168,7 +6315,12 @@ export async function runComparisonWorker(mode, path) {
     assert.ok(mode !== "--node-heap-comparison");
     const { verifyBlockLaunch } = await import("../performance/block-host.mjs");
     const { output } = comparisonCampaignPaths(environment, repository);
-    await verifyBlockLaunch({ request, environment, output });
+    await verifyBlockLaunch({
+      request,
+      settings: block.environment,
+      environment,
+      output,
+    });
     assert.deepEqual(block.request, request);
     assert.deepEqual(block.start, environment.measurement);
     assert.equal(block.dispatch.launch, comparisonIdentity(block.start));

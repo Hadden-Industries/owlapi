@@ -10,7 +10,8 @@ import {
 } from "./block-host.mjs";
 import {
   measuresCampaign,
-  selectComparisonEnvelope,
+  comparisonLoadSettings,
+  resolveComparisonMemory,
   usesJavaRdfLoad,
 } from "../owlapi-reference/comparison-envelopes.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
@@ -148,32 +149,33 @@ async function withLaunch(scenario, kind, check) {
       measurements: ["performance"],
       ...(special && { suite: "paired-corpus", jsPerformanceOnly: true }),
     };
-    const environment = await selectComparisonEnvelope(
-      {
-        outputDirectory: output,
-        measurementHostPath: join(output, "host-observations.jsonl"),
-        backgroundCpuLimit: "off",
-        ...(special
-          ? { campaignDirectory: output, envelopeName: "javaRdfLoad" }
-          : kind === "registry"
-            ? {
-                registryVersion: PACKAGE_VERSION,
-                envelopeName: "constrainedHost",
-              }
-            : {
-                candidateDirectory: join(output, "packed"),
-                privateCache: output,
-                offline: true,
-                envelopeName: "standard",
-              }),
-      },
-      [request.input],
-    );
+    const settings = {
+      outputDirectory: output,
+      measurementHostPath: join(output, "host-observations.jsonl"),
+      backgroundCpuLimit: "off",
+      ...(special
+        ? { campaignDirectory: output, envelopeName: "javaRdfLoad" }
+        : kind === "registry"
+          ? {
+              registryVersion: PACKAGE_VERSION,
+              envelopeName: "constrainedHost",
+            }
+          : {
+              candidateDirectory: join(output, "packed"),
+              privateCache: output,
+              offline: true,
+              ...(kind !== "default" && { envelopeName: "standard" }),
+            }),
+    };
+    const memory = await resolveComparisonMemory(request, settings, [
+      request.input,
+    ]);
+    const environment = { ...settings, ...comparisonLoadSettings(memory) };
     const expected = earlyMeasurementPlan(request, environment);
     const plan = { ...expected, launchId: randomUUID() };
     environment.expectedMeasurement = expected;
     environment.measurement = plan;
-    const origin = { request, environment, output };
+    const origin = { request, settings, environment, output };
     const path = join(output, "measurement-start.json");
     await expect(verifyBlockLaunch(origin)).rejects.toThrow(/ENOENT/);
     await writeFile(
@@ -185,6 +187,20 @@ async function withLaunch(scenario, kind, check) {
     const result = await verifyBlockLaunch(origin);
     expect(result.original).toEqual(plan);
     expect(result.entries[0].definition.scenario).toBe(scenario);
+    expect(result.original.comparisonMemory).toStrictEqual(memory);
+    // Explicitly restating a default changes intent even at equal limits.
+    await expect(
+      verifyBlockLaunch({
+        ...origin,
+        settings: { ...settings, nodeHeapMiB: environment.nodeHeapMiB },
+      }),
+    ).rejects.toThrow(/differs from the original request/);
+    await expect(
+      verifyBlockLaunch({
+        ...origin,
+        environment: { ...environment, javaCollector: "Serial" },
+      }),
+    ).rejects.toThrow();
     await check(origin, result);
     const other = { ...plan, launchId: randomUUID() };
     await writeFile(
@@ -199,6 +215,7 @@ async function withLaunch(scenario, kind, check) {
 
 windows.each([
   ["direct-load", "packed"],
+  ["direct-load", "default"],
   ["strict-first", "packed"],
   ["direct-load", "registry"],
   ["strict-first", "registry"],

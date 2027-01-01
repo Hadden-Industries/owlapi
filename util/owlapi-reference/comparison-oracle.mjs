@@ -516,7 +516,20 @@ export async function verifyCompiledOracle(
   pin = false,
 ) {
   const cache = oracleCache(environment);
-  if (!cache || !environment.envelope) throw Error("Missing comparison build");
+  if (!cache) throw Error("Missing comparison build");
+  if (!environment.envelope) {
+    if (!environment.comparisonMemory) throw Error("Missing comparison build");
+    const { assertComparisonMemory } =
+      await import("./comparison-envelopes.mjs");
+    const memory = assertComparisonMemory(environment.comparisonMemory);
+    if (
+      memory.mode !== "diagnostic" ||
+      !["ontology", "isolated"].includes(memory.protocol)
+    )
+      throw Error("Missing comparison build");
+  }
+  const { defaultOntologyCompilerOptions } =
+    await import("./run-import-closure-contract.mjs");
   const classpath = await admitReleasedClasspath(environment);
   const { jdk } = comparisonJavaTools(environment, directory);
   const locked = await readFile(
@@ -528,7 +541,7 @@ export async function verifyCompiledOracle(
   const descriptor = await javaHelperDescriptor({
     ...oracleProgram(),
     compilerIdentity: jdk.identity,
-    compilerOptions: oracleFlags(environment),
+    compilerOptions: oracleFlags(environment) ?? defaultOntologyCompilerOptions,
     classpathEntries: classpath.jars,
   });
   const key = computeJavaHelperBuildKey(descriptor);
@@ -549,7 +562,17 @@ export async function verifyCompiledOracle(
     jdk: jdk.identity,
     harnessDigests: await oracleDigests(),
   };
-  return pin ? { identity, manifestSha256: build.manifestSha256 } : identity;
+  if (!pin) return identity;
+  return {
+    identity,
+    manifestSha256: build.manifestSha256,
+    ...(environment.comparisonMemory && { javaVmName: jdk.javaVmName }),
+  };
+}
+
+/** Preserve the native request's original field order and terminating LF. */
+export function ontologyRequestBytes(request) {
+  return Buffer.from(JSON.stringify(request) + "\n");
 }
 
 /** Compile the ontology oracle and prepare fresh per-case JVM invocations. */
@@ -590,7 +613,7 @@ export async function compileComparisonOracle(
     const requestPath = join(caseDirectory, `${name}-request.json`);
     const resultPath = join(caseDirectory, `${name}-result.pending`);
     const argumentFile = join(caseDirectory, `${name}-java.args`);
-    await writeFile(requestPath, JSON.stringify(request) + "\n", {
+    await writeFile(requestPath, ontologyRequestBytes(request), {
       flag: "wx",
     });
     return compiledWorker({
@@ -637,6 +660,7 @@ export async function compileComparisonOracle(
       buildKey: compilation.buildKey ?? null,
       manifestSha256: compilation.manifestSha256 ?? null,
     },
+    javaVmName: jdk.javaVmName,
     performanceWorker: invocation,
     async run(request, caseDirectory) {
       const worker = await invocation(request, caseDirectory, "native");

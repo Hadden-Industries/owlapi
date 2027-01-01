@@ -1,4 +1,10 @@
 /** Exercise the run formats against isolated files, including real process exits. */
+import {
+  completeJvm,
+  javaVmName,
+  jdk,
+} from "../../test/comparison-jvm-fixture.mjs";
+import { javaWorkerObservation } from "../owlapi-reference/comparison-java-handoff.mjs";
 import { isolatedLoadReport } from "../owlapi-reference/comparison-performance.mjs";
 import { boundMemoryProtocol } from "./block-observation.mjs";
 import { benchmarkComparisonCases } from "../owlapi-reference/comparison-benchmarks.mjs";
@@ -7935,7 +7941,8 @@ async function isolatedTrialFixture(engines = ["js", "java"]) {
     start: {
       platform: "win32",
       protectedJob: true,
-      envelope: { name: plan.envelope },
+      envelope: null,
+      comparisonMemory: diagnosticMemory("isolated"),
       requestedMemory: { nodeHeapMiB: 2048, javaHeapMiB: 2048, jobMiB: 4096 },
       measurementScope: "manager-load",
       sourceTiming: null,
@@ -7944,10 +7951,12 @@ async function isolatedTrialFixture(engines = ["js", "java"]) {
       roster: order.map((sampleId) => ({ caseId: cases[0].caseId, sampleId })),
     },
   };
+  if (engines.includes("java"))
+    input.javaEvidence = { jdk, javaVmName, pins: [] };
   const samples = [];
   const workload = {
     verify: jest.fn(async () => {}),
-    async sample(n, slot) {
+    async sample(n, slot, setJvm) {
       expect(n).toBe(1);
       expect(slot.sampleId).toBe(order[samples.length]);
       const fixture = fixtures[engines.indexOf(slot.engine)];
@@ -7956,6 +7965,40 @@ async function isolatedTrialFixture(engines = ["js", "java"]) {
         Number(slot.sampleId.at(-1)),
       );
       const start = 100 + 2 * samples.length;
+      if (slot.engine === "java") {
+        const { caseId, executionId, sampleId } = sample;
+        const prefix = join(output, caseId, sampleId);
+        const file = prefix + "-request.json";
+        const request = JSON.stringify({
+          caseId,
+          executionId,
+          performance: { sampleId },
+          javaObservation: true,
+        });
+        writeFileSync(file, request);
+        const observer = javaWorkerObservation(file, {
+          caseId,
+          executionId,
+          sampleId,
+          jdk,
+          javaVmName,
+          javaHeapMiB: 2048,
+        });
+        await completeJvm(
+          file,
+          sample,
+          observer.onWorkerClose,
+          samples.length + 300,
+          2048,
+        );
+        setJvm(
+          await observer.take((pin) => {
+            const retained = { pin, requestSha256: digest(request) };
+            input.javaEvidence.pins.push(retained);
+            writeFileSync(prefix + "-jvm-pin.json", JSON.stringify(retained));
+          }),
+        );
+      }
       sample.workerWindow = { startedAtMs: start, finishedAtMs: start + 1 };
       if (isolatedLoad.allocationProfile) {
         for (const suffix of ["-load.heapprofile", ".heapprofile"]) {

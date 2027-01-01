@@ -166,6 +166,9 @@ export function earlyMeasurementPlan(request, environment) {
       comparisonCampaignPaths(environment, repository).output ?? "",
     ),
     envelope: environment.envelope ?? null,
+    ...(environment.comparisonMemory && {
+      comparisonMemory: environment.comparisonMemory,
+    }),
     requestedMemory: {
       jobMiB: environment.memoryBudgetMiB ?? null,
       nodeHeapMiB: environment.nodeHeapMiB ?? null,
@@ -433,6 +436,10 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
         javaHeapMiB: environment.javaHeapMiB ?? null,
       }) ||
       !isDeepStrictEqual(original.envelope, environment.envelope) ||
+      !isDeepStrictEqual(
+        original.comparisonMemory,
+        environment.comparisonMemory,
+      ) ||
       original.balancedSha256 !==
         (environment.envelope.name === "javaRdfLoad"
           ? comparisonIdentity(attempt.protocols.balanced)

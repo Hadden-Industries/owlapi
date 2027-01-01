@@ -1115,6 +1115,7 @@ export function reconcileBlock(request, result) {
 export async function measureBlock({
   lockPath,
   request,
+  settings,
   environment,
   output,
   dispatch,
@@ -1124,6 +1125,7 @@ export async function measureBlock({
   const origin = usesJavaRdfLoad(request, environment)
     ? { ...snapshotCampaign(request, environment), output }
     : structuredClone({ request, environment, output });
+  origin.settings = structuredClone(settings);
   assert.equal(origin.environment.measurement.protectedJob, true);
   assert.equal(origin.environment.measurement.platform, "win32");
   assert.ok(
@@ -1159,18 +1161,18 @@ export async function measureBlock({
       reserve,
     })),
     originals.previous,
-    blockReadings(headers, expected.turns, originals.samples),
+    blockReadings(headers, expected.turns, originals.samples, originals.jvm),
   );
 }
 
 /** Project independent native receipts through the same slot validation
  * before comparing them to the complete physical prefixes. */
-export function blockReadings(headers, turns, samples) {
+export function blockReadings(headers, turns, samples, jvm = []) {
   assert.equal(samples.length, turns.length);
   let finish = 0;
   return turns.map((turn, i) => {
     const header = headers.find(({ run }) => run.role === turn.role);
-    const row = blockWorker(header, turn.n, samples[i], finish, turns);
+    const row = blockWorker(header, turn.n, samples[i], finish, turns, jvm[i]);
     finish = samples[i].workerWindow.finishedAtMs;
     return row;
   });
@@ -1289,11 +1291,19 @@ export async function runBlockProtocol(
             ({ header }) => header.run.role === turn.role,
           );
           writer.beforeLaunch(entry.n, undefined, turn.n);
+          let jvm;
           const observed = structuredClone(
-            await sample(structuredClone(entry), slot, structuredClone(turn)),
+            await sample(
+              structuredClone(entry),
+              slot,
+              structuredClone(turn),
+              (value) => {
+                jvm = structuredClone(value);
+              },
+            ),
           );
           assert.ok(jsonEquals(slot, turn.slot), "Changed treatment slot");
-          const row = blockWorker(header, turn.n, observed, finish, turns);
+          const row = blockWorker(header, turn.n, observed, finish, turns, jvm);
           await writer.append(row);
           finish = observed.workerWindow.finishedAtMs;
           index++;

@@ -63,6 +63,7 @@ export function protectedHandoff(input, output, launch, readHost, reconstruct) {
             pins,
             samples,
             manifestSha256,
+            ...(reply.javaPins && { javaPins: reply.javaPins }),
           });
         }
       }
@@ -300,7 +301,7 @@ async function collect(paths, previousPaths, output, physicalBytes) {
   };
 }
 
-function metadata({ pins, entries, manifestSha256 }) {
+function metadata({ pins, entries, manifestSha256, javaEvidence }) {
   assert.match(manifestSha256, hex);
   const witnesses = entries.map(({ functionalWitnessLimit: limit }) => {
     assert.ok(
@@ -310,7 +311,12 @@ function metadata({ pins, entries, manifestSha256 }) {
   });
   const typed = pins.map(semanticPins);
   same(pins, typed);
-  return { manifestSha256, witnesses, pins: typed };
+  return {
+    manifestSha256,
+    witnesses,
+    pins: typed,
+    ...(javaEvidence && { javaEvidence }),
+  };
 }
 
 // Only the comparison command supplies the readers. Keep the
@@ -338,6 +344,8 @@ export async function archiveBlock(
   const { attachments } = await readBlock(paths, previousPaths, {
     originals: samples,
     launches: retained.launches,
+    output,
+    javaEvidence: retained.javaEvidence,
   });
   assert.ok(Array.isArray(attachments));
   const data = {
@@ -403,6 +411,7 @@ export async function reopenBlock(
     pins,
     entries,
     manifestSha256,
+    javaEvidence: data.javaEvidence,
     attachments,
   };
   same(data, { schemaVersion: 1, link, ...metadata(retained), attachments });

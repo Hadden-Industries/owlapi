@@ -13,7 +13,8 @@ import {
 import { comparisonCases } from "../owlapi-reference/comparison-cases.mjs";
 import {
   measuresCampaign,
-  selectComparisonEnvelope,
+  comparisonLoadSettings,
+  replayComparisonMemory,
   usesJavaRdfLoad,
 } from "../owlapi-reference/comparison-envelopes.mjs";
 import {
@@ -197,7 +198,9 @@ export function publicBlockSelection(request, environment) {
 /** The packed flag alone cannot distinguish registry from checkout. */
 function checkStandaloneLaunch(request, environment, mode, output) {
   assert.ok(
-    ["standard", "constrainedHost"].includes(environment.envelope.name),
+    [undefined, "standard", "constrainedHost"].includes(
+      environment.envelope?.name,
+    ),
   );
   assert.ok([undefined, "manager-load"].includes(environment.loadClock));
   assert.equal(request.sourceTransport, undefined);
@@ -231,7 +234,12 @@ function checkStandaloneLaunch(request, environment, mode, output) {
 }
 
 /** Check the owner selection before granting a Job and again after exit. */
-export async function verifyBlockLaunch({ request, environment, output }) {
+export async function verifyBlockLaunch({
+  request,
+  settings,
+  environment,
+  output,
+}) {
   assert.ok(isAbsolute(output));
   assert.equal(comparisonCampaignPaths(environment, repository).output, output);
   assert.equal(
@@ -255,11 +263,23 @@ export async function verifyBlockLaunch({ request, environment, output }) {
   const original = await verifyMeasurementStart(output, expected);
   same(environment.measurement, original);
 
-  const selected = await selectComparisonEnvelope(
-    environment,
+  // Original options come from the invocation, never from the expanded
+  // child settings or the retained record's own requested values.
+  const memory = await replayComparisonMemory(
+    original.comparisonMemory,
+    request,
+    settings,
     entries.map(({ input }) => input.id),
   );
-  same(original.envelope, selected.envelope);
+  assert.equal(memory.protocol, "ontology");
+  const selected = comparisonLoadSettings(memory);
+  same(environment.comparisonMemory, memory);
+  same(original.envelope, memory.envelope);
+  if (selected.envelope) same(environment.envelope, selected.envelope);
+  else assert.equal(environment.envelope, undefined);
+  assert.equal(environment.envelopeName, settings.envelopeName);
+  assert.equal(environment.balancedKind, settings.balancedKind);
+  assert.equal(environment.comparisonBudget, undefined);
   for (const key of [
     "memoryBudgetMiB",
     "nodeHeapMiB",
@@ -272,14 +292,19 @@ export async function verifyBlockLaunch({ request, environment, output }) {
   return { entries, selected, original, subject };
 }
 
-async function launchEvidence(block, request, environment, output) {
+async function launchEvidence(block, request, settings, environment, output) {
   const { entries, selected, original, subject } = await verifyBlockLaunch({
     request,
+    settings,
     environment,
     output,
   });
   assert.equal(block.dispatch.launch, comparisonIdentity(original));
-  assert.equal(block.plan.envelope, selected.envelope.name);
+  same(block.plan.comparisonMemory, selected.comparisonMemory);
+  assert.equal(
+    block.plan.envelope,
+    selected.comparisonMemory.envelopeName ?? "comparisonJob",
+  );
   const { schemaVersion, executionId, required, ...inputs } = JSON.parse(
     await readFile(join(output, "attempt.json"), "utf8"),
   );
@@ -317,7 +342,7 @@ async function launchEvidence(block, request, environment, output) {
   assert.ok(!protocols.isolatedLoad);
   const plan = protocols.measurement;
   assertMeasurementEnvelope(protocols, selected.envelope);
-  same(protocols.envelope, selected.envelope);
+  same(protocols.envelope ?? null, selected.comparisonMemory.envelope);
   same(plan, {
     ...original,
     toolchain: campaignToolchain(
@@ -381,7 +406,7 @@ export function checkBlockSeal(
   same(host, seal);
   const admission = checkBlockTelemetry(
     observations,
-    measurement.envelope,
+    measurement.envelope ?? measurement.comparisonMemory.limits,
     physicalBytes,
   );
   return { admission, telemetry: seal.sha256 };
@@ -394,7 +419,7 @@ export function checkBlockSeal(
  * process state. commitDrainedRuns rechecks the exact prefixes before seal. */
 export async function inspectBlockHost(
   input,
-  { request, environment, output, binding },
+  { request, settings, environment, output, binding },
 ) {
   const block = structuredClone(input);
   const { plan, cases, dispatch, directory, installations } = block;
@@ -403,6 +428,7 @@ export async function inspectBlockHost(
   const { executionId, plan: measurement } = await launchEvidence(
     block,
     request,
+    settings,
     environment,
     output,
   );

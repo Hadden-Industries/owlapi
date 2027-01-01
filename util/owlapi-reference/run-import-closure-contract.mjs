@@ -631,6 +631,10 @@ const requireSuccessfulCompilation = (execution, stage) => {
 
 const DEFAULT_LAUNCHER_COMPILER_FLAGS = Object.freeze(["-encoding", "UTF-8"]);
 const DEFAULT_ORACLE_COMPILER_FLAGS = Object.freeze(["-encoding", "UTF-8"]);
+export const defaultOntologyCompilerOptions = Object.freeze({
+  launcher: DEFAULT_LAUNCHER_COMPILER_FLAGS,
+  oracles: DEFAULT_ORACLE_COMPILER_FLAGS,
+});
 
 const compileOraclesDirectly = async (
   referenceEnvironment,

@@ -74,6 +74,59 @@ test.each(["direct-load", "strict-first"])(
   },
 );
 
+test.each([
+  [{}, null, 3072],
+  [{ memoryBudgetMiB: 2304, nodeHeapMiB: 1536, javaHeapMiB: 1024 }, 1024, 2304],
+])("keeps the original private Job options %p", async (flags, heap, job) => {
+  const selection = await selectBlock(request, {
+    candidateDirectory: environment.candidateDirectory,
+    ...flags,
+  });
+  const { environment: child, expectedMeasurement: start } = selection;
+  expect(start.envelope).toBeNull();
+  expect(start.requestedMemory).toStrictEqual({
+    jobMiB: job,
+    nodeHeapMiB: 1536,
+    javaHeapMiB: heap,
+  });
+  expect(start.comparisonMemory).toMatchObject({
+    mode: "diagnostic",
+    protocol: "ontology",
+    envelopeName: null,
+    requestedMemory: {
+      jobMiB: flags.memoryBudgetMiB ?? null,
+      nodeHeapMiB: flags.nodeHeapMiB ?? null,
+      javaHeapMiB: heap,
+    },
+  });
+  expect(child.comparisonMemory).toStrictEqual(start.comparisonMemory);
+  expect(child.javaHeapMiB).toBe(heap ?? undefined);
+  for (const key of ["javaCollector", "javaInitialHeapMiB", "comparisonBudget"])
+    expect(child).not.toHaveProperty(key);
+});
+
+test("implicit balanced settings keep their policy without a named claim", async () => {
+  const { expectedMeasurement: start } = await selectBlock(
+    { ...request, suite: "paired-corpus" },
+    {
+      candidateDirectory: environment.candidateDirectory,
+      campaignAttempt: "example",
+      balancedKind: "js-js",
+      balancedBlocks: 2,
+    },
+  );
+  expect(start.comparisonMemory).toMatchObject({
+    mode: "balanced",
+    envelopeName: null,
+    envelope: { name: "standard" },
+  });
+  expect(start.requestedMemory).toEqual({
+    jobMiB: 4096,
+    nodeHeapMiB: 2048,
+    javaHeapMiB: 2048,
+  });
+});
+
 test("JS-only timing does not schedule an oracle sample", async () => {
   const { expectedMeasurement } = await selectBlock(
     { ...request, suite: "paired-corpus", jsPerformanceOnly: true },
@@ -89,6 +142,7 @@ test.each([
   "balanced",
   "sourceTiming",
   "pilotClosure",
+  "comparisonMemory",
   "measurement",
   "envelope",
 ])("rejects a precomputed %s even with a valid input", async (field) => {

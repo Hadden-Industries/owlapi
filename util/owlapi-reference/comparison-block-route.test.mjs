@@ -1,3 +1,8 @@
+import {
+  completeJvm,
+  javaVmName,
+  jdk,
+} from "../../test/comparison-jvm-fixture.mjs";
 import { jest } from "@jest/globals";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
@@ -39,7 +44,7 @@ const identity = {
   jars: Array.from({ length: 64 }, (_, i) => i),
   version: oracle.oracleVersion,
   lockSha256: sha256(await readFile(oracle.oracleLockPath)),
-  jdk: { version: "fixture" },
+  jdk,
   harnessDigests: [sha256("harness")],
 };
 const observations = ({ memoryBudgetMiB, envelopeName }) =>
@@ -385,6 +390,7 @@ jest.unstable_mockModule("./comparison-oracle.mjs", () => ({
   verifyCompiledOracle: async () => {
     events.push(phase);
     return {
+      javaVmName,
       identity,
       manifestSha256:
         fault === "changed" && phase === "drained"
@@ -392,13 +398,14 @@ jest.unstable_mockModule("./comparison-oracle.mjs", () => ({
           : manifestSha256,
     };
   },
-  compileComparisonOracle: async () => ({
+  compileComparisonOracle: async (options) => ({
+    javaVmName,
     identity,
     helperBuild: { manifestSha256 },
     async performanceWorker(request, dir, name) {
       const path = join(dir, name + "-request.json");
-      await save(path, request);
-      return { args: [path, "unused"] };
+      await writeFile(path, JSON.stringify(request) + "\n");
+      return { args: [path, "unused"], options };
     },
     async run(request, dir) {
       events.push("java");
@@ -497,6 +504,17 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
     events.push(sampleId);
     const request = await read(command.args.at(-2));
     const java = sampleId.startsWith("java-");
+    if (java) {
+      expect(request.javaObservation).toBe(true);
+      await completeJvm(
+        command.args.at(-2),
+        { caseId, executionId, sampleId },
+        command.onWorkerClose,
+        events.length + 100,
+        command.options.javaHeapMiB,
+        command.options.javaInitialHeapMiB,
+      );
+    }
     if (!java)
       expect(request.consumerDirectory).toBe(
         join(
@@ -571,13 +589,16 @@ windows.each([
   "registry-interrupt",
   "registry-receipt",
   "packed",
+  "packed-default",
+  "packed-override",
 ])(
   "protected comparison joins native receipts and controller drain %s",
   async (problem) => {
     root = await mkdtemp(join(await realpath(tmpdir()), "block-route-"));
     events = [];
     phase = "job";
-    const packed = problem === "packed";
+    const packed = problem.startsWith("packed");
+    const diagnostic = problem.startsWith("packed-");
     const standalone = packed || problem.startsWith("registry");
     fault = problem === "registry-interrupt" ? "interrupt" : problem;
     scratch = [];
@@ -619,8 +640,10 @@ windows.each([
                   campaignAttempt: "fixture",
                   offline: true,
                 }),
-          envelopeName:
-            problem === "ok"
+          ...(problem === "packed-override" ? { javaHeapMiB: 896 } : {}),
+          envelopeName: diagnostic
+            ? undefined
+            : problem === "ok"
               ? "javaRdfLoad"
               : packed
                 ? "constrainedHost"
@@ -677,6 +700,8 @@ windows.each([
           reopenProtectedBlock(reply.runs, output, reply.pin);
         const view = await reopen();
         expect(view.eligible).toBe(false);
+        if (diagnostic)
+          expect(view.cases[0].budget).toEqual({ status: "unassessed" });
         expect(view.attachments).toHaveLength(packed ? 4 : 2);
         const path = join(output, "block-private.json");
         const bytes = await readFile(path);
@@ -708,6 +733,30 @@ windows.each([
           );
           fault = problem;
           const caseDir = join(output, view.cases[0].caseId);
+          if (packed) {
+            const { pins } = data.javaEvidence;
+            expect(pins.map(({ pin }) => pin.sampleId)).toEqual([
+              "java-cold-0",
+              "java-warm-0",
+            ]);
+            const file = join(
+              caseDir,
+              "java-cold-0-request.json." + pins[0].pin.pid + ".jvm.json",
+            );
+            const bytes = await readFile(file);
+            const receipt = JSON.parse(bytes.toString("utf8"));
+            expect(receipt.options).toStrictEqual(
+              diagnostic
+                ? problem === "packed-default"
+                  ? []
+                  : ["-Xmx896m"]
+                : ["-Xmx384m", "-Xms384m", "-XX:+UseG1GC"],
+            );
+            // Still valid G1 settings. Only the original pin detects the edit.
+            await save(file, { ...receipt, regionBytes: 2 * 1024 ** 2 });
+            await expect(reopen()).rejects.toThrow(/Changed private JVM/);
+            await writeFile(file, bytes);
+          } else expect(data.javaEvidence).toBeUndefined();
           for (const original of [
             join(caseDir, "js-model.ofn"),
             join(caseDir, "js-cold-0-observed.json"),

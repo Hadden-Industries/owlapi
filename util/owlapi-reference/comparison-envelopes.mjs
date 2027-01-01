@@ -91,6 +91,24 @@ export async function selectComparisonEnvelope(environment, inputs) {
   return selectEnvelope(environment, inputs, await readComparisonBudgets());
 }
 
+/** Project a resolved load onto the private launcher. Keep omitted flags
+ * absent across JSON transfer, including ordinary Java's ergonomic heap. */
+export function comparisonLoadSettings(comparisonMemory) {
+  const { envelope, limits, protocol } = comparisonMemory;
+  if (!["ontology", "isolated"].includes(protocol))
+    throw Error("Expected comparison load memory");
+  const { javaHeapMiB, javaInitialHeapMiB, javaCollector } = limits;
+  return {
+    comparisonMemory,
+    memoryBudgetMiB: limits.windowsJobMiB,
+    nodeHeapMiB: limits.nodeHeapMiB,
+    ...(envelope && { envelope }),
+    ...(javaHeapMiB !== null && { javaHeapMiB }),
+    ...(javaInitialHeapMiB !== null && { javaInitialHeapMiB }),
+    ...(javaCollector !== null && { javaCollector }),
+  };
+}
+
 /** Select limits for an independently verified subject. Historical source pins
  * are provenance, never permission to substitute the live measurement runtime. */
 export async function selectPreserveLoadEnvelope(request) {

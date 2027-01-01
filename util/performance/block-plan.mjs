@@ -14,7 +14,8 @@ import {
   currentHarnessIdentity,
 } from "../owlapi-reference/comparison-evidence.mjs";
 import {
-  selectComparisonEnvelope,
+  comparisonLoadSettings,
+  resolveComparisonMemory,
   usesJavaRdfLoad,
 } from "../owlapi-reference/comparison-envelopes.mjs";
 import {
@@ -79,24 +80,20 @@ export async function selectBlock(request, environment, replayBalancedPilot) {
     "registryMetadata",
     "jsPerformanceOnly",
     "comparisonBudget",
+    "comparisonMemory",
   ])
     assert.equal(environment[key], undefined, "Unexpected " + key);
   if (request.scenario === "strict-first") environment.timeoutMs ??= 240_000;
-  assert.ok(!environment.javaCollector || environment.javaCollector === "G1");
   environment.backgroundCpuLimit = normalizeBackgroundCpuLimit(
     environment.backgroundCpuLimit,
   );
-  environment = await selectComparisonEnvelope(
+  const memory = await resolveComparisonMemory(
+    request,
     environment,
     entries.map(({ input }) => input.id),
   );
-  assert.ok(
-    ["standard", "constrainedHost", "javaRdfLoad"].includes(
-      environment.envelope.name,
-    ),
-  );
-  if (environment.envelope.name !== "standard")
-    assert.equal(environment.envelopeName, environment.envelope.name);
+  assert.equal(memory.protocol, "ontology");
+  environment = { ...environment, ...comparisonLoadSettings(memory) };
   const balanced = balancedSelection(request, environment);
   if (environment.pilotAttempt || environment.balancedPilot)
     assert.ok(environment.campaignAttempt, "Missing named balanced attempt");
@@ -258,6 +255,7 @@ export async function admitBlock(input, owners, priorPins) {
   async function checkLaunch() {
     const { original } = await verifyBlockLaunch({
       request,
+      settings,
       output,
       environment: {
         ...selectedEnvironment,
@@ -361,13 +359,20 @@ export async function admitBlock(input, owners, priorPins) {
   if (prior === undefined)
     assert.equal(owners.java.helperBuild.manifestSha256, manifestSha256);
   const checkJava = async (options) => {
+    const { javaVmName, ...verified } = await verifyCompiledOracle(
+      output,
+      options,
+      true,
+    );
     same(
-      await verifyCompiledOracle(output, options, true),
+      verified,
       { identity: oracle, manifestSha256 },
       "Changed comparison Java binding",
     );
+    return javaVmName;
   };
-  await checkJava(environment);
+  const javaVmName = await checkJava(environment);
+  if (prior === undefined) assert.equal(owners.java.javaVmName, javaVmName);
   if (balanced?.pilot)
     await owners.checkPilotHost(
       {
@@ -395,7 +400,15 @@ export async function admitBlock(input, owners, priorPins) {
   const { packageDirectory, consumerDirectory } = installations[1];
   Object.assign(environment, { packageDirectory, consumerDirectory });
   const packages = [installations[1].identity];
-  if (mixed) packages.push(releasedJavaIdentity(environment, identity, jdk));
+  const { comparisonMemory } = environment;
+  if (mixed)
+    packages.push(
+      releasedJavaIdentity(
+        { javaHeapMiB: comparisonMemory.limits.javaHeapMiB },
+        identity,
+        jdk,
+      ),
+    );
   if (installations[2]) packages.push(installations[2].identity);
   const transport = managerTransport(environment);
   const plan = {
@@ -411,7 +424,8 @@ export async function admitBlock(input, owners, priorPins) {
     ...policy,
     seed,
     rounds: policy.rules.rounds,
-    envelope: envelope.name,
+    envelope: comparisonMemory.envelopeName ?? "comparisonJob",
+    comparisonMemory,
     performanceProtocol: start.requestedProtocol,
     transport,
     ...(sourceTiming && { sourceTiming }),
@@ -471,7 +485,7 @@ export async function admitBlock(input, owners, priorPins) {
   async function verify() {
     await checkLaunch();
     await admitted.verify();
-    await checkJava(frozen);
+    assert.equal(await checkJava(frozen), javaVmName);
     await verifyInputs(controls);
     for (const [i, entry] of entries.entries()) {
       const current = await bindTimedCase(
@@ -496,6 +510,7 @@ export async function admitBlock(input, owners, priorPins) {
       directory,
     },
     environment,
+    javaVmName,
     observations,
     pins: structuredClone(pins),
     verify,

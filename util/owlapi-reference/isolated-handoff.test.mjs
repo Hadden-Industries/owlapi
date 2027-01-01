@@ -1,5 +1,10 @@
 /** Offline protected handoff. Substitute only acquisition, native processes
  * and OS probes. Use a private SQLite gate and real catalogue bytes. */
+import {
+  completeJvm,
+  javaVmName,
+  jdk,
+} from "../../test/comparison-jvm-fixture.mjs";
 import { jest } from "@jest/globals";
 import {
   mkdtemp,
@@ -69,7 +74,7 @@ jest.unstable_mockModule("../performance/subject.mjs", () => ({
   admitInstalledCandidate: async () => admission,
 }));
 const identity = {
-  jdk: { version: "21" },
+  jdk,
   harnessDigests: [sha256("helper")],
   version: "5.5.1.2024-09-07T21:41:32Z",
   jars: Array.from({ length: 64 }, (_, i) => String(i)),
@@ -82,14 +87,15 @@ jest.unstable_mockModule("./comparison-oracle.mjs", () => ({
     calls.push("classpath");
     return {};
   },
-  verifyCompiledOracle: async () => ({ identity, manifestSha256 }),
-  compileComparisonOracle: async () => ({
+  verifyCompiledOracle: async () => ({ identity, manifestSha256, javaVmName }),
+  compileComparisonOracle: async (options) => ({
+    javaVmName,
     identity,
     helperBuild: { manifestSha256 },
     async performanceWorker(request, directory, name) {
       const file = join(directory, name + "-request.json");
-      await save(file, request);
-      return { file };
+      await writeFile(file, JSON.stringify(request) + "\n");
+      return { file, options };
     },
   }),
 }));
@@ -138,6 +144,18 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
     };
     if (fault === "worker" && sampleId === "java-cold-1")
       throw Error("worker unavailable");
+    if (!js) {
+      expect(request.javaObservation).toBe(true);
+      if (fault === "request-bytes") await save(worker.file, request);
+      await completeJvm(
+        worker.file,
+        { caseId, executionId, sampleId },
+        worker.onWorkerClose,
+        calls.length + 200,
+        worker.options.javaHeapMiB,
+        worker.options.javaInitialHeapMiB,
+      );
+    }
     if (performance.allocationProfile) {
       for (const suffix of ["-load.heapprofile", ".heapprofile"]) {
         const name = sampleId + suffix;
@@ -153,14 +171,14 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
     return sample;
   },
 }));
-function native() {
+function native(budgetMiB) {
   const GiB = 1024 ** 3;
   return [
     { kind: "start", intervalMs: 1000 },
     {
       kind: "admission",
       status: "admitted",
-      budgetMiB: 4096,
+      budgetMiB,
       reason: null,
       reserveBytes: Math.max(
         2 * GiB,
@@ -193,7 +211,15 @@ jest.unstable_mockModule("./comparison-job.mjs", () => ({
   ...job,
   async runWindowsComparisonJob(request, environment, _, block) {
     const { measurementHostPath, outputDirectory } = environment;
-    const events = native();
+    const events = native(environment.memoryBudgetMiB);
+    if (fault === "intent")
+      block = {
+        ...block,
+        binding: {
+          ...block.binding,
+          settings: { ...block.binding.settings, nodeHeapMiB: 2048 },
+        },
+      };
     await writeFile(measurementHostPath, events.slice(0, 2).join(""));
     const file = join(root, "request.json");
     await save(file, { request, environment, block });
@@ -206,6 +232,11 @@ jest.unstable_mockModule("./comparison-job.mjs", () => ({
     if (fault === "slot") reply.samples.reverse();
     const prefix = join(outputDirectory, caseId, sampleId);
     if (fault === "request") await save(prefix + "-request.json", {});
+    if (fault === "jvm") {
+      const { pid } = reply.javaPins.at(-1).pin;
+      const path = prefix + "-request.json." + pid + ".jvm.json";
+      await save(path, { ...(await json(path)), regionBytes: 2 * 1024 ** 2 });
+    }
     if (fault === "receipt") await rm(prefix + "-observed.json");
     if (fault === "input")
       await writeFile(
@@ -238,7 +269,7 @@ windows("isolated protected owner", () => {
     jest.restoreAllMocks();
     await rm(root, { recursive: true, force: true });
   });
-  const run = (loadEngine) =>
+  const run = (loadEngine, flags = { envelopeName: "standard" }) =>
     owner.measureProtectedIsolated(
       {
         action: "run",
@@ -251,6 +282,7 @@ windows("isolated protected owner", () => {
       },
       {
         cacheDirectory: join(root, "cache"),
+        ...flags,
         outputDirectory: join(root, "out"),
         performanceProtocol: { coldSamples: 2 },
       },
@@ -283,10 +315,62 @@ windows("isolated protected owner", () => {
       const record = await readRun(path);
       expect(record.run.campaign).toBeNull();
       expect(record.workers).toHaveLength(2);
+      expect(record.plan.comparisonMemory).toMatchObject({
+        mode: "named",
+        protocol: "isolated",
+        envelopeName: "standard",
+        requestedMemory: { jobMiB: null, nodeHeapMiB: null, javaHeapMiB: null },
+      });
+      for (const worker of record.workers) {
+        if (record.plan.engine === "java")
+          expect(worker.jvm).toMatchObject({
+            maxHeapBytes: 2048 * 1024 ** 2,
+            initialHeapBytes: 512 * 1024 ** 2,
+            collector: "G1",
+          });
+        else expect(worker).not.toHaveProperty("jvm");
+      }
       expect(
         record.workers[0].observation.isolated.materialized.peakRssBytes,
       ).toBe(14);
     }
+  });
+  test.each([
+    [{}, 3072, 1536],
+    [
+      { memoryBudgetMiB: 2304, nodeHeapMiB: 1536, javaHeapMiB: 1024 },
+      2304,
+      1024,
+    ],
+  ])("private Job %p retains no budget credit", async (flags, job, heap) => {
+    process.env.OWLAPI_COMPARISON_JOB_MIB = String(job);
+    process.env.OWLAPI_COMPARISON_NODE_HEAP_MIB = "1536";
+    const { paths, cases } = await run("java", flags);
+    expect(calls).toEqual(["classpath", "java-cold-0", "java-cold-1"]);
+    expect(cases[0].budget).toStrictEqual({ status: "unassessed" });
+    const record = await readRun(paths[0]);
+    expect(record.plan.envelope).toBe("comparisonJob");
+    expect(record.plan.comparisonMemory).toMatchObject({
+      mode: "diagnostic",
+      envelopeName: null,
+      requestedMemory: {
+        jobMiB: flags.memoryBudgetMiB ?? null,
+        nodeHeapMiB: flags.nodeHeapMiB ?? null,
+        javaHeapMiB: flags.javaHeapMiB ?? null,
+      },
+    });
+    expect(record.run.environment).toMatchObject({
+      jobMiB: job,
+      heapMiB: heap,
+    });
+    for (const row of record.workers)
+      expect(row.jvm.maxHeapBytes).toBe(heap * 1024 ** 2);
+  });
+  test("rejects restated named limits before classpath admission", async () => {
+    fault = "intent";
+    await expect(run("java")).rejects.toThrow();
+    expect(calls).toEqual([]);
+    expect(await readdir(join(root, "runs"))).toEqual([]);
   });
   test("refuses insufficient reserve before Java admission or dispatch", async () => {
     fault = "reserve";
@@ -307,8 +391,10 @@ windows("isolated protected owner", () => {
     ["interrupt", /Job interrupted/],
     ["slot", /Measurement worker roster/],
     ["request", /Changed isolated worker request/],
+    ["request-bytes", /Changed JVM request/],
     ["input", /wrong type or length/],
     ["receipt", /observed.json/],
+    ["jvm", /Changed private JVM observation/],
     ["profile", /strictly deep-equal|deepStrictEqual|deep-equal/],
     ["host", /strictly equal|strictEqual/],
   ])("withholds publication on %s", async (kind, reason) => {
@@ -321,7 +407,9 @@ windows("isolated protected owner", () => {
     expect(files.every((file) => file.endsWith(".partial.jsonl"))).toBe(true);
     const host = await json(join(root, "out", "measurement-host.json"));
     expect(host.original.launch).toBe(
-      kind === "interrupt" ? "interrupted" : "exited",
+      kind === "interrupt" || kind === "request-bytes"
+        ? "interrupted"
+        : "exited",
     );
   });
 });

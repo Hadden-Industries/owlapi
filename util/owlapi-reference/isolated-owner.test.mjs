@@ -66,6 +66,37 @@ test.each([
   },
 );
 
+test.each([
+  [{}, 3072, 1536, 1536],
+  [
+    { memoryBudgetMiB: 2304, nodeHeapMiB: 1536, javaHeapMiB: 1024 },
+    2304,
+    1536,
+    1024,
+  ],
+  [{ envelopeName: "constrainedHost" }, 1024, 384, 384],
+])(
+  "binds original isolated settings %p before dispatch",
+  async (flags, job, node, heap) => {
+    const { options: child } = await selectIsolatedInvocation(request, flags);
+    expect(child.comparisonMemory).toMatchObject({
+      protocol: "isolated",
+      mode: flags.envelopeName ? "named" : "diagnostic",
+      requestedMemory: {
+        jobMiB: flags.memoryBudgetMiB ?? null,
+        nodeHeapMiB: flags.nodeHeapMiB ?? null,
+        javaHeapMiB: flags.javaHeapMiB ?? null,
+      },
+    });
+    expect(child.memoryBudgetMiB).toBe(job);
+    expect(child.nodeHeapMiB).toBe(node);
+    expect(child.javaHeapMiB).toBe(heap);
+    expect(child.javaInitialHeapMiB).toBe(flags.envelopeName ? 384 : undefined);
+    expect(child.javaCollector).toBe(flags.envelopeName ? "G1" : undefined);
+    expect(child.comparisonBudget).toBeUndefined();
+  },
+);
+
 test("isolated allocation profiling belongs to a JS-only run", async () => {
   const profile = { ...request, allocationProfile: true };
   for (const loadEngine of ["java", "both"])
@@ -81,6 +112,8 @@ test("isolated allocation profiling belongs to a JS-only run", async () => {
 
 test.each([
   { memoryGuard: false },
+  { comparisonMemory: {} },
+  { javaCollector: "G1" },
   { envelopeName: "javaRdfLoad" },
   { balancedKind: "js-js" },
   { sourceTiming: {} },

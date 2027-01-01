@@ -11,6 +11,7 @@ import {
 } from "../../scripts/comparison-host-lock.mjs";
 import { jsonEquals } from "../../scripts/canonical-json.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import { reopenLoadJvms } from "../owlapi-reference/comparison-java-handoff.mjs";
 import { measurementRoster } from "../owlapi-reference/comparison-job.mjs";
 import { observeLoadWorkers } from "../owlapi-reference/comparison-measurement.mjs";
 import { checkLaunchReceipts } from "./block-owner.mjs";
@@ -59,6 +60,14 @@ function schedule(input) {
       !Object.hasOwn(start, "pilotTimingEligible"),
   );
   assert.deepEqual(start.isolatedLoad, isolatedLoad);
+  const { comparisonMemory } = start;
+  assert.equal(comparisonMemory.protocol, "isolated");
+  assert.deepEqual(start.envelope, comparisonMemory.envelope);
+  assert.deepEqual(start.requestedMemory, {
+    jobMiB: comparisonMemory.limits.windowsJobMiB,
+    nodeHeapMiB: comparisonMemory.limits.nodeHeapMiB,
+    javaHeapMiB: comparisonMemory.limits.javaHeapMiB,
+  });
   assert.equal(environment.platform, start.platform);
   assert.equal(environment.jobMiB, start.requestedMemory.jobMiB);
   assert.equal(environment.heapMiB, start.requestedMemory.nodeHeapMiB);
@@ -82,7 +91,8 @@ function schedule(input) {
     const plan = {
       t: "plan",
       schema: 3,
-      envelope: start.envelope.name,
+      envelope: comparisonMemory.envelopeName ?? "comparisonJob",
+      comparisonMemory,
       mode: "standalone",
       engine: engine === "java" ? "java" : "javascript",
       protocol: "isolated-load/1",
@@ -185,10 +195,15 @@ export async function runIsolatedProtocol(input, { verify, sample }) {
       assert.deepEqual(slot, turn.slot);
       const { header, writer } = writers.get(slot.engine);
       writer.beforeLaunch(entry.n, undefined, turn.n);
-      const result = copyJson(await sample(entry.n, copyJson(slot)));
+      let jvm;
+      const result = copyJson(
+        await sample(entry.n, copyJson(slot), (value) => {
+          jvm = structuredClone(value);
+        }),
+      );
       previous = checkWindow(result, previous);
       const pins = await profiles(output, slot, result, sampling.isolatedLoad);
-      await writer.append(isolatedWorker(header, turn.n, result, pins));
+      await writer.append(isolatedWorker(header, turn.n, result, pins, jvm));
       index++;
       return result;
     });
@@ -210,7 +225,7 @@ export async function runIsolatedController(
   requireMeasurementHost();
   return withComparisonController(grant, async () => {
     const host = await measurementHost(environment);
-    const { input, requests, java, verify, retain, options } =
+    const { input, requests, java, verify, retain, retainJava, options } =
       await admit(host);
     const { cases, output, start, isolatedLoad } = input;
     assert.deepEqual(input.environment, host.environment);
@@ -218,13 +233,26 @@ export async function runIsolatedController(
     assert.deepEqual(options.isolatedLoad, isolatedLoad);
     assert.deepEqual(options.performanceProtocol, start.requestedProtocol);
     assert.deepEqual(options.measurement, start);
+    assert.deepEqual(options.comparisonMemory, start.comparisonMemory);
+    assert.deepEqual(options.envelope ?? null, start.envelope);
+    assert.equal(
+      options.javaCollector,
+      start.comparisonMemory.limits.javaCollector ?? undefined,
+    );
+    assert.equal(
+      options.javaInitialHeapMiB,
+      start.comparisonMemory.limits.javaInitialHeapMiB ?? undefined,
+    );
     assert.ok(
       !options.balanced && !options.sourceTiming && !options.javaLoadSeries,
     );
     assert.equal(options.nodeHeapMiB, start.requestedMemory.nodeHeapMiB);
     assert.equal(options.memoryBudgetMiB, start.requestedMemory.jobMiB);
     if (isolatedLoad.engines.includes("java"))
-      assert.equal(options.javaHeapMiB, start.requestedMemory.javaHeapMiB);
+      assert.equal(
+        options.javaHeapMiB ?? null,
+        start.requestedMemory.javaHeapMiB,
+      );
     const samplers = requests.map(({ jsRequest, nativeRequest }, i) => {
       const { caseId, executionId } = cases[i];
       assert.equal(jsRequest.caseId, caseId);
@@ -251,8 +279,11 @@ export async function runIsolatedController(
         assert.notEqual(await verify(), false, "Isolated admission refused");
         await verifyInputs(requests.map(({ jsRequest }) => jsRequest));
       },
-      async sample(n, slot) {
-        const sample = await samplers[n - 1](slot);
+      async sample(n, slot, setJvm) {
+        const sample = await samplers[n - 1](slot, (pin, settings) => {
+          retainJava(pin);
+          setJvm(settings);
+        });
         await retain(copyJson(sample));
         return sample;
       },
@@ -269,6 +300,13 @@ export async function publishIsolated(input, samples, prepared) {
   prepared = copyJson(prepared);
   assert.equal(samples.length, turns.length);
   assert.equal(prepared.length, headers.length);
+  const settings = await reopenLoadJvms(
+    output,
+    turns,
+    samples,
+    input.start.comparisonMemory,
+    input.javaEvidence,
+  );
   const originals = new Map(
     sampling.isolatedLoad.engines.map((engine) => [engine, []]),
   );
@@ -282,7 +320,11 @@ export async function publishIsolated(input, samples, prepared) {
       sample,
       sampling.isolatedLoad,
     );
-    originals.get(slot.engine).push({ sample, verifiedProfiles });
+    originals.get(slot.engine).push({
+      sample,
+      verifiedProfiles,
+      jvm: settings[i],
+    });
   }
   for (const [i, header] of headers.entries()) {
     const record = verifyPreparedRun(directory, header.run, prepared[i]);
