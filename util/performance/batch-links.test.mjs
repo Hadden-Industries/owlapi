@@ -49,6 +49,28 @@ test("campaign Java acquisition uses the prepared Maven cache unless overridden"
   }
 });
 
+test("live API selection preserves a private helper cache outside campaigns", async () => {
+  const cacheDirectory = join(tmpdir(), "comparison-cache");
+  for (const [options, expected] of [
+    [{}, undefined],
+    [{ cacheDirectory }, join(cacheDirectory, "java-helper-builds")],
+    [{ cacheDirectory, javaBuildCacheDirectory: tmpdir() }, tmpdir()],
+  ]) {
+    const stop = Error("stop before acquisition");
+    await assert.rejects(
+      runBenchmarkComparison(
+        request,
+        { outputDirectory: tmpdir(), benchmarkMode: "live", ...options },
+        ({ javaBuildCacheDirectory }) => {
+          assert.equal(javaBuildCacheDirectory, expected);
+          throw stop;
+        },
+      ),
+      (error) => error === stop,
+    );
+  }
+});
+
 test("neither legacy entry point can start an unguarded acquisition", async () => {
   await assert.rejects(
     runLinkedComparison(request, { memoryGuard: false }),

@@ -8,7 +8,6 @@ import {
   BEHAVIOR_PROFILES,
   BENCHMARK_DEFINITIONS,
   DEFAULT_JAVA_BASELINE_OUTPUT,
-  findMissingJavaBaselineIds,
   benchmarkFixtureSpec,
   loadBenchmarkApi,
   prepareSharedFixtureDirectory,
@@ -40,6 +39,15 @@ import {
 } from "../performance/block-observation.mjs";
 
 export { benchmarkMemoryTrials };
+
+// Campaign expansion has already resolved its own default. Standalone
+// comparisons can still name a cache root for the untimed Java helper.
+function helperCache({ javaBuildCacheDirectory, cacheDirectory }) {
+  return (
+    javaBuildCacheDirectory ??
+    (cacheDirectory ? join(cacheDirectory, "java-helper-builds") : undefined)
+  );
+}
 
 export function memoryProtocol(coldSamples, binding, attemptId) {
   return boundMemoryProtocol(coldSamples, binding, attemptId, process);
@@ -156,11 +164,7 @@ export async function runBenchmarkIoComparison(request, environment) {
     classpathFile,
     javaHome: environment.javaHome,
     javaSelection: environment.javaSelection,
-    javaBuildCacheDirectory:
-      environment.javaBuildCacheDirectory ??
-      (environment.cacheDirectory
-        ? join(environment.cacheDirectory, "java-helper-builds")
-        : undefined),
+    javaBuildCacheDirectory: helperCache(environment),
   });
   if (
     comparisonIdentity(Object.keys(result.observations).sort()) !==
@@ -322,11 +326,7 @@ export async function runBenchmarkApiSemanticsComparison(request, environment) {
         javaHome: environment.javaHome,
         javaSelection: environment.javaSelection,
         javaHeapMiB: environment.javaHeapMiB,
-        javaBuildCacheDirectory:
-          environment.javaBuildCacheDirectory ??
-          (environment.cacheDirectory
-            ? join(environment.cacheDirectory, "java-helper-builds")
-            : undefined),
+        javaBuildCacheDirectory: helperCache(environment),
         fixtures,
         publicApi,
         syntaxCount,
@@ -758,7 +758,7 @@ export function checkBaselineRows(request, parameters, javaSuite, mode) {
       if (targets.has(row.id))
         checkBenchmarkSummary(row, { input: row.id }, "java");
     }
-    return findMissingJavaBaselineIds(javaSuite, [...targets]);
+    return;
   }
   for (const input of targets) {
     const java = benchmarkObservation(javaSuite, input);
@@ -902,6 +902,7 @@ export async function runBenchmarkComparison(
     coldSamples,
     baselinePath,
     output,
+    javaBuildCacheDirectory: helperCache(environment),
     javaHome: environment.javaHome,
     javaSelection: environment.javaSelection,
     classpathFile: environment.classpathFile,

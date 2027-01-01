@@ -365,14 +365,14 @@ export async function prepareBaseline(
   }
   const reopen = () => replay(path, shared.directory, selection);
   let javaSuite = await reopen();
-  const missing = refresh
-    ? target
-    : checkBaselineRows(
-        { input: target },
-        admitted.runtime.parameters,
-        javaSuite,
-        mode,
-      );
+  if (!refresh)
+    checkBaselineRows(
+      { input: target },
+      admitted.runtime.parameters,
+      javaSuite,
+      mode,
+    );
+  const missing = findMissingJavaBaselineIds(javaSuite, target);
   if (missing.length) {
     if (selection.seed) checkSeed(javaSuite, admitted.runtime);
     const directory = join(scratch, "baseline-trial");
