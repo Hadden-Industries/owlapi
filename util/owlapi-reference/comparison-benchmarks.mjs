@@ -792,6 +792,13 @@ function standaloneRow({ memory, ...row }) {
   return { ...row, memory };
 }
 
+export function benchmarkColdSamples(environment, mode) {
+  const count = environment.performanceProtocol?.coldSamples ?? 3;
+  if (mode === "live" && (!Number.isSafeInteger(count) || count < 1))
+    throw new Error("API memory requires a positive cold sample count");
+  return count;
+}
+
 /** Run or verify the public API workloads in the case registry. */
 export async function runBenchmarkComparison(
   request,
@@ -818,12 +825,7 @@ export async function runBenchmarkComparison(
   const mode = environment.benchmarkMode ?? "frozen";
   if (!["frozen", "live", "refresh", "missing"].includes(mode))
     throw new Error("Unknown Java benchmark basis");
-  const coldSamples = environment.performanceProtocol?.coldSamples ?? 3;
-  if (
-    mode === "live" &&
-    (!Number.isSafeInteger(coldSamples) || coldSamples < 1)
-  )
-    throw new Error("API memory requires a positive cold sample count");
+  const coldSamples = benchmarkColdSamples(environment, mode);
   const baselinePath =
     environment.javaBaselinePath ??
     (["refresh", "missing"].includes(mode)

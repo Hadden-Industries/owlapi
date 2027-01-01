@@ -15,7 +15,9 @@ import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs"
 import {
   admitBatchSources,
   batchMemoryKeys,
-  comparisonIntent,
+  batchMode,
+  batchRoster,
+  checkBatchSelection,
   planBatchTrial,
   validateBatchWitness,
 } from "./batch-plan.mjs";
@@ -53,6 +55,7 @@ export async function runSealedBenchmarkComparison(
     throw Error("Standalone API observations cannot bind a campaign");
   assert.equal(environment.envelopeName ?? "standard", "standard");
   validateProtocol(environment, environment.benchmarkMode ?? "frozen");
+  await checkBatchSelection(request, environment, false);
   return runWithSelection(request, environment, (update) =>
     runBenchmarkComparison(request, environment, (selection) =>
       acquire(selection, owner, undefined, update),
@@ -129,10 +132,10 @@ async function runComparisonSuite(request, environment, owner) {
     );
   const raw = structuredClone(supplied);
   const campaign = !!(raw.campaignDirectory || raw.campaignAttempt);
-  const mode = raw.benchmarkMode ?? (campaign ? "live" : "frozen");
+  const mode = batchMode(raw, true);
   validateProtocol(raw, mode);
   // Freeze intent before campaign expansion, installation or any default.
-  const intent = await comparisonIntent(raw, request.input ?? []);
+  const intent = await checkBatchSelection(request, raw, true);
   const view = await runExpandedComparison(
     request,
     raw,
@@ -279,18 +282,15 @@ async function acquire(
   const live = mode === "live";
   const { warmupCount, runCount, syntaxCount, importClosureCount } =
     entries[0].definition;
-  const profiles = [
-    ...new Set(entries.map(({ definition }) => definition.behaviorProfileId)),
-  ];
+  const { profiles, fixture, roles } = batchRoster(entries, live);
   const options = {
     test: "api.batch",
-    fixture: [...new Set(entries.map(({ definition }) => definition.input))],
+    fixture,
     "syntax-count": String(syntaxCount),
     "import-closure-count": String(importClosureCount),
     warmups: String(warmupCount),
     repetitions: String(runCount),
   };
-  const roles = live ? ["java", ...profiles] : profiles;
   const trials = [];
   for (const [i, role] of roles.entries()) {
     const root = join(scratch, "role-" + i);

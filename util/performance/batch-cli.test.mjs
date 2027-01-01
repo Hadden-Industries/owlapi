@@ -41,6 +41,40 @@ test.each([
   expect(acquire).not.toHaveBeenCalled();
 });
 
+test("oversized live API memory is refused before the host lock or recovery", async () => {
+  const root = await mkdtemp(join(tmpdir(), "owlapi-size-"));
+  const lock = join(root, "lock.sqlite");
+  const directory = join(root, "runs");
+  try {
+    await assert.rejects(
+      performanceCommand(
+        [
+          ...base,
+          mode,
+          "live",
+          "--directory",
+          directory,
+          "--java-home",
+          root,
+          "--maven-directory",
+          root,
+          "--output",
+          join(root, "attempt"),
+          "--cold-samples",
+          "5",
+        ],
+        lock,
+      ),
+      /API memory roster or size/u,
+    );
+    expect(acquire).not.toHaveBeenCalled();
+    assert.equal(existsSync(lock), false);
+    assert.equal(existsSync(directory), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test.each(["live", "frozen"])(
   "dispatches %s through sealed acquisition",
   async (basis) => {
@@ -78,7 +112,7 @@ test.each(["live", "frozen"])(
           mode,
           basis,
           "--fixture",
-          "workload",
+          "model.IRI.create",
           "--profile",
           "normative-v1",
           "--warmups",
@@ -93,7 +127,7 @@ test.each(["live", "frozen"])(
       expect(request).toEqual({
         action: "run",
         suite: "api-benchmarks",
-        input: ["workload"],
+        input: ["model.IRI.create"],
         profile: "normative-v1",
       });
       assert.equal(environment.benchmarkMode, basis);

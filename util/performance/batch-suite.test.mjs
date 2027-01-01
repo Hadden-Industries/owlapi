@@ -156,6 +156,79 @@ test.each(["refresh", "unknown"])("no %s baseline writes", async (mode) => {
   expect(legacy).not.toHaveBeenCalled();
 });
 
+// Five cold samples of 61 inputs fit each JS profile (936,960 bytes)
+// but exceed the Java record after its normalized JVM settings (1,015,040).
+const workloads = parity.BENCHMARK_DEFINITIONS.map(({ id }) => id);
+test.each([
+  [undefined, 5, false],
+  [workloads.slice(0, 61), 5, true],
+  // Worker reservations alone would leave 1,600 or 4,928 bytes.
+  [workloads.slice(0, 60), 5, false],
+  [workloads.slice(0, 13), 23, false],
+  [workloads.slice(0, 23), 13, true],
+  [["load.dl"], 299, false],
+  [[id], Number.MAX_SAFE_INTEGER, false],
+])(
+  "rejects oversized live memory before setup (selection %#)",
+  async (input, coldSamples, comparison) => {
+    const observe = jest.fn();
+    await expect(
+      run(
+        "live",
+        { suite: "api-benchmarks", input, profile: undefined },
+        {
+          benchmarkSubject: undefined,
+          performanceProtocol: { coldSamples },
+          ...(comparison && { envelopeName: "standard" }),
+        },
+        comparison
+          ? {
+              javascript: { source: "comparison" },
+              owners: { benchmarkEnvironment: observe },
+            }
+          : {},
+      ),
+    ).rejects.toThrow("API memory roster or size");
+    for (const step of [mkdir, observe, plan, stage, measure])
+      expect(step).not.toHaveBeenCalled();
+  },
+);
+
+test.each([
+  [1, 298],
+  [59, 5],
+  [70, 4],
+])(
+  "worker budget admits %i inputs at %i samples per separate record",
+  async (count, coldSamples) => {
+    const input = workloads.slice(0, count);
+    const profiles = [
+      ...new Set(
+        benchmarks
+          .benchmarkComparisonCases({ input })
+          .map(({ definition }) => definition.behaviorProfileId),
+      ),
+    ];
+    expect(profiles).toHaveLength(2);
+    // Only selection and role planning are under test. Stop before any stage.
+    verify.mockRejectedValueOnce(Error("stop at verification"));
+    await expect(
+      run(
+        "live",
+        { input, profile: undefined },
+        { performanceProtocol: { coldSamples } },
+      ),
+    ).rejects.toThrow("stop at verification");
+    expect(
+      plan.mock.calls.map(([values]) => values.profile?.[0] ?? "java"),
+    ).toEqual(["java", ...profiles]);
+    for (const [values] of plan.mock.calls)
+      expect(values.fixture).toEqual(input);
+    expect(stage).not.toHaveBeenCalled();
+    expect(measure).not.toHaveBeenCalled();
+  },
+);
+
 test("live witness must survive independent verification before timing", async () => {
   stage.mockResolvedValueOnce("wrong witness");
   await expect(run("live")).rejects.toThrow();

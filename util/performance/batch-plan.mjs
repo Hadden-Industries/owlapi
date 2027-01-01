@@ -10,6 +10,7 @@ import {
   sharedFixtureInputs,
 } from "../benchmark-owlapi-java-parity.mjs";
 import {
+  benchmarkColdSamples,
   benchmarkComparisonCases,
   benchmarkFixtureDigest,
   runBenchmarkApiSemanticsComparison,
@@ -35,6 +36,7 @@ import { admitBenchmarkReference } from "../owlapi-reference/comparison-oracle.m
 import { requireBenchmarkWitness } from "./block-observation.mjs";
 import {
   checkBatchCounts,
+  checkBatchMemorySize,
   planDigest,
   verifyBatchSubject,
 } from "./records.mjs";
@@ -259,10 +261,7 @@ async function rows(
   const plan = {
     t: "plan",
     schema: 3,
-    envelope: comparisonMemory
-      ? (comparisonMemory.envelopeName ?? "comparisonJob")
-      : "standard",
-    ...(comparisonMemory ? { comparisonMemory } : { jvmProof: 1 }),
+    ...batchLimits(comparisonMemory),
     mode: "standalone",
     engine: definition.engine,
     protocol: "api-batch/1",
@@ -303,6 +302,67 @@ export function originalMemoryOptions(options) {
   for (const key of batchMemoryKeys)
     if (options[key] !== undefined) raw[key] = options[key];
   return raw;
+}
+
+function batchLimits(comparisonMemory) {
+  return comparisonMemory
+    ? {
+        envelope: comparisonMemory.envelopeName ?? "comparisonJob",
+        comparisonMemory,
+      }
+    : { envelope: "standard", jvmProof: 1 };
+}
+
+export function batchRoster(entries, live) {
+  const profiles = [
+    ...new Set(entries.map(({ definition }) => definition.behaviorProfileId)),
+  ];
+  return {
+    profiles,
+    fixture: [...new Set(entries.map(({ definition }) => definition.input))],
+    roles: live ? ["java", ...profiles] : profiles,
+  };
+}
+
+export function batchMode(options, comparison) {
+  return (
+    options.benchmarkMode ??
+    (comparison && (options.campaignDirectory || options.campaignAttempt)
+      ? "live"
+      : "frozen")
+  );
+}
+
+// Check the same selection before the CLI lock and again at sealed acquisition,
+// before campaign expansion or subject installation. A Java workload is shared
+// by the profiles, but the JS profiles write separate records.
+export async function checkBatchSelection(request, options, comparison) {
+  const mode = batchMode(options, comparison);
+  const intent = comparison
+    ? await comparisonIntent(options, request.input ?? [])
+    : undefined;
+  if (mode === "live") {
+    const entries = benchmarkComparisonCases(
+      request,
+      options.benchmarkParameters,
+    );
+    const { fixture, profiles, roles } = batchRoster(entries, true);
+    const coldSamples = benchmarkColdSamples(options, mode);
+    const policy = await benchmarkPolicy();
+    for (const role of roles)
+      checkBatchMemorySize(
+        {
+          engine: role === "java" ? "java" : "javascript",
+          protocol: "api-memory/1",
+          ...batchLimits(intent?.memory),
+          ...policy,
+        },
+        fixture,
+        profiles,
+        coldSamples,
+      );
+  }
+  return intent;
 }
 
 export async function comparisonIntent(options, inputs) {

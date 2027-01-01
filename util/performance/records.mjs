@@ -419,6 +419,71 @@ function memoryWorkerBytes(plan) {
   return 3072 + jvmBytes(plan);
 }
 
+// Every required key costs its framing plus at least one byte of JSON.
+// Count fixed values and digests exactly, without guessing host or package data.
+function requiredFields({ required, properties }) {
+  const fields = {};
+  for (const key of required) {
+    const field = properties[key];
+    fields[key] = Object.hasOwn(field, "const")
+      ? field.const
+      : field.$ref === "#/$defs/sha"
+        ? "0".repeat(64)
+        : 0;
+  }
+  return fields;
+}
+
+// Bound each record before constructing any sample schedule. Only known or
+// unavoidable bytes count here. The writer reserves the actual header and seal.
+export function checkBatchMemorySize(plan, workloadIds, profiles, coldSamples) {
+  const planned = coldSamples * workloadIds.length;
+  const defs = schema.$defs;
+  const rows = [
+    {
+      ...requiredFields(defs.plan),
+      // blockJavaRelease shares these pins. Its variable heap counts one byte.
+      packages: [
+        plan.engine === "java" ? requiredFields(defs.javaRelease) : {},
+      ],
+      ...plan,
+    },
+    {
+      ...requiredFields(defs.memoryCase),
+      definition: {
+        ...requiredFields(defs.batchDefinition),
+        engine: plan.engine,
+        workloadIds,
+      },
+      memory: {
+        ...requiredFields(defs.batchMemory),
+        profiles,
+        protocol: {
+          ...requiredFields(defs.batchMemory.properties.protocol),
+          coldSamples,
+        },
+      },
+    },
+    {
+      ...requiredFields(defs.run),
+      environment: requiredFields(defs.environment),
+    },
+    {
+      ...requiredFields(defs.end),
+      state: "interrupted",
+      planned,
+      recorded: planned,
+    },
+  ];
+  const framing = Buffer.byteLength(rows.map(line).join(""));
+  if (
+    !Number.isSafeInteger(coldSamples) ||
+    coldSamples < 1 ||
+    framing + planned * memoryWorkerBytes(plan) > plan.rules.maxRunBytes
+  )
+    throw Error("Invalid API memory roster or size");
+}
+
 // A portable row can establish consistency with requested flags only. The
 // owner still has to authenticate the native receipt for this exact launch.
 function checkWorkerJvm(row, plan, engine) {
@@ -663,14 +728,16 @@ function checkProgramPlan(plan, cases) {
   if (isBatchMemory(plan)) {
     const { profiles, protocol } = row.memory;
     if (
-      (plan.engine === "javascript" &&
-        !profiles.includes(row.definition.behaviorProfileId)) ||
-      protocol.coldSamples *
-        row.definition.workloadIds.length *
-        memoryWorkerBytes(plan) >
-        rules.maxRunBytes
+      plan.engine === "javascript" &&
+      !profiles.includes(row.definition.behaviorProfileId)
     )
       throw Error("Invalid API memory roster or size");
+    checkBatchMemorySize(
+      plan,
+      row.definition.workloadIds,
+      profiles,
+      protocol.coldSamples,
+    );
   }
   const definition = row.definition;
   if (profile) {

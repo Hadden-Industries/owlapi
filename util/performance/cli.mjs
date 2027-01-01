@@ -657,6 +657,10 @@ export async function batchSuiteCommand(
   { directory: requested, lockPath, javascript, owners, prompt },
 ) {
   const directory = runDirectory({ directory: requested });
+  const { batchMode, checkBatchSelection } = await import("./batch-plan.mjs");
+  const comparison = javascript?.source === "comparison";
+  if (batchMode(environment, comparison) === "live")
+    await checkBatchSelection(request, environment, comparison);
   const { measurementMethod } = await import("./plan.mjs");
   const method = await measurementMethod();
   return withRunDirectory(directory, lockPath, () =>
