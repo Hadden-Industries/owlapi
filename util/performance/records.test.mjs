@@ -450,6 +450,124 @@ async function standaloneBatchExample(engine) {
   return { header, receipt };
 }
 
+async function linkedJavaSeed(seed) {
+  const { header, receipt } = await standaloneBatchExample("java");
+  delete header.plan.jvmProof;
+  header.plan.envelope = "comparisonJob";
+  header.plan.comparisonMemory = diagnosticMemory("grouped");
+  const identity = {
+    caseId: comparisonIdentity(header.cases[0]),
+    executionId: header.run.run,
+    sampleId: "1",
+  };
+  const stem = join(directory, header.run.run + ".java-1");
+  const pid = 12345;
+  receipt.jvm = await completeJvm(stem, identity, () => {}, pid, 2048);
+  const bytes = readFileSync(stem + "." + pid + ".jvm.json");
+  const pin = { ...identity, pid, sha256: digest(bytes) };
+  writeFileSync(stem + ".pin", JSON.stringify(pin));
+  const file = await createRun(directory, header);
+  await file.append(receipt);
+  await file.append(programPoll);
+  const record = await readRun(await file.seal());
+  const {
+    syntaxCount,
+    importClosureCount,
+    warmupCount,
+    runCount,
+    fixtureSha256,
+  } = header.cases[0].definition;
+  const runtime = {
+    parameters: { syntaxCount, importClosureCount, warmupCount, runCount },
+    provenance: { jdk },
+    javaVmName,
+  };
+  writeFileSync(seed, JSON.stringify({ ...runtime, results: [] }));
+  const schema = "java-batch-links/1";
+  const selection = JSON.stringify({
+    schema,
+    runtime,
+    comparisonMemory: header.plan.comparisonMemory,
+    subject: header.plan.packages[0],
+    fixtureSha256,
+    seed: { git: false, digest: digest(readFileSync(seed)) },
+    links: [
+      {
+        run: record.run.run,
+        digest: record.run.plan,
+        sha256: record.end.sha256,
+        javaSha256: comparisonIdentity([pin]),
+      },
+    ],
+  });
+  const baseline = digest(selection);
+  writeFileSync(seed + ".runs." + baseline + ".json", selection);
+  writeFileSync(
+    seed + ".runs.json",
+    JSON.stringify({ schema, digest: baseline }),
+  );
+}
+
+test.each(["different memory intent", "duplicate seed"])(
+  "missing batch refuses %s before recovery and acquisition",
+  async (scenario) => {
+    const seed = join(directory, "seed.json");
+    const id = "model.IRI.create";
+    const linked = scenario === "different memory intent";
+    const row = {
+      id,
+      verificationCount: 41,
+      median: { wallMs: 1, retainedHeapDeltaBytes: 0 },
+    };
+    if (linked) await linkedJavaSeed(seed);
+    else writeFileSync(seed, JSON.stringify({ results: [row, row] }));
+    const pending = newRunId();
+    await createRun(directory, { plan, cases, run: { ...run, run: pending } });
+    const originals = readdirSync(directory).map((name) =>
+      join(directory, name),
+    );
+    const snapshot = () => originals.map((path) => readFileSync(path));
+    const before = snapshot();
+    const acquire = jest.fn(async () => "admitted");
+    jest.unstable_mockModule("./batch-suite.mjs", () => ({
+      runSealedBenchmarkComparison: acquire,
+    }));
+    try {
+      await jest.isolateModulesAsync(async () => {
+        const { batchSuiteCommand } = await import("./cli.mjs");
+        const fill = (options) =>
+          batchSuiteCommand(
+            { action: "run", suite: "api-benchmarks", input: [id] },
+            { benchmarkMode: "missing", javaBaselinePath: seed, ...options },
+            {
+              directory,
+              lockPath: join(directory, "host.sqlite"),
+              javascript: { source: "comparison" },
+              publish: (view) => view,
+            },
+          );
+        await expect(fill({ envelopeName: "standard" })).rejects.toThrow(
+          linked ? "Different baseline limits" : "Duplicate Java baseline row",
+        );
+        expect(acquire).not.toHaveBeenCalled();
+        expect(snapshot()).toEqual(before);
+        expect(readdirSync(directory)).not.toContain(pending + ".jsonl");
+        if (!linked) writeFileSync(seed, JSON.stringify({ results: [row] }));
+        await expect(
+          fill({ memoryBudgetMiB: 4096, nodeHeapMiB: 2048, javaHeapMiB: 2048 }),
+        ).resolves.toBe("admitted");
+        expect(acquire).toHaveBeenCalledTimes(1);
+        expect(
+          (await readRun(join(directory, pending + ".jsonl"))).end.state,
+        ).toBe("interrupted");
+      });
+    } finally {
+      jest.unstable_unmockModule("./batch-suite.mjs");
+    }
+  },
+  30000,
+);
+
 test("frozen batch admission precedes recovery and acquisition", async () => {
   const { header, receipt } = await standaloneBatchExample("java");
   const file = await createRun(directory, header);

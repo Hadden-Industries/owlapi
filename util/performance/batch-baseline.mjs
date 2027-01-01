@@ -125,6 +125,12 @@ function readSeed(path, digest) {
     assert.equal(baseline, digest, "Changed Java baseline seed");
   const javaSuite = loadJavaBaseline(path);
   assert.equal(sha256(readJavaBaselineBytes(path)), baseline);
+  const { results } = javaSuite;
+  assert.equal(
+    new Set(results.map(({ id }) => id)).size,
+    results.length,
+    "Duplicate Java baseline row",
+  );
   return { baseline, javaSuite };
 }
 
@@ -207,7 +213,6 @@ async function replay(path, directory, selection) {
   if (original && links.length) checkSeed(original, runtime);
   const results = [...(original?.results ?? [])];
   const seen = new Set(results.map(({ id }) => id));
-  assert.equal(seen.size, results.length, "Duplicate Java baseline row");
   for (const link of links) {
     const { run, digest, sha256: seal, javaSha256 } = link;
     assert.deepEqual(link, {
@@ -257,9 +262,25 @@ async function useGitSeed(path, implicit) {
   return implicit && (await optional(path)) === null;
 }
 
+// A missing-only update extends the original selection. Matching heap sizes
+// alone cannot establish that the launcher was asked for the same policy.
+function checkBaselineMemory(selection, memory) {
+  assert.deepEqual(
+    selection.comparisonMemory,
+    memory,
+    "Different baseline limits",
+  );
+}
+
 // Implicit frozen always refers to Git. Missing-only preflight follows
 // the same local pointer and seed priority as the locked update.
-export async function readFrozenBaseline({ path, directory, digest, mode }) {
+export async function readFrozenBaseline({
+  path,
+  directory,
+  digest,
+  mode,
+  intent,
+}) {
   const implicit = path === undefined;
   if (implicit && mode !== "missing") return readSeed(undefined, digest);
   path ??= DEFAULT_JAVA_BASELINE_OUTPUT;
@@ -273,6 +294,7 @@ export async function readFrozenBaseline({ path, directory, digest, mode }) {
   }
   const selection = await openSelection(path, baseline, digest !== undefined);
   if (!selection) return readSeed(path, baseline);
+  if (mode === "missing") checkBaselineMemory(selection, intent?.memory);
   return { baseline, javaSuite: await replay(path, directory, selection) };
 }
 
@@ -307,11 +329,7 @@ export async function readSelectedBaseline({
     fixtureSha256,
     memory,
   );
-  assert.deepEqual(
-    selection.comparisonMemory,
-    memory,
-    "Different baseline limits",
-  );
+  checkBaselineMemory(selection, memory);
   assert.deepEqual(
     selection,
     { ...selection, ...admitted },
@@ -369,11 +387,7 @@ export async function prepareBaseline(
   let selection;
   if (prior) {
     selection = await openSelection(path, prior);
-    assert.deepEqual(
-      selection.comparisonMemory,
-      intent?.memory,
-      "Different baseline limits",
-    );
+    checkBaselineMemory(selection, intent?.memory);
     assert.deepEqual(
       selection,
       { ...selection, ...admitted },

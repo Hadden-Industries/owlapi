@@ -719,6 +719,10 @@ export async function batchSuiteCommand(
           path: environment.javaBaselinePath,
           directory,
           mode,
+          intent:
+            mode === "missing"
+              ? await checkBatchSelection(request, environment, comparison)
+              : undefined,
         });
         checkBaselineRows(
           request,
