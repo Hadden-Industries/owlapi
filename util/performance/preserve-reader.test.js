@@ -9,11 +9,13 @@ const clone = (value) => value && JSON.parse(JSON.stringify(value));
 const runs = new Map(),
   trials = new Map(),
   witnesses = new Map();
+const trialReader = await import("./preserve-trials.mjs");
 jest.unstable_mockModule("./records.mjs", () => ({
   campaignRuns: (_, campaign) => clone(runs.get(campaign)),
   campaignFamily: () => clone([...runs.values()].flat()),
 }));
 jest.unstable_mockModule("./preserve-trials.mjs", () => ({
+  ...trialReader,
   readPreserveTrialEvidence: async ({ draft }) => ({
     records: clone(witnesses.get(draft.trialRuns[0])),
     files: draft.trialRuns.map((id) => clone(trials.get(id))),

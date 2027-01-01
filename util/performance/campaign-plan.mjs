@@ -281,6 +281,7 @@ export async function bindPreserveTrials(
     cases,
     requests,
     directory,
+    host,
   });
   const plan = {
     ...draft,

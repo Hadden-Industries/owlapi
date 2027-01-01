@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { acquisitionDigest } from "./import-evidence.mjs";
+import { clockIssue } from "./pairing.mjs";
 import { loadingInputs } from "./input-identity.mjs";
 import { checkHarness, selectLoads } from "./plan.mjs";
 import {
@@ -137,10 +138,67 @@ async function trialRequests(rows, draft, requests) {
   });
 }
 
+export function quiet(worker) {
+  // outside is per core, not the machine fraction used by the host guard.
+  return (
+    worker.outside?.[2] > 0 &&
+    worker.ready?.refused === false &&
+    worker.ready.module === "index.js" &&
+    worker.ready.busyFraction >= 0 &&
+    worker.ready.busyFraction <= 0.1
+  );
+}
+
+export function checkWindow(worker) {
+  assert.ok(quiet(worker), "Missing activity or busy host");
+  assert.equal(worker.status, "completed");
+  assert.ok(worker.start > 0 && worker.ms > 0);
+  assert.ok(worker.measurement.wallMs <= worker.ms, "Sample outside worker");
+}
+
+export function serial(workers) {
+  // Each dispatch already checked its own sequence numbers and ID epochs.
+  // Reindex only for the cross-dispatch fractional overlap calculation.
+  return !clockIssue(
+    workers.map((worker, i) => ({ ...worker, n: i + 1 })),
+    [],
+  );
+}
+
+// Compare trials before binding, then use the observed Job host before the
+// first control. Replay supplies the sealed treatment host and actual windows.
+export function checkTrialWindows(files, trialRuns, host) {
+  const expected = {
+    ...(host ?? files[0].run.environment),
+    resolvedModule: "index.js",
+  };
+  const windows = [];
+  for (const trial of files) {
+    assert.deepEqual(
+      trial.run.environment,
+      expected,
+      "Changed preserve trial host",
+    );
+    assert.equal(clockIssue(trial.workers, trialRuns), undefined);
+    for (const worker of trial.workers) {
+      checkWindow(worker);
+      windows.push(worker);
+    }
+  }
+  assert.equal(windows.length, 4);
+  return windows;
+}
+
 /** Without requests this is sealed historical evidence only. A live controller
  * must supply its complete private request roster and recheck the harness. */
 export async function readValidatedPreserveTrials(options) {
-  return (await readPreserveTrialEvidence(options)).records;
+  const { records, files } = await readPreserveTrialEvidence(options);
+  const { draft, host } = options;
+  const windows = checkTrialWindows(files, draft.trialRuns, host);
+  // A zero-duration boundary uses the same fractional-bin rule as replay.
+  if (host) windows.push({ start: Date.now(), ms: 0 });
+  assert.ok(serial(windows), "overlapping or reversed dispatch");
+  return records;
 }
 
 // Keep the exact validated snapshots for replay of clocks and observations.

@@ -10,7 +10,13 @@ import { clockIssue, preserveControls } from "./comparison.mjs";
 import { loadingInputs } from "./input-identity.mjs";
 import { correctionLoads, correctionPositions } from "./pairing.mjs";
 import { selectLoads } from "./plan.mjs";
-import { readPreserveTrialEvidence } from "./preserve-trials.mjs";
+import {
+  checkTrialWindows,
+  checkWindow,
+  quiet,
+  readPreserveTrialEvidence,
+  serial,
+} from "./preserve-trials.mjs";
 import { campaignFamily, campaignRuns } from "./records.mjs";
 
 const metrics = ["wallMs", "peakHeapBytes"];
@@ -20,24 +26,6 @@ const identifiers = ({ plan, run }) => [
   ...run.roster,
   ...plan.trialRuns,
 ];
-
-function quiet(worker) {
-  // outside is per core, not the machine fraction used by the host guard.
-  return (
-    worker.outside?.[2] > 0 &&
-    worker.ready?.refused === false &&
-    worker.ready.module === "index.js" &&
-    worker.ready.busyFraction >= 0 &&
-    worker.ready.busyFraction <= 0.1
-  );
-}
-
-function checkWindow(worker) {
-  assert.ok(quiet(worker), "Missing activity or busy host");
-  assert.equal(worker.status, "completed");
-  assert.ok(worker.start > 0 && worker.ms > 0);
-  assert.ok(worker.measurement.wallMs <= worker.ms, "Sample outside worker");
-}
 
 // Rebuild every treatment from the admitted catalogue. A common stale input
 // on both arms would otherwise pass equality checks. readRun has already
@@ -53,20 +41,9 @@ async function admission(directory, { plan, cases, run }) {
   assert.equal(records.length, 6);
   assert.equal(comparisonIdentity(records), plan.treatment.admission);
   const observations = new Map();
-  const windows = [];
-  for (const trial of files) {
-    assert.deepEqual(trial.run.environment, {
-      ...run.environment,
-      resolvedModule: "index.js",
-    });
-    assert.equal(clockIssue(trial.workers, plan.trialRuns), undefined);
-    for (const worker of trial.workers) {
-      checkWindow(worker);
-      windows.push(worker);
-      observations.set(worker.case, worker.observation);
-    }
-  }
-  assert.equal(windows.length, 4);
+  const windows = checkTrialWindows(files, plan.trialRuns, run.environment);
+  for (const worker of windows)
+    observations.set(worker.case, worker.observation);
   assert.equal(observations.size, 2);
   assert.equal(new Set(identifiers({ plan, run })).size, 6);
   const rows = cases.filter((row) => !row.control);
@@ -114,15 +91,6 @@ function checkTreatment(worker, request, observations) {
   if (observations.has(worker.case))
     assert.deepEqual(worker.observation, observations.get(worker.case));
   else observations.set(worker.case, worker.observation);
-}
-
-function serial(workers) {
-  // Each dispatch already checked its own sequence numbers and ID epochs.
-  // Reindex only for the cross-dispatch fractional overlap calculation.
-  return !clockIssue(
-    workers.map((worker, i) => ({ ...worker, n: i + 1 })),
-    [],
-  );
 }
 
 async function replay(directory, campaign, files) {

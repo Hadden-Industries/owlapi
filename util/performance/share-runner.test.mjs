@@ -510,7 +510,7 @@ test.each([
 
 // Use actual package binding, launch payloads, progress, seals and live trial
 // reconstruction. Only the native grant, cache reads and worker are simulated.
-test("both sealed preserve trials bind the scheduled dispatch before the first control", async () => {
+async function captureTrials(change) {
   const { request, subjects } = await fixture(false, true);
   const { rules, controls, revision } = await benchmarkPolicy();
   const { selected } = await selectLoads(
@@ -650,7 +650,18 @@ test("both sealed preserve trials bind the scheduled dispatch before the first c
       await expect(dispatch()).rejects.toThrow("no grant");
       expect(sampler).not.toHaveBeenCalled();
     }
-    const path = await runVerifiedController(trial, subjects[i + 1], dispatch);
+    if (i && change === "host") host.environment.power = "changed";
+    const now = Date.now.bind(Date);
+    const skew =
+      !i &&
+      change === "order" &&
+      jest.spyOn(Date, "now").mockImplementation(() => now() + 60000);
+    let path;
+    try {
+      path = await runVerifiedController(trial, subjects[i + 1], dispatch);
+    } finally {
+      if (skew) skew.mockRestore();
+    }
     const record = await readRun(path);
     expect(record.run.environment.resolvedModule).toBe("index.js");
     expect(record.workers.map((w) => w.case)).toEqual([1, 10]);
@@ -666,7 +677,30 @@ test("both sealed preserve trials bind the scheduled dispatch before the first c
   }
   expect(sampler).toHaveBeenCalledTimes(4);
   const { bindPreserveTrials } = await import("./campaign-plan.mjs");
-  const bound = await bindPreserveTrials({ draft, cases, requests }, directory);
+  return {
+    bind: () => bindPreserveTrials({ draft, cases, requests }, directory),
+    request,
+    subjects,
+    host,
+    cases,
+  };
+}
+
+test.each([
+  ["host", /Changed preserve trial host/],
+  ["order", /overlapping or reversed dispatch/],
+])(
+  "rejects mismatched trial %s before scheduling treatment",
+  async (change, issue) => {
+    const { bind } = await captureTrials(change);
+    await expect(bind()).rejects.toThrow(issue);
+  },
+  30000,
+);
+
+test("both sealed preserve trials bind the scheduled dispatch before the first control", async () => {
+  const { bind, request, subjects, host, cases } = await captureTrials();
+  const bound = await bind();
   Object.assign(request, bound, {
     presets: [{}, {}],
     assignment: cases.map((c) => c.n),
@@ -674,6 +708,23 @@ test("both sealed preserve trials bind the scheduled dispatch before the first c
   const stop = jest.fn(() => {
     throw Error("control reached");
   });
+  const changed = {
+    ...host,
+    environment: { ...host.environment, power: "changed" },
+  };
+  await expect(runInstalledProtocol(request, changed, stop)).rejects.toThrow(
+    "Changed preserve trial host",
+  );
+  const earlier = Date.now() - 60000;
+  const skew = jest.spyOn(Date, "now").mockReturnValue(earlier);
+  try {
+    await expect(runInstalledProtocol(request, host, stop)).rejects.toThrow(
+      "overlapping or reversed dispatch",
+    );
+  } finally {
+    skew.mockRestore();
+  }
+  expect(stop).not.toHaveBeenCalled();
   const admission = bound.plan.treatment.admission;
   bound.plan.treatment.admission = digest("wrong");
   await expect(runVerifiedController(request, subjects, stop)).rejects.toThrow(
