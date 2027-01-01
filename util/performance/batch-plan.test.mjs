@@ -942,7 +942,11 @@ test.each(["archive", "npm"])(
               identity,
             );
           }
-          return { ...options, campaignBinding: identity.reportCampaign };
+          return {
+            ...options,
+            cacheDirectory: join(scratch, "cache"),
+            campaignBinding: identity.reportCampaign,
+          };
         },
       }),
     );
@@ -1002,7 +1006,8 @@ test.each(["archive", "npm"])(
           campaignRevision: identity.candidate.sourceCommit,
         }),
         ...options,
-        ...(!frozen && { javaHome: scratch, mavenDirectory: scratch }),
+        ...(!frozen && { javaHome: scratch }),
+        ...(!frozen && name !== "original" && { mavenDirectory: scratch }),
       };
       const pending = comparison
         ? runComparison(request, environment)
@@ -1028,6 +1033,9 @@ test.each(["archive", "npm"])(
         expect(reference).not.toHaveBeenCalled();
         continue;
       }
+      expect(reference.mock.calls[0][0].mavenDirectory).toBe(
+        name === "original" ? join(scratch, "cache", "maven") : scratch,
+      );
       expect(stages).toEqual([
         "witness",
         "java",

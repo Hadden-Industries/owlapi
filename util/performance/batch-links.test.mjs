@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { campaignEnvironment } from "../owlapi-reference/comparison-campaign.mjs";
 import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 import {
   benchmarkComparisonCases,
@@ -12,6 +15,38 @@ const request = {
   input: "model.IRI.create",
   profile: "normative-v1",
 };
+
+test("campaign Java acquisition uses the prepared Maven cache unless overridden", async () => {
+  const repository = process.cwd();
+  const campaign = await campaignEnvironment(
+    { ...request, action: "list" },
+    { campaignAttempt: "A", campaignDirectory: tmpdir() },
+    repository,
+  );
+  const cached = join(tmpdir(), "cache", "maven");
+  const explicit = join(repository, "explicit");
+  for (const [options, expected] of [
+    [{}, cached],
+    [{ benchmarkMode: "missing" }, cached],
+    [{ benchmarkMode: "refresh" }, cached],
+    [{ mavenDirectory: explicit }, explicit],
+    [{ benchmarkMode: "frozen" }, undefined],
+    [{ cacheDirectory: undefined }, undefined],
+  ]) {
+    const stop = Error("stop before acquisition");
+    await assert.rejects(
+      runBenchmarkComparison(
+        { ...request, input: undefined },
+        { ...campaign, ...options },
+        ({ mavenDirectory }) => {
+          assert.equal(mavenDirectory, expected);
+          throw stop;
+        },
+      ),
+      (error) => error === stop,
+    );
+  }
+});
 
 test("neither legacy entry point can start an unguarded acquisition", async () => {
   await assert.rejects(

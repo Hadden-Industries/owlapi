@@ -103,6 +103,13 @@ export async function admitPinnedSourceClasspath(
   };
 }
 
+export function resolveMavenDirectory(environment) {
+  return (
+    environment.mavenDirectory ??
+    (environment.cacheDirectory && join(environment.cacheDirectory, "maven"))
+  );
+}
+
 /** Admit only the exact ordered runtime closure of released Java OWLAPI. */
 export async function admitReleasedClasspath(environment, prepare = false) {
   const { validateReleasedOracle } =
@@ -124,9 +131,7 @@ export async function admitReleasedClasspath(environment, prepare = false) {
       "Released Java classpath differs in length from the ordered lock",
     );
   }
-  const mavenDirectory =
-    environment.mavenDirectory ??
-    (environment.cacheDirectory && join(environment.cacheDirectory, "maven"));
+  const mavenDirectory = resolveMavenDirectory(environment);
   if (!explicit && !isAbsolute(mavenDirectory ?? "")) {
     throw new Error("An absolute Maven artifact directory is required");
   }

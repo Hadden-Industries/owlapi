@@ -23,6 +23,7 @@ import {
   admitReleasedClasspath,
   admitBenchmarkReference,
   oracleVersion,
+  resolveMavenDirectory,
 } from "./comparison-oracle.mjs";
 import {
   measureComparisonWorker,
@@ -1037,7 +1038,10 @@ export async function runBenchmarkComparison(
     baselinePath,
     output,
     javaHome: environment.javaHome,
-    mavenDirectory: environment.mavenDirectory,
+    mavenDirectory:
+      mode === "frozen"
+        ? environment.mavenDirectory
+        : resolveMavenDirectory(environment),
     limits: {
       javaHeapMiB: environment.javaHeapMiB,
       nodeHeapMiB: environment.nodeHeapMiB,
