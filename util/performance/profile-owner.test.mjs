@@ -3,10 +3,103 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { profileTimeout } from "../owlapi-reference/profiling/profile-load-worker.mjs";
 import { verifyProfileHost } from "./measurement-host.mjs";
-import { planProfile, reopenProfile } from "./profile-owner.mjs";
-import { profileTrace } from "./records.mjs";
+import { jest } from "@jest/globals";
+import * as planner from "./plan.mjs";
+import * as inputs from "../owlapi-reference/profiling/profile-inputs.mjs";
+import * as subjects from "./subject.mjs";
+import * as runtime from "./runtime-index.mjs";
+import { profileOptions, profileRequests } from "./profile-selection.mjs";
+import { planDigest, profileTrace } from "./records.mjs";
 import { canonicalJson } from "../../scripts/canonical-json.mjs";
 import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
+
+// Keep the real catalogue, profile options, load selection and schema. Supply
+// only synthetic installation and cache receipts. No package or worker runs.
+const installed = sha256("installed");
+jest.unstable_mockModule(
+  "../owlapi-reference/profiling/profile-inputs.mjs",
+  () => ({
+    ...inputs,
+    packedProfileSubject: (consumerDirectory) => ({
+      consumerDirectory,
+      packageDirectory: join(consumerDirectory, "node_modules/owlapi"),
+      subject: {
+        candidate: {
+          package: { name: "@hadden-industries/owlapi", version: "0.1.0-rc.3" },
+        },
+        contentSha256: installed,
+        tarballSha256: sha256("archive"),
+      },
+    }),
+  }),
+);
+jest.unstable_mockModule("./subject.mjs", () => ({
+  ...subjects,
+  admitInstalledCandidate: () => ({ installed }),
+}));
+jest.unstable_mockModule("./runtime-index.mjs", () => ({
+  ...runtime,
+  readConsumerControls: () => ({ resolved: '{"packages":{}}' }),
+}));
+jest.unstable_mockModule("./plan.mjs", () => ({
+  ...planner,
+  checkHarness: jest.fn(),
+  resolveLoads: (selected) => selected.map(({ request }) => request),
+}));
+jest.unstable_mockModule("./verify-inputs.mjs", () => ({
+  verifyInputs: jest.fn(),
+}));
+const { planProfile, reopenProfile } = await import("./profile-owner.mjs");
+
+test("packed V8 requests retain paired XML limits through profile plan replay only where selected", async () => {
+  const values = { consumer: tmpdir(), only: "obo-iceo,foaf", samples: "1" };
+  const requests = await profileRequests(
+    values,
+    undefined,
+    profileOptions(values),
+  );
+  expect(requests).toHaveLength(4);
+  for (const options of requests) {
+    const {
+      plan,
+      cases,
+      requests: [{ input }],
+    } = await planProfile(options, tmpdir(), {
+      code: "a".repeat(40),
+      harness: sha256("harness"),
+    });
+    const {
+      selected: [ordinary],
+    } = await planner.selectLoads(
+      [
+        {
+          fixture: options.fixture,
+          profile: options.profile,
+          parsingMode: "compatible",
+          metric: "ontology.load",
+        },
+      ],
+      plan.rules,
+    );
+    const expected = {
+      remoteImports: false,
+      missingImportHandling: "diagnostic",
+    };
+    expect(ordinary.request.loaderOptions).toEqual(expected);
+    if (options.fixture === "obo-iceo" && options.profile === "normative-v1") {
+      expect(input.document.byteLength).toBe(37320151);
+      expected.maxInputBytes = expected.maxExpandedXmlBytes = 64 * 1024 ** 2;
+    }
+    expect(input.loaderOptions).toEqual(expected);
+    const replay = JSON.parse(JSON.stringify(cases));
+    expect(replay[0].definition.load.loaderOptions).toEqual(expected);
+    expect(planDigest(plan, replay)).toBe(planDigest(plan, cases));
+    if (expected.maxInputBytes) {
+      replay[0].definition.load.loaderOptions.maxInputBytes = 0;
+      expect(() => planDigest(plan, replay)).toThrow();
+    }
+  }
+});
 
 test("profile deadline includes the mapped closure and two unreported warmups", () => {
   const request = {

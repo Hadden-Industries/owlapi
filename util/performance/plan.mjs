@@ -100,11 +100,17 @@ function fixtureDocument(fixture) {
 }
 
 /** Preserve historical selector admission while passing the actual mode to the JS loader. */
-function select({ fixture, profile, parsingMode, metric }, catalogue, n) {
+function select(
+  { fixture, profile, parsingMode, metric },
+  catalogue,
+  n,
+  pairedCorpus,
+) {
   if (!["preserve", "compatible", "strict"].includes(parsingMode))
     throw Error("Unknown parsing mode " + parsingMode);
   const [entry] = measurementCases(
     {
+      ...(pairedCorpus && { suite: "paired-corpus" }),
       input: fixture,
       profile,
       scenario: "direct-load",
@@ -220,13 +226,23 @@ export function loadPlan(
 }
 
 /** Select and pin public rows without acquiring any fixture bytes. */
-export async function selectLoads(requested, rules, existingCatalogue) {
+export async function selectLoads(
+  requested,
+  rules,
+  existingCatalogue,
+  { pairedCorpus = false } = {},
+) {
   const catalogue = existingCatalogue ?? catalogueForLoads();
   const spellings = new Map();
   const selected = [];
   let caseBytes = 0;
   for (const item of requested) {
-    const selection = select(item, catalogue, selected.length + 1);
+    const selection = select(
+      item,
+      catalogue,
+      selected.length + 1,
+      pairedCorpus,
+    );
     const { fixture } = selection.row;
     if (spellings.has(fixture) && spellings.get(fixture) !== item.fixture)
       throw Error("Duplicate benchmark fixture selection " + fixture);

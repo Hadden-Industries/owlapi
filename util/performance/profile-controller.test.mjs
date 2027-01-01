@@ -351,7 +351,7 @@ windows(
       expect(request).toMatchObject({
         caseId: ids.caseId,
         executionId: ids.executionId,
-        sourceTransport: "stream",
+        sourceTransport: "string",
         behaviorProfileId: "normative-v1",
         performance: { sampleId, warmups: 2, repetitions: 1, loadOnly: true },
       });
@@ -371,7 +371,7 @@ windows(
           {
             totalMs: 0.01,
             gcOverlapMs: 0,
-            rootTransport: "stream",
+            rootTransport: "string",
             rssBytesAtLoadEnd: 123,
             cpuMicros: { user: 1, system: 2 },
             phaseMs: { load: 0.01 },
@@ -396,7 +396,7 @@ windows(
         wallNanos: [10000],
         axioms: 1,
         witness: { axioms: 1 },
-        sourceTransport: "stream",
+        sourceTransport: "string",
       };
     });
     const path = await measureProfile(
@@ -414,7 +414,7 @@ windows(
           commit: "a".repeat(40),
         },
         profile: "normative-v1",
-        fixture: "cgmes-range-less",
+        fixture: "syntax-jsonld",
         cache: join(root, "cache"),
       },
       root,

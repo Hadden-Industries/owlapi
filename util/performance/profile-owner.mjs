@@ -272,6 +272,8 @@ async function select(options, scratch, method, installation) {
           },
         ],
         policy.rules,
+        undefined,
+        { pairedCorpus: options.method === "v8-stages" },
       );
   const { selected, catalogue } = selection;
   assert.equal(selected.length, 1);
