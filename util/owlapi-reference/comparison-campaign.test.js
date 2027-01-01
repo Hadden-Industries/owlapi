@@ -8,6 +8,7 @@ import {
   PACKAGE_VERSION,
 } from "../../scripts/package-identity.mjs";
 import {
+  currentReportTree,
   assertCampaignResolutions,
   assertCommittedPackingInputs,
   assertInstalledCampaignFiles,
@@ -32,6 +33,7 @@ import {
   recordedRoster,
   reportGit,
 } from "./comparison-report-git.mjs";
+import { measuredBudgetPath } from "./comparison-report-evidence.mjs";
 import { retainedDependencyGraphIdentity } from "./comparison-release-evidence.mjs";
 import { captureInstalledIdentity } from "./compare-java-js.mjs";
 import {
@@ -259,6 +261,29 @@ describe("checkout-local benchmark campaigns", () => {
         for (const file of inputs) expect(paths).toContain(file);
     await expect(captureHarnessIdentity("")).rejects.toThrow();
   });
+
+  it.each([
+    [
+      "01ed0fff5e9d190aa9031438a90ef3f23337edb8",
+      "docs/performance/java-js-comparison",
+      "java-comparison-budgets.json",
+    ],
+    [
+      "8a2895c9b656f8a96f35ea59c12f3b038b31cb83",
+      "docs/performance",
+      "java-js-memory-budgets.json",
+    ],
+  ])(
+    "finds the committed campaign layout and budget at %s",
+    (revision, path, budget) => {
+      expect(currentReportTree(repository, revision)).toBe(
+        reportGit(repository, ["rev-parse", revision + ":" + path]).trim(),
+      );
+      expect(measuredBudgetPath(revision, repository)).toBe(
+        "docs/performance/" + budget,
+      );
+    },
+  );
 
   it("matches the named revision exactly when the bound checkout bytes match", async () => {
     const revision = reportGit(repository, ["rev-parse", "HEAD"]).trim();

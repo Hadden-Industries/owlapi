@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { isDeepStrictEqual } from "node:util";
 import {
   archivedReportPath,
   reportGit,
@@ -188,33 +187,4 @@ export function buildSelection(
     );
   }
   return selection;
-}
-
-// Compare only the acquired workload so an unrelated case can still advance.
-export function checkReportPredecessor(
-  repository,
-  priorFiles,
-  currentFiles,
-  paths,
-) {
-  const selection = (files) => {
-    const blob = files.get(selectionFile) ?? files.get(editionIndex);
-    assert.ok(blob, "Missing comparison selection in predecessor");
-    return JSON.parse(reportGit(repository, ["cat-file", "blob", blob]));
-  };
-  const before = selection(priorFiles),
-    after = selection(currentFiles);
-  for (const file of paths) {
-    const unchanged =
-      before.schemaVersion === 2 && after.schemaVersion === 2
-        ? before.baseCommit === after.baseCommit &&
-          isDeepStrictEqual(before.changes?.[file], after.changes?.[file])
-        : before.schemaVersion === 1 &&
-          after.schemaVersion === 1 &&
-          priorFiles.get(file) === currentFiles.get(file);
-    assert.ok(
-      unchanged,
-      "A selected workload changed after this acquisition began",
-    );
-  }
 }

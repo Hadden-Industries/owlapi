@@ -807,7 +807,7 @@ function measuredCoverage(files, read, regularFile, roots, owners, rows) {
       if (
         row.role === "producer" ||
         (row.role === "shared" &&
-          !["report-build", "report-update", "report-rows"].includes(row.id)) ||
+          !["report-build", "report-rows"].includes(row.id)) ||
         (row.role === "delegate" && !row.paths.includes("package.json"))
       )
         for (const file of row.paths) {
@@ -1187,6 +1187,14 @@ function checkRunSchemas(files, read, regularFile) {
 }
 
 function runCompatibility(node, evaluate, definition) {
+  if (
+    (node.type === "FunctionDeclaration" ||
+      node.type === "VariableDeclarator") &&
+    /^(?:readComparisonUpdate|mergeReportUpdate|reconcileAbandonedPromotion|readApiReportWorkloads|readVerifiedReportAttempt)$/u.test(
+      node.id?.name,
+    )
+  )
+    return "Retired report adapter";
   // Follow local aliases, including destructured headers. A release pin's
   // schema, a scenarioVersion or a protocol suffix is not a run selector.
   function selector(value, seen = new Set()) {
@@ -1281,6 +1289,10 @@ export function checkProducerInventory(
   roots = new Set(),
   complete = false,
 ) {
+  // The Git inventory also contains tracked paths removed in the worktree.
+  for (const file of authored)
+    if (/(?:^|\/)comparison-report-(?:acquisition|update)\.mjs$/u.test(file))
+      throw Error("Retired report adapter: " + file);
   checkRunSchemas(files, read, regularFile);
   const compatibility = new Map();
   const { byPath, counts, scripts, delegates, owners, rows } = indexRows(

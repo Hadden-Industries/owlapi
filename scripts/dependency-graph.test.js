@@ -744,13 +744,29 @@ describe("native dependency graph contract", () => {
     ]);
     const check = () =>
       checkProducerInventory(
-        new Set(tree.keys()),
+        new Set([...tree.keys(), "shared/comparison-report-update.mjs"]),
         [...tree.keys()].filter((file) => /\.[cm]?js$/u.test(file)),
         (file) => tree.get(file),
         (file) => tree.has(file),
       );
     expect(check).not.toThrow();
     for (const [file, text, reason] of [
+      ["shared/comparison-report-update.mjs", "", "Retired report adapter"],
+      [
+        "shared/comparison-report-acquisition.mjs",
+        "",
+        "Retired report adapter",
+      ],
+      [
+        helper,
+        "export function mergeReportUpdate() {}",
+        "Retired report adapter",
+      ],
+      [
+        helper,
+        "const reconcileAbandonedPromotion = () => {};",
+        "Retired report adapter",
+      ],
       ["shared/run-1.schema.json", "{}", "Retired run schema file"],
       [
         schema,

@@ -86,7 +86,9 @@ The ZIP export above includes those records for offline verification.
 This procedure is retired.
 The [historical instructions](https://github.com/Hadden-Industries/owlapi/blob/984ed830d8695202387023291872671bf1f0c000/docs/performance/performance-report-maintenance.md#refresh-a-selection) describe the recorded edition.
 Keep any outstanding promotion journal, predecessor and stage together for recovery.
+HEAD has no acquisition, merge or journal recovery adapter.
 The check never initiates recovery.
+For an unexpected journal, preserve all files and identify the original publisher revision before arranging recovery.
 
 ## Run a parser control
 

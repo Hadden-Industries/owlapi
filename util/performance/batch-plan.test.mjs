@@ -1049,30 +1049,21 @@ test.each(["archive", "npm"])(
         const output = environment.outputDirectory;
         const header = await links.readLinkedHeader(output);
         const replay = () => links.reopenLinkedComparison(header, witness);
-        expect((await replay()).report).toEqual(view);
+        const { report, raw } = await replay();
+        expect(report).toEqual(view);
         const verify = () =>
           runComparison({ ...request, action: "verify" }, environment);
         expect(await verify()).toEqual({ ...view, action: "verify" });
         if (name === "original") {
-          const { readApiReportWorkloads } =
-            await import("../owlapi-reference/comparison-report-acquisition.mjs");
-          const semanticDirectory = join(output, "semantic-witness");
-          await mkdir(semanticDirectory, { recursive: true });
-          await writeFile(
-            join(semanticDirectory, "api-semantics.json"),
-            JSON.stringify(witness),
-            { flag: "wx" },
-          );
-          const acquired = await readApiReportWorkloads(output, "subject");
-          expect(acquired.report).toEqual(view);
-          const [group] = acquired.workloads;
-          expect(group.javaTime.measurements).toEqual(
-            view.cases[0].java.measurements,
-          );
-          expect(group.cases.map((row) => row.jsTime.measurements)).toEqual(
-            view.cases.map((row) => row.js.measurements),
-          );
-          expect(group.memory.java[0].checkpoints[1].peakRssBytes).toBe(200);
+          for (const row of report.cases) {
+            expect(row.java.measurements).toEqual([
+              { wallMs: 0.1, retainedHeapDeltaBytes: 21 },
+            ]);
+            expect(row.js.measurements).toEqual([
+              { wallMs: 0.2, sampledHeapDeltaBytes: -14 },
+            ]);
+          }
+          expect(raw.get(second).java[0].checkpoints[1].peakRssBytes).toBe(200);
         }
         if (name === "named") {
           const { envelopeName, ...changed } = environment;

@@ -1,6 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
-  mkdir,
   mkdtemp,
   readFile,
   realpath,
@@ -15,7 +14,6 @@ import {
   defaultReportDirectory,
   measuredBudgetPath,
   nativeSourceReportBasis,
-  projectApiWorkload,
   projectBalancedReportObservation,
   projectPeakReportObservation,
   readComparisonReport,
@@ -25,10 +23,6 @@ import {
   reportShardPath,
   stageComparisonReport,
 } from "./comparison-report-evidence.mjs";
-import {
-  readApiReportWorkloads,
-  readVerifiedReportAttempt,
-} from "./comparison-report-acquisition.mjs";
 import {
   assessCampaignMeasurement,
   measurementEnvelopePass,
@@ -42,11 +36,7 @@ import { ontologyTimePosition } from "./comparison-verdicts.mjs";
 import { renderComparisonReport } from "./comparison-report-render.mjs";
 import { comparisonReportRows } from "./comparison-report-rows.mjs";
 import { comparisonReport } from "./comparison-report.mjs";
-import { reportFiles, reportGit } from "./comparison-report-git.mjs";
-import {
-  mergeReportUpdate,
-  reconcileAbandonedPromotion,
-} from "./comparison-report-update.mjs";
+import { reportFiles } from "./comparison-report-git.mjs";
 import { axiomDetail } from "./comparison-report-tables.mjs";
 import { comparisonCatalogue } from "./comparison-fixtures.mjs";
 import {
@@ -97,9 +87,6 @@ test("verify or export frozen bytes without promoting another edition", async ()
     expect(refused.stderr).toMatch(/read-only/u);
   }
   await expect(comparisonReport()).rejects.toThrow(/read-only/u);
-  const updates = await import("./comparison-report-update.mjs");
-  expect(Object.keys(updates)).not.toContain("updateComparisonReport");
-  expect(Object.keys(updates)).not.toContain("installReportPair");
   const parent = await realpath(tmpdir());
   const root = await mkdtemp(join(parent, "owlapi-report-export-"));
   if (dirname(root) !== parent) throw Error("Unexpected test cleanup root");
@@ -119,45 +106,6 @@ test("verify or export frozen bytes without promoting another edition", async ()
     await rm(root, { recursive: true, force: true });
   }
 }, 90000);
-
-test("recover a displaced frozen file from a historical journal in isolation", async () => {
-  const parent = await realpath(tmpdir());
-  const root = await mkdtemp(join(parent, "owlapi-report-recovery-"));
-  if (dirname(root) !== parent) throw Error("Unexpected test cleanup root");
-  try {
-    const directory = join(root, "live");
-    const stage = await mkdtemp(join(root, "selection-"));
-    const predecessor = join(stage, "predecessor");
-    await mkdir(directory);
-    await mkdir(predecessor);
-    const [html, selection] = reportFiles;
-    const original = await readFile(join(defaultReportDirectory, html));
-    await writeFile(join(predecessor, html), original);
-    const retained = await readFile(join(defaultReportDirectory, selection));
-    await writeFile(join(directory, selection), retained);
-    const journal = {
-      version: 2,
-      stage,
-      tree: reportGit(repository, [
-        "rev-parse",
-        "HEAD:docs/performance",
-      ]).trim(),
-      path: directory,
-      token: "interrupted",
-      next: { [html]: "a".repeat(40) },
-    };
-    const claim = join(root, "promotion.json");
-    await writeFile(claim, JSON.stringify(journal));
-    await reconcileAbandonedPromotion(repository, directory, root);
-    expect((await readFile(join(directory, html))).equals(original)).toBe(true);
-    expect((await readFile(join(directory, selection))).equals(retained)).toBe(
-      true,
-    );
-    await expect(stat(claim)).rejects.toMatchObject({ code: "ENOENT" });
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
 
 const testWorkerWindow = { startedAtMs: 4, finishedAtMs: 4 };
 
@@ -1300,112 +1248,23 @@ describe("portable Java and JavaScript report", () => {
       expect(independent.s).toBeNull();
       expect(independent.java).toBeNull();
       expect(independent.peakWorkingSet.status).toBe("above-budget");
-      await writeFile(shardPath, originalShard);
 
-      const replacementId = "7".repeat(64);
-      const startedAt = new Date(
-        Date.parse(snapshot.index.measuredAt) + 1000,
-      ).toISOString();
-      const replacementNative = { ...java, executionId: replacementId };
-      const replacementSubject = {
-        ...snapshot.index.subjects[observed.subject],
-        contentSha256: "2".repeat(64),
-      };
-      const replacementSubjectId = comparisonIdentity(replacementSubject);
-      const replacementCase = {
-        ...observed,
-        executionId: replacementId,
-        subject: replacementSubjectId,
-      };
-      for (const key of [
-        "balancedTiming",
-        "peakWorkingSet",
-        "sourceThroughLoad",
-      ])
-        delete replacementCase[key];
-      const replacementProtocol = {
-        ...probe,
-        balanced: {
-          ...probe.balanced,
-          plan: { ...plan, metric: "wallNanos" },
-          transport: "stream",
-        },
-        envelope: {
-          name: "constrainedHost",
-          budgetSha256: envelope.budgetSha256,
-          ...JSON.parse(budget).envelopes.constrainedHost,
-        },
-      };
-      delete replacementProtocol.balanced;
-      const replacementExecution = {
-        ...snapshot.index.executions[observed.executionId],
-        startedAt,
-        protocol: comparisonIdentity(replacementProtocol),
-        subject: replacementSubjectId,
-      };
-      delete replacementExecution.peakWorkingSetPolicy;
-      delete replacementExecution.measurementEvidence;
-      shard.cases = [observed];
-      const incoming = {
-        executions: { [replacementId]: replacementExecution },
-        subjects: { [replacementSubjectId]: replacementSubject },
-        protocols: { [replacementExecution.protocol]: replacementProtocol },
-        binding: { startedAt },
-        catalogueCommit: snapshot.index.catalogue.commit,
-        ontologies: [
-          {
-            id: shard.id,
-            definition: shard.definition,
-            cases: [],
-            javaSourceThroughLoad: replacementNative,
-          },
-        ],
-        api: [],
-      };
-      // A current JS peak still owns its original Java denominator, even after a native refresh.
-      const nativeRefresh = mergeReportUpdate(snapshot, incoming, {
-        repository,
-      });
-      expect(nativeRefresh.ontologies[0].benchmarkNativeSeries).toEqual([java]);
-      const retained = join(directory, "retained");
-      await stageComparisonReport(retained, nativeRefresh);
-      const refreshed = await readComparisonReport(retained);
+      // A retained native owner still authenticates the original JS peak.
+      const retained = JSON.parse(originalShard);
+      retained.benchmarkNativeSeries = [retained.javaSourceThroughLoad];
+      delete retained.javaSourceThroughLoad;
+      await writeFile(shardPath, JSON.stringify(retained));
+      const refreshed = await readComparisonReport(directory);
       expect(
-        refreshed.ontologies[0].cases[0].peakWorkingSet.verdict.ratio,
+        refreshed.ontologies[0].cases.find(
+          ({ caseId }) => caseId === observed.caseId,
+        ).peakWorkingSet.verdict.ratio,
       ).toBe(2.004);
-      const retainedPath = join(
-        retained,
-        reportShardPath("ontologies", shard.id),
-      );
-      const altered = JSON.parse(await readFile(retainedPath, "utf8"));
-      altered.benchmarkNativeSeries[0].cold[0].checkpoints[1].peakRssBytes++;
-      await writeFile(retainedPath, JSON.stringify(altered));
-      await expect(readComparisonReport(retained)).rejects.toThrow(
+      retained.benchmarkNativeSeries[0].cold[0].checkpoints[1].peakRssBytes++;
+      await writeFile(shardPath, JSON.stringify(retained));
+      await expect(readComparisonReport(directory)).rejects.toThrow(
         /differs from its original native series/u,
       );
-
-      // Replacing the final JS reference retires both the verdict and the old owner.
-      incoming.ontologies[0].cases = [replacementCase];
-      for (const base of [snapshot, refreshed]) {
-        const merged = mergeReportUpdate(base, incoming, { repository });
-        const selected = merged.ontologies[0];
-        expect(selected.cases).toHaveLength(1);
-        expect(selected.benchmarkHistory).toBeUndefined();
-        expect(selected.benchmarkNativeSeries).toBeUndefined();
-        const latest = join(
-          directory,
-          base === snapshot ? "direct" : "after-native",
-        );
-        await stageComparisonReport(latest, merged);
-        const current = await readComparisonReport(latest);
-        const rows = comparisonReportRows(current);
-        expect(rows.peakRows).toHaveLength(0);
-        expect(rows.balancedRows).toHaveLength(0);
-        const html = renderComparisonReport(current, rows);
-        expect(html).not.toContain("Earlier verified benchmark attempts");
-        expect(html).not.toContain("subject-" + observed.subject);
-        expect(html).toContain("subject-" + replacementSubjectId);
-      }
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -1665,220 +1524,6 @@ describe("portable Java and JavaScript report", () => {
     }
   }, 30_000);
 
-  it("replays host evidence and rejects worker-window edits in the outer receipt", async () => {
-    const directory = await mkdtemp(
-      join(await realpath(tmpdir()), "owlapi-attested-report-"),
-    );
-    try {
-      const caseId = "a".repeat(64);
-      const sampleId = "source-js-warm-0";
-      const javaSlot = "source-java-warm-0";
-      const sourceProtocol = { clock: "source-through-load" };
-      const plan = {
-        platform: "linux",
-        packed: true,
-        roster: [
-          { caseId, sampleId },
-          { caseId, sampleId: javaSlot },
-        ],
-      };
-      const attempt = {
-        candidate: {},
-        oracle: {},
-        node: process.version,
-        protocols: {
-          worker: 4,
-          measurement: plan,
-          sourceThroughLoad: sourceProtocol,
-        },
-        attemptId: "test",
-        harnessSha256: "b".repeat(64),
-        measurements: ["performance"],
-      };
-      const executionId = comparisonIdentity(attempt);
-      const seal = sealMeasurementHost(executionId, plan, [], "exited");
-      const observed = {
-        caseId,
-        sampleId,
-        executionId,
-        status: "completed",
-        workerWindow: { startedAtMs: 1, finishedAtMs: 2 },
-      };
-      const receipt = {
-        ...observed,
-        sample: observed,
-        sampleSha256: comparisonIdentity(observed),
-      };
-      const nativeSample = {
-        ...observed,
-        sampleId: javaSlot,
-        workerWindow: { startedAtMs: 2, finishedAtMs: 3 },
-      };
-      const legacyReceipt = {
-        ...nativeSample,
-        sampleSha256: comparisonIdentity(nativeSample),
-      };
-      const pin = (name, value) => ({
-        name,
-        byteLength: Buffer.byteLength(JSON.stringify(value)),
-        sha256: sha256(JSON.stringify(value)),
-      });
-      const native = {
-        caseId,
-        executionId,
-        sourceThroughLoad: {
-          protocol: sourceProtocol,
-          samples: { cold: [], warm: nativeSample },
-        },
-      };
-      const performance = {
-        caseId,
-        executionId,
-        sourceThroughLoad: {
-          protocol: sourceProtocol,
-          samples: { js: { cold: [], warm: observed } },
-          javaBaseline: {
-            caseId,
-            artifact: pin("java-performance.json", native),
-          },
-        },
-      };
-      const result = {
-        caseId,
-        executionId,
-        status: "passed",
-        measures: { performance: "qualified" },
-        performance: pin("performance.json", performance),
-      };
-      const cases = [
-        {
-          caseId,
-          input: "root",
-          status: "passed",
-          measures: { performance: "qualified" },
-          receipt: pin("result.json", result),
-        },
-      ];
-      const measurement = assessCampaignMeasurement({
-        executionId,
-        plan,
-        seal,
-        samples: [receipt, legacyReceipt],
-        pairedWork: true,
-      });
-      const report = {
-        action: "run",
-        executionId,
-        cases,
-        measurementHostSha256: seal.sha256,
-      };
-      const proof = { action: "verify", executionId, cases, measurement };
-      await mkdir(join(directory, caseId));
-      const write = (name, value) =>
-        writeFile(join(directory, name), JSON.stringify(value));
-      const workerPath = join(caseId, sampleId + "-observed.json");
-      await Promise.all([
-        write("attempt.json", { ...attempt, executionId, required: [caseId] }),
-        write("report.json", report),
-        write("independent-verification.json", proof),
-        write("measurement-host.json", seal),
-        write(workerPath, receipt),
-        write(join(caseId, javaSlot + "-observed.json"), legacyReceipt),
-        write(join(caseId, "java-performance.json"), native),
-        write(join(caseId, "performance.json"), performance),
-        write(join(caseId, "result.json"), result),
-      ]);
-      await expect(readVerifiedReportAttempt(directory)).resolves.toMatchObject(
-        { measurement },
-      );
-      await write(workerPath, {
-        ...receipt,
-        workerWindow: { ...receipt.workerWindow, startedAtMs: 0 },
-      });
-      await expect(readVerifiedReportAttempt(directory)).rejects.toThrow(
-        /differs from the attested sample/u,
-      );
-      const contradiction = {
-        ...observed,
-        workerWindow: { ...observed.workerWindow, startedAtMs: 0 },
-      };
-      await write(workerPath, {
-        ...contradiction,
-        sample: contradiction,
-        sampleSha256: comparisonIdentity(contradiction),
-      });
-      await expect(readVerifiedReportAttempt(directory)).rejects.toThrow(
-        /differs from the original timing evidence/u,
-      );
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
-
-  it("refuses a private grouped report without sealed API links", async () => {
-    const directory = await mkdtemp(
-      join(await realpath(tmpdir()), "owlapi-api-report-"),
-    );
-    try {
-      const file = join(directory, "benchmarks.json");
-      const original = "unreadable private evidence";
-      await writeFile(file, original);
-      await expect(
-        readApiReportWorkloads(directory, "subject"),
-      ).rejects.toThrow(/Missing api-batch-links.*recorded reader revision/u);
-      expect(await readFile(file, "utf8")).toBe(original);
-    } finally {
-      await rm(directory, { recursive: true, force: true });
-    }
-  });
-
-  it("retains API timings and behavior without working-set samples", () => {
-    const input = "provider";
-    const behaviorProfileId = "normative-v1";
-    const timing = { input, behaviorProfileId, runCount: 1 };
-    const caseId = comparisonIdentity(timing);
-    const witness = { groupId: input, behaviorProfileId, operation: "observe" };
-    const sample = {
-      id: input,
-      firstUseWallMs: 2,
-      measurements: [{ wallMs: 1 }],
-    };
-    const shard = projectApiWorkload(
-      [
-        {
-          caseId,
-          input,
-          behaviorProfileId,
-          status: "diagnostic-only",
-          java: sample,
-          js: sample,
-          memory: {
-            status: "unavailable",
-            reason: "OS working-set sampler unavailable",
-          },
-        },
-      ],
-      new Map([[caseId, { caseId, ...timing }]]),
-      new Map([
-        [
-          input + "\0" + behaviorProfileId,
-          {
-            ...witness,
-            caseId: comparisonIdentity(witness),
-            semanticMatch: true,
-          },
-        ],
-      ]),
-      null,
-      "subject",
-    );
-    expect(shard.javaTime.firstUseWallMs).toBe(2);
-    expect(shard.cases[0].jsTime.measurements).toHaveLength(1);
-    expect(shard.cases[0].witness.semanticMatch).toBe(true);
-    expect(shard.cases[0].memoryStatus).toBe("unavailable");
-    expect(shard.memory).toBeUndefined();
-  });
-
   it("classifies memory and timing by their own verdicts while retaining the semantic result", async () => {
     const snapshot = await readComparisonReport(),
       group = snapshot.api.find((g) =>
@@ -1889,6 +1534,18 @@ describe("portable Java and JavaScript report", () => {
     snapshot.api = [group];
     snapshot.ontologies = [];
     const c = group.cases[0];
+    const withoutMemory = structuredClone(group);
+    delete withoutMemory.memory;
+    for (const entry of withoutMemory.cases) entry.memoryStatus = "unavailable";
+    const timing = comparisonReportRows({
+      ...snapshot,
+      api: [withoutMemory],
+    }).api.find((entry) => entry.id === c.caseId);
+    expect(timing.javaTime.measurements).toEqual(group.javaTime.measurements);
+    expect(timing.jsTime.measurements).toEqual(c.jsTime.measurements);
+    expect(timing.witness).toEqual(c.witness);
+    expect(timing.memoryComparable).toBe(false);
+    expect(timing.peakRatio).toBeNull();
     const method = snapshot.index.apiMethods[c.method];
     method.limits = {};
     c.admission = "diagnostic-only";

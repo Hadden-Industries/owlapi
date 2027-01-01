@@ -11,7 +11,6 @@ import {
   harnessPaths,
   measuredMethodPaths,
   measuredOwner,
-  sha256,
 } from "./comparison-evidence.mjs";
 
 export const reportDirectoryPath = "docs/performance";
@@ -86,23 +85,11 @@ export async function captureHarnessIdentity(
   );
 }
 
-/** Test whether the candidate is on the current public subject's lineage, without a network lookup. */
-export function isAncestor(repository, older, newer) {
-  assert.match(older, /^[a-f0-9]{40}$/u);
-  assert.match(newer, /^[a-f0-9]{40}$/u);
-  try {
-    reportGit(repository, ["merge-base", "--is-ancestor", older, newer]);
-    return true;
-  } catch (e) {
-    if (e.status === 1) return false;
-    throw e;
-  }
-}
-
 /** Read each distinct selected Git blob once and report the original content digest by path. */
 export async function gitContentFingerprints(repository, commit, paths) {
   assert.match(commit, /^[a-f0-9]{40}$/u);
-  const needed = paths ? new Set(paths) : null;
+  assert.ok(Array.isArray(paths), "Missing measured Git roster");
+  const needed = new Set(paths);
   const entries = reportGit(repository, [
     "ls-tree",
     "-rz",
@@ -116,14 +103,13 @@ export async function gitContentFingerprints(repository, commit, paths) {
         [mode, type, oid] = row.slice(0, tab).split(" ");
       return { path: row.slice(tab + 1), oid, type, mode };
     })
-    .filter((e) => !needed || needed.has(e.path))
+    .filter((e) => needed.has(e.path))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  if (needed)
-    assert.equal(
-      entries.length,
-      needed.size,
-      "Required path missing from measured Git commit",
-    );
+  assert.equal(
+    entries.length,
+    needed.size,
+    "Required path missing from measured Git commit",
+  );
   assert.ok(
     entries.every(
       (e) => e.type === "blob" && ["100644", "100755"].includes(e.mode),
@@ -196,35 +182,4 @@ export async function gitContentFingerprints(repository, commit, paths) {
     if (child.exitCode === null && !child.killed) child.kill();
   }
   return entries.map((e) => ({ path: e.path, sha256: hashes.get(e.oid) }));
-}
-
-/** Match a captured checkout to a reachable revision, including an initially dirty tree committed unchanged. */
-export async function verifySourceAtCommit(repository, measured, commit) {
-  assert.equal(measured.mode, "SOURCE");
-  assert.equal(
-    sha256(JSON.stringify(measured.files)),
-    measured.contentSha256,
-    "Measured checkout fingerprint changed",
-  );
-  const files = await gitContentFingerprints(repository, commit);
-  // A dirty acquisition records a deleted tracked path with a null digest. A commit of that deletion omits it.
-  const present = measured.files.filter((file) => file.sha256 !== null);
-  assert.equal(
-    new Set(measured.files.map((f) => f.path)).size,
-    measured.files.length,
-    "Duplicate measured source path",
-  );
-  assert.equal(
-    present.length,
-    files.length,
-    "Git revision contains different paths from the measured checkout",
-  );
-  files.forEach((file, i) => {
-    assert.equal(file.path, present[i].path, "Measured path differs");
-    assert.equal(
-      file.sha256,
-      present[i].sha256,
-      "Measured content differs at " + file.path,
-    );
-  });
 }
