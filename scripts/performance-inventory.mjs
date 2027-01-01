@@ -592,7 +592,7 @@ function capability(value, definition, seen = new Set()) {
 // A protocol argument can share a literal with an alias. Trace fixture fields
 // through lexical bindings and positional calls, including callers visited
 // after their callee. Keep only scalar keys across files, never syntax trees.
-function fixtureFlow(scopeKey, inRole) {
+function fixtureFlow(scopeKey, inRole, owners) {
   const edges = new Map();
   const predicates = [];
   const loaders = new Set();
@@ -697,6 +697,21 @@ function fixtureFlow(scopeKey, inRole) {
 
   const protocolField = (field) => field === "suite" || field === "scenario";
 
+  // Only the registered diagnostic and record owners receive the profile
+  // method as a separate field. The recorded trace calls that field purpose.
+  const profileOwners = new Set(
+    [
+      "profileObservation",
+      "runProtectedProfile",
+      "runProfileTrial",
+      "createRun",
+    ]
+      .map((name) => owners.get(name))
+      .filter(Boolean),
+  );
+  const projected = (field) =>
+    field === "source" || field === "method" || field === "purpose";
+
   // A field named source by itself is ambiguous inside a loader. Require
   // a package record, coordinate or profile selection at that boundary.
   // The flow check still vetoes any selector supplied by a fixture.
@@ -793,7 +808,7 @@ function fixtureFlow(scopeKey, inRole) {
       return ["local"];
     // An argv list containing a fixture does not set an object's source.
     // Preserve source fields of coordinate objects within a list.
-    if (projection === "source" && value.type === "ArrayExpression")
+    if (projected(projection) && value.type === "ArrayExpression")
       return value.elements.flatMap((entry) => {
         const element =
           entry?.type === "SpreadElement" ? entry.argument : entry;
@@ -819,12 +834,22 @@ function fixtureFlow(scopeKey, inRole) {
     // The surrounding request can also carry a fixture. A fixture passed
     // as the source must still reach the predicate via the source edge.
     if (
-      projection === "selector" &&
       value.type === "MemberExpression" &&
       !value.computed &&
-      value.property.name === "source"
+      ((projection === "selector" && value.property.name === "source") ||
+        ((!projection || projection === "selector") &&
+          profileOwners.has(source) &&
+          (value.property.name === "method" ||
+            (value.property.name === "purpose" &&
+              property(value.object) === "trace"))))
     )
-      return origins(source, value.object, definition, seen, "source");
+      return origins(
+        source,
+        value.object,
+        definition,
+        seen,
+        value.property.name,
+      );
     if (
       value.type === "MemberExpression" &&
       property(value) === "id" &&
@@ -849,15 +874,15 @@ function fixtureFlow(scopeKey, inRole) {
     // A request can carry an ontology ID without selecting a protocol by
     // that ID. Follow spreads, but trace a supplied selector as a scalar.
     if (
-      (projection === "protocol" || projection === "source") &&
+      (projection === "protocol" || projected(projection)) &&
       value.type === "ObjectExpression"
     )
       return value.properties.flatMap((entry) => {
         if (entry.type === "SpreadElement") return trace(entry.argument);
         if (
           !entry.computed &&
-          !(projection === "source"
-            ? (entry.key.name ?? literal(entry.key)) === "source"
+          !(projected(projection)
+            ? (entry.key.name ?? literal(entry.key)) === projection
             : protocolField(entry.key.name ?? literal(entry.key)))
         )
           return [];
@@ -866,7 +891,7 @@ function fixtureFlow(scopeKey, inRole) {
           entry.value,
           definition,
           new Set(seen),
-          projection === "source" ? "selector" : "",
+          projected(projection) ? "selector" : "",
         );
       });
     if (value.type === "ObjectExpression")
@@ -884,11 +909,12 @@ function fixtureFlow(scopeKey, inRole) {
       projection === "selector" &&
       field.type === "Property" &&
       !field.computed &&
-      field.key.name === "source"
+      (field.key.name === "source" ||
+        (field.key.name === "method" && profileOwners.has(source)))
     ) {
       if (pattern.type === "AssignmentPattern" && trace(pattern.right).length)
         return ["unknown"];
-      projection = "source";
+      projection = field.key.name;
     }
     if (
       pattern.type === "Property" &&
@@ -965,7 +991,7 @@ function fixtureFlow(scopeKey, inRole) {
         .references(value)
         .filter((ref) => ref.isWrite());
       if (
-        projection === "source" &&
+        projected(projection) &&
         writes.length &&
         writes.every(
           ({ identifier }) =>
@@ -1001,6 +1027,11 @@ function fixtureFlow(scopeKey, inRole) {
     call(source, node, caller, called, name, definition, imported) {
       if (loader.test(name)) loaders.add(caller);
       if (!called) return;
+      // Other commands use method for the harness revision. Only track the
+      // diagnostic fields on edges entering the registered profile owners.
+      const fields = profileOwners.has(called.split("#", 1)[0])
+        ? ["protocol", "source", "method", "purpose"]
+        : ["protocol", "source"];
       node.arguments.forEach((value, index) => {
         const key = called + ":" + index;
         function connect(keys, target) {
@@ -1015,7 +1046,7 @@ function fixtureFlow(scopeKey, inRole) {
         if (decodedRequest(source, value, definition, imported))
           connect(["decoded"], key + ":protocol");
         if (keys.some((k) => k === "fixture" || k.includes(":")))
-          for (const field of ["protocol", "source"])
+          for (const field of fields)
             connect(
               origins(source, value, definition, new Set(), field),
               key + ":" + field,
@@ -1050,27 +1081,35 @@ function fixtureFlow(scopeKey, inRole) {
       const provenance =
         keys.every((key) => key.endsWith(":source")) &&
         packageSelector(selector, definition);
-      if (!provenance && loader.test(implementation(scope))) return true;
       predicates.push({
         source,
         line,
         keys,
+        loaderName: loader.test(implementation(scope)),
         scope: provenance ? undefined : scopeKey(source, scope),
       });
       return false;
     },
     verify(report) {
-      function reachable(origin) {
-        const flow = new Set([origin]);
+      function reachable(...origins) {
+        const flow = new Set(origins);
         for (const key of flow)
           for (const target of edges.get(key) ?? []) flow.add(target);
         return flow;
       }
       const flow = reachable("fixture");
       const decoded = reachable("decoded");
-      for (const { source, line, keys, scope } of predicates)
+      const methods = reachable(
+        ...["profileObservation", "runProtectedProfile"].map(
+          (name) => owners.get(name) + "#" + name + ":0:method",
+        ),
+      );
+      for (const { source, line, keys, scope, loaderName } of predicates)
         if (
-          (loaders.has(scope) && !keys.every((key) => decoded.has(key))) ||
+          (scope &&
+            (loaderName ||
+              (loaders.has(scope) && !keys.every((key) => decoded.has(key)))) &&
+            !keys.every((key) => methods.has(key))) ||
           keys.some((key) => flow.has(key))
         )
           report(source, "Ontology identity branch", undefined, line);
@@ -1460,7 +1499,7 @@ function decisionChecks(files, read, owners, rows, scopeKey) {
         parserInputs.set(file, row.role === "delegate" ? row.role : row.id);
   const byId = new Map(rows.map((row) => [row.id, row]));
   const inRole = (source, id) => byId.get(id)?.paths.includes(source);
-  const flow = fixtureFlow(scopeKey, inRole);
+  const flow = fixtureFlow(scopeKey, inRole, owners);
   const xmlGate = byId.get("historical-xml");
   const contract = rows.find((row) => row.id === "closure-correctness");
   function correctness(node, source) {

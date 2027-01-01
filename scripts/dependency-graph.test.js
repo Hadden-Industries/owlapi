@@ -1538,7 +1538,12 @@ describe("native dependency graph contract", () => {
       readFileSync(path.join(REPOSITORY_ROOT, file), "utf8");
     const data = JSON.parse(read(catalogue));
     const foaf = data.fixtures.find(({ id }) => id === "foaf");
-    (foaf.aliases ??= []).push("api-benchmarks", "archive");
+    (foaf.aliases ??= []).push(
+      "api-benchmarks",
+      "archive",
+      "v8-stages",
+      "jfr-method-trace",
+    );
     (data.fixtures[0].aliases ??= []).push(
       "root",
       "subpaths",
@@ -1593,9 +1598,15 @@ describe("native dependency graph contract", () => {
       expect(scan).toThrow("Ontology identity branch:" + line + " via " + api);
       tree.set(file, read(file));
     }
+    const methodPredicate = 'method === "v8-stages"';
+    const observation = "util/performance/profile-observation.mjs";
     const changes = new Map([
       [
-        "util/performance/profile-observation.mjs",
+        "util/performance/records.mjs",
+        ['method !== "v8-stages"', 'definition.load.fixture !== "v8-stages"'],
+      ],
+      [
+        observation,
         [
           'subject.source === "archive"',
           'definition.load.fixture === "archive"',
@@ -1683,29 +1694,44 @@ describe("native dependency graph contract", () => {
         ['selected.role === "object"', 'selected.id === "object"'],
       ],
     ]);
-    const check = (mutation) =>
+    const check = (mutations) =>
       checkPerformanceInventory(REPOSITORY_ROOT, (file) => {
         if (file === catalogue) return JSON.stringify(data);
         const text = read(file);
-        const change = changes.get(file);
-        return mutation && change ? text.replace(change[0], change[1]) : text;
+        const change = mutations?.get(file);
+        return change ? text.replace(change[0], change[1]) : text;
       });
-    expect(check(false).roles.producer).toBeGreaterThan(0);
-    let diagnostics = [];
-    try {
-      check(true);
-    } catch (error) {
-      diagnostics = error.message.split("\n");
-    }
-    for (const [file, [before, , predicate = before]] of changes) {
-      const line = read(file).split(predicate)[0].split("\n").length;
-      expect(
-        diagnostics.some(
-          (entry) =>
-            entry.startsWith("Ontology identity branch:" + line + " via ") &&
-            entry.endsWith(file),
-        ),
-      ).toBe(true);
+    expect(check().roles.producer).toBeGreaterThan(0);
+    // Exercise the forwarded method separately. A direct fixture input to
+    // the same predicate could otherwise mask a broken call edge.
+    const forwarded = new Map([
+      [
+        observation,
+        [
+          "loadObservation(definition, report, files, admitted?.plan)",
+          "loadObservation({ ...definition, method: definition.load.fixture }, report, files, admitted?.plan)",
+          methodPredicate,
+        ],
+      ],
+    ]);
+    for (const mutations of [changes, forwarded]) {
+      let diagnostics = [];
+      try {
+        check(mutations);
+      } catch (error) {
+        diagnostics = error.message.split("\n");
+      }
+      for (const [file, [before, , predicate = before]] of mutations) {
+        expect(read(file)).toContain(before);
+        const line = read(file).split(predicate)[0].split("\n").length;
+        expect(
+          diagnostics.some(
+            (entry) =>
+              entry.startsWith("Ontology identity branch:" + line + " via ") &&
+              entry.endsWith(file),
+          ),
+        ).toBe(true);
+      }
     }
   }, 120000);
 
@@ -1945,6 +1971,7 @@ describe("native dependency graph contract", () => {
                   "object",
                   "api-benchmarks",
                   "archive",
+                  "v8-stages",
                 ],
               },
               { id: "pistoia-idmp" },
@@ -1953,6 +1980,10 @@ describe("native dependency graph contract", () => {
         );
         expect((await checkPerformance(root)).errors).toEqual([]);
         for (const [mutation, reason] of [
+          [
+            'function loadThing({method}) {return method === "v8-stages";}',
+            "Ontology identity branch",
+          ],
           [
             'function run(opaque) { if (opaque.source === "archive") load(opaque); }',
             "Ontology identity branch",
