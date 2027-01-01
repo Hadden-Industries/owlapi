@@ -892,6 +892,8 @@
       "role": "delegate",
       "paths": [
         "package.json",
+        ".github/workflows/ci.yml",
+        ".github/workflows/qualify-source-portable.yml",
         "docs/development/npm-scripts.md",
         "docs/performance/performance-report-maintenance.md",
         "util/owlapi-reference/README.md",
@@ -916,6 +918,7 @@
         "scripts/release-corpus-producer.mjs"
       ],
       "callers": "npm run corpus:shadow",
+      "directWorkflowTarget": "scripts/release-corpus-producer.mjs",
       "subject": "Forwarded arguments",
       "operation": "Dispatch to release corpus producer",
       "metrics": "No clock",

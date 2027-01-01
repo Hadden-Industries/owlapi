@@ -632,6 +632,7 @@ describe("native dependency graph contract", () => {
     const table = JSON.parse(
       readFileSync(new URL("../" + producerTable, import.meta.url), "utf8"),
     );
+    const gate = table.rows.find((row) => row.id === "java-build-cost");
     table.rows = table.rows.filter(({ id }) =>
       ["npm-performance", "npm-compare-java-js", "corpus-readmission"].includes(
         id,
@@ -692,6 +693,46 @@ describe("native dependency graph contract", () => {
       ).requiredInputs;
     };
     expect(check()).toEqual(inputs);
+    const workflow = ".github/workflows/ci.yml";
+    const original = readFileSync(
+      new URL("../" + workflow, import.meta.url),
+      "utf8",
+    );
+    for (const file of gate.paths) tree.set(file, "");
+    const trial = (command) =>
+      original.replace("run: npm ci\n", "run: npm ci && " + command + "\n");
+    const delegate = table.rows.find((row) => row.id === "npm-performance");
+    const install = () =>
+      tree.set(
+        producerTable,
+        JSON.stringify({ ...table, rows: [...table.rows, gate] }),
+      );
+    install();
+    tree.set(workflow, original);
+    expect(check()).toEqual(inputs);
+    const refusal =
+      "Unclassified workflow performance caller: " + workflow + " -> ";
+    const direct = "node " + root + " measure";
+    const npm = "npm run performance -- measure";
+    tree.set(workflow, trial(direct));
+    expect(check).toThrow(refusal + root);
+    tree.set(workflow, trial(npm));
+    expect(check).toThrow(refusal + "npm run performance");
+    delegate.paths.push(workflow);
+    install();
+    expect(check()).toEqual(inputs);
+    tree.set(workflow, trial(npm + " && " + direct));
+    expect(check).toThrow(refusal + root);
+    delegate.directWorkflowTarget = cli;
+    install();
+    expect(check).toThrow("Invalid direct workflow target for npm-performance");
+    delegate.directWorkflowTarget = root;
+    install();
+    expect(check()).toEqual(inputs);
+    for (const file of gate.paths) tree.delete(file);
+    delegate.paths.pop();
+    delete delegate.directWorkflowTarget;
+    tree.set(producerTable, JSON.stringify(table));
     scripts.performance = "node " + cli;
     expect(check).toThrow("Unresolved public performance dispatch");
     scripts.performance = "node " + root;

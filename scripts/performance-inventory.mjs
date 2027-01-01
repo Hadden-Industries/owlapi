@@ -181,6 +181,11 @@ function indexRows(files, read, regularFile) {
       const target = /^node ([\w./-]+)$/u.exec(scripts[name])?.[1];
       if (!name || !row.paths.includes(target) || delegates.has(row.callers))
         throw new Error(`Unresolved npm delegate: ${row.callers}`);
+      if (
+        row.directWorkflowTarget !== undefined &&
+        row.directWorkflowTarget !== target
+      )
+        throw Error("Invalid direct workflow target for " + row.id);
       delegates.add(row.callers);
     }
   }
@@ -2066,18 +2071,24 @@ export function checkProducerInventory(
   // Map iteration visits new callers once, including cycles and npm aliases.
   for (const [target, chain] of paths) {
     for (const source of callers.get(target) ?? []) {
-      if (/\.md$/iu.test(source)) {
+      const workflow = /^\.github\/workflows\/[^/]+\.ya?ml$/u.test(source);
+      if (workflow || /\.md$/iu.test(source)) {
+        // Check every invocation before deduplicating callers. A gate in
+        // another job does not authorize either npm or direct dispatch.
         const classified = rows.some(
           (row) =>
             row.role === "delegate" &&
             row.paths.includes(source) &&
             (row.paths.includes("package.json")
-              ? row.callers === target
+              ? row.callers === target ||
+                (workflow && row.directWorkflowTarget === target)
               : row.paths.includes(target)),
         );
         if (!classified)
           errors.push(
-            "Unclassified documented performance caller: " +
+            (workflow
+              ? "Unclassified workflow performance caller: "
+              : "Unclassified documented performance caller: ") +
               source +
               " -> " +
               chain,
