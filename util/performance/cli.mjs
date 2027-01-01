@@ -249,23 +249,30 @@ async function readProfile(directory, id) {
 
 // The internal single-request adapter and public selector share host admission,
 // recovery and one fresh scratch directory and guarded Job per diagnostic.
-async function withProfiles(directory, lockPath, operation, prompt) {
+async function withProfiles(directory, lockPath, operation, prompt, preflight) {
   if (!isAbsolute(directory)) throw Error("Expected absolute run directory");
   const { measurementMethod } = await import("./plan.mjs");
   const method = await measurementMethod();
   const runner = await import("./runner.mjs");
   runner.requireMeasurementHost();
-  return withRunDirectory(directory, lockPath, () =>
-    operation(method.code, (options) =>
-      withMeasurementScratch((scratch) =>
-        runner.measurePreparedProfile(options, method, {
-          scratch,
-          directory,
-          lockPath,
-          prompt,
-        }),
+  return withRunDirectory(
+    directory,
+    lockPath,
+    (references) =>
+      operation(
+        method.code,
+        (options) =>
+          withMeasurementScratch((scratch) =>
+            runner.measurePreparedProfile(options, method, {
+              scratch,
+              directory,
+              lockPath,
+              prompt,
+            }),
+          ),
+        references,
       ),
-    ),
+    { preflight: () => preflight?.(method.code) },
   );
 }
 
@@ -292,18 +299,18 @@ async function profileCommand(
     for (const id of values.read) views.push(await readProfile(directory, id));
     return views;
   }
-  const { profileOptions, profileRequests } =
+  const { profileOptions, profileRequests, verifiedReferences } =
     await import("./profile-selection.mjs");
   const options = profileOptions(values);
   return withProfiles(
     directory,
     lockPath,
-    async (commit, measure) => {
+    async (commit, measure, references) => {
       const requests = await profileRequests(
         values,
         commit,
         options,
-        readProfileReferences,
+        references,
       );
       const results = [];
       for (const request of requests) {
@@ -323,6 +330,9 @@ async function profileCommand(
       return results;
     },
     prompt,
+    (commit) =>
+      options.references &&
+      verifiedReferences(options.references, commit, readProfileReferences),
   );
 }
 
@@ -430,8 +440,20 @@ export async function performanceCommand(
     );
   const { measurementMethod, planMeasurement } = await import("./plan.mjs");
   const method = command === "measure" ? await measurementMethod() : undefined;
-  return withRunDirectory(directory, lockPath, execute, values.like);
-  async function execute(saved) {
+  const { like } = values;
+  const local = like && runId.test(like);
+  return withRunDirectory(directory, lockPath, execute, {
+    preflight: async () => {
+      if (local)
+        return planMeasurement(values, await localRun(directory, like), method);
+    },
+    // Report unverified openings even for a malformed selector.
+    validate: () => {
+      if (like && !local)
+        throw Error("Expected --like RUN with a local run ID");
+    },
+  });
+  async function execute(prepared) {
     if (command === "list") return listRuns(directory);
     if (values.source === "java-release" && values.test === "ontology.load") {
       const { "dry-run": dryRun, ...options } = values;
@@ -503,7 +525,8 @@ export async function performanceCommand(
         return parserDiagnostic(path, digest);
       });
     }
-    const selection = await planMeasurement(values, saved, method);
+    const selection =
+      prepared ?? (await planMeasurement(values, undefined, method));
     const runner = values["dry-run"] ? undefined : await import("./runner.mjs");
     runner?.requireMeasurementHost();
     return withMeasurementScratch(async (scratch) => {
@@ -535,20 +558,22 @@ export async function performanceCommand(
   }
 }
 
-function withRunDirectory(directory, lockPath, operation, like) {
+// Admit selected evidence under the same lock as recovery and execution.
+function withRunDirectory(
+  directory,
+  lockPath,
+  operation,
+  { preflight, validate } = {},
+) {
   return withComparisonHostLock(async () => {
-    const saved =
-      like && runId.test(like) ? await localRun(directory, like) : undefined;
+    const prepared = await preflight?.();
     await recoverRuns(
       directory,
       (path) => console.error("Unverified incomplete opening: " + path),
       undefined,
-      () => {
-        if (like && !saved)
-          throw Error("Expected --like RUN with a local run ID");
-      },
+      validate,
     );
-    return operation(saved);
+    return operation(prepared);
   }, lockPath);
 }
 

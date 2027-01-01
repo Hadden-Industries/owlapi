@@ -13,7 +13,7 @@ import {
   chooserRows,
   profileOptions,
   profileBaseline,
-  profileRequests,
+  verifiedReferences,
   profileOrder,
 } from "./profile-selection.mjs";
 
@@ -192,10 +192,9 @@ test("split selections are verified individually and duplicate baselines fail be
   const values = { reference: ['{"output":"first"}', '{"output":"second"}'] };
   const seen = [];
   await expect(
-    profileRequests(
-      values,
+    verifiedReferences(
+      profileOptions(values).references,
       commit,
-      profileOptions(values),
       async ({ output }) => {
         seen.push(output);
         return [reference(javaProfile)];
@@ -259,10 +258,15 @@ test("one chooser entry binds three independent warm baselines across verified b
       { ...reference(javaProfile), warmMs: 250 },
     ];
     const second = [{ ...reference(normativeProfile), warmMs: 1 }];
-    const requests = () =>
-      select(values, commit, profileOptions(values), async ({ output }) =>
-        output === "one" ? first : second,
+    const requests = async () => {
+      const options = profileOptions(values);
+      const references = await verifiedReferences(
+        options.references,
+        commit,
+        async ({ output }) => (output === "one" ? first : second),
       );
+      return select(values, commit, options, references);
+    };
     const selected = await requests();
     expect(
       selected.map(({ runCount, baseline }) => [runCount, baseline.warmMs]),

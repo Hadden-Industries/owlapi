@@ -43,9 +43,10 @@ jest.unstable_mockModule("../../scripts/comparison-host-lock.mjs", () => ({
     }
   },
 }));
+const recoverRuns = jest.fn();
 jest.unstable_mockModule("./records.mjs", () => ({
   ...records,
-  recoverRuns: jest.fn(),
+  recoverRuns,
 }));
 
 const { performanceCommand } = await import("../performance.mjs");
@@ -85,5 +86,6 @@ test("profile forwards repeated reference selections in order and opens the cont
     ]),
   ).rejects.toThrow("Replay refused");
   expect(locked).toBe(false);
+  expect(recoverRuns).not.toHaveBeenCalled();
   expect(replay.mock.calls).toEqual(references.map((item) => [item]));
 });

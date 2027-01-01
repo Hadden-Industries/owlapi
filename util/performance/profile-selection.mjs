@@ -300,7 +300,11 @@ export function profileBaseline(reference, fixture, engine, commit, identity) {
   return { caseId, executionId, warmMs, axioms, commit };
 }
 
-async function verifiedReferences(selections, commit, readProfileReferences) {
+export async function verifiedReferences(
+  selections,
+  commit,
+  readProfileReferences,
+) {
   const fixtures = new Map();
   const subjects = new Map();
   for (const selection of selections) {
@@ -352,12 +356,7 @@ export function applicationRequest(part, row, engine, web, cache, commit) {
   };
 }
 
-export async function profileRequests(
-  values,
-  commit,
-  options,
-  readProfileReferences,
-) {
+export async function profileRequests(values, commit, options, references) {
   const { part, only, samples, witnessOutputBytes } = options;
   const cache = resolve(
     values.cache ?? join(root, ".release/java-js-comparison/cache"),
@@ -387,14 +386,6 @@ export async function profileRequests(
     }
     return requests;
   }
-  const references =
-    part === "profile"
-      ? await verifiedReferences(
-          options.references,
-          commit,
-          readProfileReferences,
-        )
-      : undefined;
   checkSource(commit);
   const web = await realpath(
     resolve(values.webvowl ?? join(root, "../webvowl")),

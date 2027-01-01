@@ -302,6 +302,16 @@ export async function planMeasurement(values, saved, invocation) {
     cases,
   );
   const seed = saved?.plan.seed ?? randomBytes(4).toString("hex");
+  const planFor = (identity) => ({
+    ...base,
+    packages: [identity],
+    rounds,
+    shares: 1,
+    seed,
+    envelope: envelope.name,
+  });
+  if (saved && planDigest(planFor(prior), cases) !== saved.run.plan)
+    throw Error("Saved plan no longer matches the harness, policy or inputs");
   return {
     coordinate,
     prior:
@@ -311,23 +321,10 @@ export async function planMeasurement(values, saved, invocation) {
         : undefined,
     async freeze(identity, cacheDirectory) {
       await checkHarness(method);
-      const plan = {
-        ...base,
-        packages: [identity],
-        rounds,
-        shares: 1,
-        seed,
-        envelope: envelope.name,
-      };
+      const plan = planFor(identity);
       const digest = planDigest(plan, cases);
       checkStandaloneSize(plan, cases);
       if (saved) {
-        if (
-          planDigest({ ...plan, packages: [prior] }, cases) !== saved.run.plan
-        )
-          throw Error(
-            "Saved plan no longer matches the harness, policy or inputs",
-          );
         if (
           identity.source === prior.source &&
           identity.version === prior.version &&

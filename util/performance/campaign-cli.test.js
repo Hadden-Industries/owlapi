@@ -1,5 +1,6 @@
 /** Exercise command dispatch without installing real packages or starting a worker. */
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { jest } from "@jest/globals";
 import {
   copyFile,
@@ -282,6 +283,49 @@ test("the default isolates private originals and reports unresolved prior files"
   );
   assert.deepEqual(await snapshot(), before);
 });
+test("a valid --like reuses the saved selection and recovers pending work before installation", async () => {
+  const saved = await invoke(
+    "measure",
+    "--source",
+    "npm",
+    "--version",
+    "0.1.0",
+    ...focus,
+    "--dry-run",
+  );
+  const run = participants(saved)[1];
+  delete run.roster;
+  delete run.assignment;
+  run.campaign = null;
+  const { plan, cases } = saved;
+  const first = await createRun(directory, { plan, cases, run });
+  await first.seal("interrupted");
+  const next = newRunId();
+  const pending = await createRun(directory, {
+    plan,
+    cases,
+    run: { ...run, run: next },
+  });
+  const before = await readFile(pending.path);
+  installs.length = 0;
+  await assert.rejects(
+    invoke("measure", "--like", run.run, "--rounds", "2", "--dry-run"),
+    /--like cannot change/,
+  );
+  assert.deepEqual(await readFile(pending.path), before);
+  assert.equal(installs.length, 0);
+  const recovered = join(directory, next + ".jsonl");
+  beforeInstall.mockImplementationOnce(() => {
+    assert.ok(existsSync(recovered));
+  });
+  const result = await invoke("measure", "--like", run.run, "--dry-run");
+  assert.equal(result.digest, saved.digest);
+  assert.deepEqual(result.cases, cases);
+  assert.equal(installs.length, 1);
+  assert.deepEqual(installs[0].pin, plan.packages[0]);
+  assert.equal((await readRun(recovered)).end.state, "interrupted");
+});
+
 test("unsupported versions block mixed commands before recovery, acquisition and no-work returns", async () => {
   const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
   const paths = await sealedShare(saved);

@@ -5171,6 +5171,94 @@ it.each(["hard link", "partial", "committed"])(
   },
 );
 
+test.each(["parser", "javascript", "java"])(
+  "--like refuses a current %s diagnostic before recovering another run",
+  async (engine) => {
+    const example =
+      engine === "parser"
+        ? await parserExample()
+        : await standaloneBatchExample(engine);
+    await (await createRun(directory, example.header)).seal("interrupted");
+    const pending = await createRun(directory, {
+      ...header,
+      run: { ...run, run: newRunId() },
+    });
+    const bytes = readFileSync(pending.path);
+    const lock = join(directory, "lock.sqlite");
+    await expect(
+      performanceCommand(
+        [
+          "measure",
+          "--directory",
+          directory,
+          "--dry-run",
+          "--like",
+          example.header.run.run,
+        ],
+        lock,
+      ),
+    ).rejects.toThrow(
+      "Expected a current single-package measurement for --like",
+    );
+    expect(readFileSync(pending.path)).toEqual(bytes);
+    const listed = await performanceCommand(
+      ["list", "--directory", directory],
+      lock,
+    );
+    expect(listed.map(({ state }) => state)).toEqual([
+      "interrupted",
+      "interrupted",
+    ]);
+  },
+);
+
+if (process.platform === "win32")
+  test.each(["runs", "previous"])(
+    "profile refuses unsupported %s in another directory before local recovery",
+    async (role) => {
+      const { performanceCommand: dispatch } =
+        await import("../performance.mjs");
+      const pending = await createRun(directory, header);
+      const bytes = readFileSync(pending.path);
+      const output = join(directory, "reference");
+      mkdirSync(output);
+      const name = "block-private.json";
+      const stub = Buffer.from('{"link":{"physicalBytes":1}}');
+      writeFileSync(join(output, name), stub);
+      const pin = { name, byteLength: stub.length, sha256: digest(stub) };
+      const witness = '{"t":"plan","schema":2}\n';
+      const reference = { output, pin };
+      for (const key of role === "runs" ? ["runs"] : ["runs", "previous"]) {
+        const folder = join(output, key);
+        mkdirSync(folder);
+        const first = await createRun(folder, header);
+        const other = newRunId();
+        const second = join(folder, other + ".jsonl");
+        if (key === role) writeFileSync(second, witness);
+        else
+          await (
+            await createRun(folder, { ...header, run: { ...run, run: other } })
+          ).seal("interrupted");
+        reference[key] = [await first.seal("interrupted"), second];
+      }
+      const unsupported = reference[role][1];
+      await expect(
+        dispatch(
+          [
+            "profile",
+            "--directory",
+            directory,
+            "--reference",
+            JSON.stringify(reference),
+          ],
+          join(directory, "lock.sqlite"),
+        ),
+      ).rejects.toThrow(/Unsupported run version 2.*recorded reader/);
+      expect(readFileSync(pending.path)).toEqual(bytes);
+      expect(readFileSync(unsupported, "utf8")).toBe(witness);
+    },
+  );
+
 it("lists neighbouring runs across repeated commands without sealing unstarted openings", async () => {
   const first = await createRun(directory, header);
   const bytes = readFileSync(first.path);
