@@ -1,4 +1,4 @@
-# Measure ontology loading locally
+# Measure performance locally
 
 Use a quiet, controlled Windows host with the development versions of Node and npm specified in [package.json](../../package.json).
 Run from the checkout through npm so the installer can locate npm via `npm_execpath`.
@@ -9,7 +9,7 @@ Use the [performance command](../performance.mjs) for [comparison and isolated l
 Select `--test comparison-load` for direct, strict-first and paired-corpus work or `--test isolated-load` for independent cold trials.
 Keep the returned private pin and ordered run paths for `npm run performance -- verify` with the same test selector.
 
-Linux supports `list`, `compare` and dry runs of `measure` and `schedule`.
+Linux supports `list`, `compare` and the dry runs described below.
 Real measurements stop after selection, before installation, because controller death can leave a worker running without a deadline.
 Qualify external supervision and confirmed worker exit on dedicated Linux hosts first.
 Shared Linux hosts will also need managed cgroups and the common admission checks.
@@ -26,7 +26,43 @@ Require all five traces and all 14 affected suites with no skipped or pending te
 The denied-append case runs only on Windows.
 This job produces no benchmark readings and grants no Linux measurement or release approval.
 
-## Plan and run
+## Choose a workload
+
+Use `npm run performance --` before each command below.
+Start with `--dry-run` for standalone ontology loads, parser programs, single API batches and package schedules.
+A preview can resolve inputs, install packages and check tools.
+It supplies no readings.
+
+- For JavaScript ontology loads, follow the [package examples](#plan-and-run-a-javascript-ontology-load).
+  For released Java use `measure --test ontology.load --source java-release --fixture ID` with absolute `--java-home` and `--maven-directory` paths for the locked release.
+- For a checkout parser diagnostic use `measure --source checkout --test parser.program --fixture functional`.
+  Choose one [program](parser-contract.mjs) and keep its syntax and end-to-end results separate.
+- For a grouped API trial use `measure --test api.batch --fixture ID`.
+  Supply `--source npm --version VERSION` or `--source archive --archive FILE` with one explicit `--profile`, or use the released Java options above.
+  Keep each group's duration and operation count together.
+- For an API suite use `measure --test api.batch` with an explicit npm or archive subject and `--benchmark-mode frozen` for a saved Java baseline.
+  Live mode (`--benchmark-mode live`) requires absolute `--java-home`, `--maven-directory` and `--output` paths.
+  Both modes collect independent observations and reject `--dry-run`.
+- For [direct comparisons and prepared campaigns](../owlapi-reference/README.md#measure-a-subject-in-the-checkout) select `measure --test comparison-load` or `schedule --test comparison-load`.
+  Use `measure --test isolated-load` for phase isolation.
+  Save the returned pin separately and retain the private output.
+  Use `verify` with the same test, output, pin and each sealed `--run` path in returned order.
+- Use `profile --only ID` for a diagnostic with prepared inputs.
+  Keep the trace with the run and reopen it with `profile --read RUN`.
+
+### Check the resource settings
+
+For a Windows comparison without a named envelope or balanced schedule the default Job limit is 3,072 MiB.
+Node and isolated Java default to half the Job rounded down.
+Ordinary Java and grouped API calls leave an unspecified heap maximum to the JVM.
+Keep independent overrides with the observation.
+An unnamed diagnostic remains `unassessed` even when its limits match a named budget.
+Only an explicit named setting with matching runtime evidence can support a budget decision.
+Keep the [additional guards](../../docs/performance/java-js-memory-budgets.json) for `javaRdfLoad`.
+If the Job, memory check or package verification refuses a request, preserve the reason and resolve it before retrying.
+Never bypass a guard to obtain a reading.
+
+## Plan and run a JavaScript ontology load
 
 ```sh
 npm run performance -- measure --source npm --version 0.1.0 --test ontology.load --fixture goodrelations --profile normative-v1 --parsing-mode preserve --metric process.peak-working-set --rounds 5 --expect-series 1 --dry-run
@@ -45,7 +81,17 @@ Parsing also accepts `preserve` and `strict`.
 Per case, `--metric ontology.load` gives cold and warm timings, `process.peak-working-set` gives one cold memory series and the default `both` gives all three.
 Use `--expect-series` to reject an unexpected total.
 
-Both commands recover interrupted runs under the host lock.
+## Keep local evidence
+
+New standalone and scheduled runs use the same [v3 JSONL format](../../docs/performance/readings/run-3.schema.json).
+Keep sealed files unchanged with their original samples, units, attempts and supporting evidence.
+Read v1 and v2 under their historical rules.
+A matching plan digest alone cannot establish a pair.
+Treat incomplete observations and missing verification as evidence gaps.
+Keep the publication projection private and leave the [frozen report](../../docs/performance/performance-report-maintenance.md) unchanged.
+Local verification leaves release checks and owner decisions in force.
+
+JavaScript package measurement and `list` recover interrupted runs under the host lock.
 On Windows the protected writer holds a separate SQLite lock through its final result.
 After a CLI exit, the next command or participating producer waits for the writer and revokes any delayed launch before proceeding.
 Leave both lock databases in place.
@@ -55,7 +101,7 @@ The control copy has position 1 and `control: true`.
 Keep local copies because publication is unverified.
 Use absolute paths for `--directory` (default `~/.owlapi/runs`) and the measurement fixture `--cache` (default `~/.owlapi/cache`).
 
-Use `npm run performance -- measure --like RUN` with a local standalone run ID from `list`.
+Use `npm run performance -- measure --like RUN` with a current standalone JavaScript ontology load ID from `list`.
 Supply the archive again for archive replay, or specify another package version or archive to change the subject.
 The selection, envelope, rounds and seed stay fixed.
 The [plan digest](records.mjs) binds the checkout revision, harness contents, policy, package and cases.
@@ -63,6 +109,11 @@ Replay rejects method or input drift even when changing packages.
 Keep readings from different methods separate.
 
 ## Schedule paired runs
+
+For the separate 320-load preset use `schedule --test preserve-load` with two package coordinates or two distinct signed `--source-commit` values in full.
+Its dry run returns `pending-trials`.
+Start a fresh attempt after interruption and preserve the original files.
+The plan distribution and continuation instructions below apply to ordinary package schedules.
 
 ```sh
 npm run --silent performance -- schedule --npm 0.1.0 --npm 0.1.0 --release-set --dry-run > plan.json
@@ -85,7 +136,9 @@ Use npm's `--silent` when redirecting stdout so only JSON enters the UTF-8 plan 
 Use the same checkout and inputs on every machine.
 Assign each share once with `--plan FILE --share N` or omit `--share` to run the whole plan on one machine.
 The command checks the frozen digest against local inputs before starting workers.
-Each share runs controls on GoodRelations and UO Extended using the first package and its copy.
+Each share runs the controls frozen in its plan using the first package and its copy.
+The [benchmark policy](../../docs/performance/benchmark-policy.json) defines both controls, including input digests, parsing modes, transport and loader options.
+Keep the original policy with the plan for replay.
 The resulting JSON includes the campaign ID, digest and each share's number, attempt and sealed file paths in order, starting with the control copy.
 
 To repeat or check an earlier campaign, add `--follows CAMPAIGN` to a new schedule with its own packages and selection.

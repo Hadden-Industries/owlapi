@@ -2,23 +2,22 @@
 
 To compare builds, start with the **[performance results](performance-results.md)** or open the [interactive report](owlapi-performance-and-compatibility.html).
 
-This guide helps maintainers reproduce the report, recover earlier measurements and update the [selected inputs](comparison-report-selection.json).
-A [draft plan](../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md) proposes a simpler route for recording, publishing and reusing measurements.
-Follow the procedures below until its slices replace them.
+The last HTML report and its [selection](comparison-report-selection.json) are frozen.
+Use the [performance command](../../util/performance/README.md#choose-a-workload) for new measurements.
 
 ## Rebuild or export
 
 Use a full clone with the [development tools](../../CONTRIBUTING.md#set-up-the-development-tools).
-Run these commands at the repository root.
+Check the tracked files from the repository root.
 
 ```sh
-npm run report:java-js
 npm run report:java-js -- --check
 ```
 
-The first command reads `docs/performance/comparison-report-selection.json` and regenerates only `docs/performance/owlapi-performance-and-compatibility.html`.
-The second compares the generated HTML byte for byte with the file on disk.
-Edit [the performance results](performance-results.md) directly when the interpretation changes.
+The check authenticates the selection and HTML against their final digests and compares the rebuilt HTML in memory with the tracked bytes.
+If the check fails, preserve local edits and reconcile them with the committed originals.
+The default command, updates and previews refuse to write.
+
 The report reads local Git objects.
 It never remeasures the current checkout or fetches missing data.
 A shallow clone or a source ZIP can display the report but may lack the objects needed to rebuild it.
@@ -28,7 +27,7 @@ It builds each detailed table when you expand it.
 Choosing a **Load** button requests the selected JSON file from `raw.githubusercontent.com` at a full commit ID without sending credentials.
 The reader checks the file length and SHA-256 before displaying the samples.
 A timing table and a memory table can reuse the same verified workload during that page visit.
-If a new observation changes a base record, the report includes its current trials until a matching published source is available.
+The report includes the trials for records that differ from the base edition.
 
 For a separate copy with all individual readings included, use a fresh output directory under `.release` or outside the checkout.
 The export expands the selected workloads, reconnects the Java case links and includes the JavaScript rounds and all tables without requiring a network connection.
@@ -66,45 +65,22 @@ The ZIP export above includes those records for offline verification.
 
 ## Refresh a selection
 
-For Java comparisons, follow the [measurement and verified update procedure](../../util/owlapi-reference/README.md#refresh-the-current-selection).
-An update replaces the selected case for the same pinned workload, profile and mode.
-Untouched cases keep their latest selected measurements.
-Changing input bytes starts a new selection for that root.
-A current peak-memory verdict keeps its exact native denominator until its last reference is replaced.
-The writer compares the resulting records with the same full Git edition, persists only differences and validates reconstruction before promotion.
-It never chains historical reports.
-For a sparsely changed series the writer can record one sample and its position.
-For a densely changed series it compares the encoded sizes and can store the replacement series when that costs less than the individual edits.
-
-For JavaScript versions, select a complete matched experiment.
-The [reader](../../util/owlapi-reference/comparison-report-versions.mjs) validates the document study and packed UO studies independently.
-
-1. Preserve exact inputs, commands, protocol, subject identities, output checks, failures and raw samples at a reachable evidence revision.
-   A fresh run cannot reproduce a past timing observation.
-2. Select the bundle-relative paths in `javascriptComparison`.
-   Its optional `commit` overrides `baseCommit` for the JS receipts.
-   Record the measured host and sampling protocol in `loads.conditions`.
-   The reader detects busy-host runs from the preflight refusal counts.
-   List builds in display order.
-   The first and last are the initial baseline and comparison.
-   Pin each source commit or npm version and tarball SHA-256.
-3. Keep the two orders and five distinct rounds per subject for all 16 document cases.
-   Match inputs and imports, axiom and closure counts and the output digest.
-   Distinct digests need a matching normalized replay.
-   A different protocol needs a separate reader and tests.
-4. Refresh the [performance results](performance-results.md), regenerate the HTML and run the byte check.
-   Review the selectors in both directions.
-   Publish the selection and HTML together.
-   The updater leaves the other performance documents and benchmark inputs in place.
+This procedure is retired.
+The [historical instructions](https://github.com/Hadden-Industries/owlapi/blob/984ed830d8695202387023291872671bf1f0c000/docs/performance/performance-report-maintenance.md#refresh-a-selection) describe the recorded edition.
+Keep any outstanding promotion journal, predecessor and stage together for recovery.
+The check never initiates recovery.
 
 ## Run a parser control
 
-Run the relevant parser benchmark with garbage collection enabled.
+Use the [performance command](../../util/performance/README.md#choose-a-workload) on a controlled Windows host.
 For example, this command exercises Functional Syntax.
 
 ```sh
-node --expose-gc util/benchmark-owlapi-functional.mjs
+npm run performance -- measure --source checkout --test parser.program --fixture functional --dry-run
 ```
+
+Remove `--dry-run` to collect a checkout diagnostic.
+Keep the sealed run and any refusal details with the study.
 
 The [fixture inventory](ontology-benchmark-fixtures.json) identifies the generator, documents and sizes.
 The [parser policy](parser-benchmark-policy.json) specifies one warm-up, five measured runs and median aggregation.

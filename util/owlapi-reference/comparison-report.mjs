@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -8,6 +7,7 @@ import { publishComparisonFile, sha256 } from "./comparison-evidence.mjs";
 import {
   defaultReportDirectory,
   readComparisonReport,
+  readReportBytes,
   reportRepository,
   stageComparisonReport,
 } from "./comparison-report-evidence.mjs";
@@ -16,53 +16,62 @@ import {
   reviewedReportSourceTexts,
 } from "./comparison-report-source-text.mjs";
 import { renderComparisonReport } from "./comparison-report-render.mjs";
-import { readComparisonReportRows } from "./comparison-report-rows.mjs";
+import {
+  comparisonReportRows,
+  readComparisonReportRows,
+} from "./comparison-report-rows.mjs";
 
-/** Render or check a committed selection without acquiring new samples or contacting a publisher. */
+const frozen = "Legacy report is read-only. Use --check or export.";
+
+/** Compare historical bytes without acquiring samples or publishing an edition. */
 export async function comparisonReport({
   directory = defaultReportDirectory,
   check = false,
 } = {}) {
-  const { snapshot, rows } = await readComparisonReportRows(directory),
-    output = join(directory, snapshot.htmlFile);
+  assert.equal(check, true, frozen);
+  const { snapshot, rows } = await readComparisonReportRows(directory);
+  return verifyReport(directory, snapshot, rows);
+}
+
+async function verifyReport(directory, snapshot, rows) {
   const html = Buffer.from(
     renderComparisonReport(snapshot, rows, {
       connected: Boolean(snapshot.selection),
     }),
     "utf8",
   );
-  if (check) {
-    const tracked = await readFile(output);
-    if (!tracked.equals(html)) {
-      let at = 0;
-      while (
-        at < Math.min(tracked.length, html.length) &&
-        tracked[at] === html[at]
-      )
-        at++;
-      const before = html.subarray(0, at).toString("utf8"),
-        section =
-          [...before.matchAll(/<section\b[^>]*\bid="([^"]+)"/gu)].at(-1)?.[1] ??
-          "document header";
-      throw Error(
-        "Tracked report differs at byte " +
-          at +
-          " in " +
-          section +
-          ". Regenerate with npm run report:java-js",
-      );
-    }
-  } else {
-    const temporary = join(directory, ".report-" + randomUUID() + ".pending");
-    try {
-      await writeFile(temporary, html, { flag: "wx", flush: true });
-      await rename(temporary, output);
-    } finally {
-      await rm(temporary, { force: true });
-    }
+  const tracked = await readReportBytes(directory, snapshot.htmlFile);
+  if (!tracked.equals(html)) {
+    let at = 0;
+    while (
+      at < Math.min(tracked.length, html.length) &&
+      tracked[at] === html[at]
+    )
+      at++;
+    const before = html.subarray(0, at).toString("utf8"),
+      section =
+        [...before.matchAll(/<section\b[^>]*\bid="([^"]+)"/gu)].at(-1)?.[1] ??
+        "document header";
+    throw Error(
+      "Tracked report differs at byte " +
+        at +
+        " in " +
+        section +
+        ". Restore the original report bytes.",
+    );
   }
+  if (resolve(directory) === defaultReportDirectory)
+    assert.equal(
+      sha256(tracked),
+      "29eaada7e6b7f3274bb0d0468bf759d86d0c592baa01eeb00a56290f378e1bf4",
+      "Frozen report HTML changed",
+    );
+  return reportSummary(snapshot, rows, html, "current");
+}
+
+function reportSummary(snapshot, rows, html, status) {
   return {
-    status: check ? "current" : "rendered",
+    status,
     htmlFile: snapshot.htmlFile,
     measuredAt: snapshot.index.measuredAt,
     ...(snapshot.javascriptComparison && {
@@ -92,32 +101,7 @@ if (
 ) {
   try {
     if (process.argv[2] === "update") {
-      const { values } = parseArgs({
-        args: process.argv.slice(3),
-        options: {
-          from: { type: "string" },
-          "expected-tree": { type: "string" },
-          "source-commit": { type: "string" },
-          "harness-commit": { type: "string" },
-          "target-lineage": { type: "string" },
-          "native-only": { type: "boolean" },
-          preview: { type: "boolean" },
-          cache: { type: "string" },
-        },
-      });
-      const { updateComparisonReport } =
-        await import("./comparison-report-update.mjs");
-      const result = await updateComparisonReport({
-        from: values.from,
-        expectedTree: values["expected-tree"],
-        sourceCommit: values["source-commit"],
-        harnessCommit: values["harness-commit"],
-        targetLineage: values["target-lineage"],
-        nativeOnly: values["native-only"],
-        preview: values.preview,
-        cache: values.cache,
-      });
-      process.stdout.write(JSON.stringify(result) + "\n");
+      throw Error(frozen);
     } else if (process.argv[2] === "export") {
       const { values } = parseArgs({
         args: process.argv.slice(3),
@@ -128,10 +112,21 @@ if (
       const { assertSourceQualificationOutputDirectory } =
         await import("./comparison-subject.mjs");
       assertSourceQualificationOutputDirectory(reportRepository, directory);
-      const snapshot = await readComparisonReport();
+      const { snapshot, rows } = await readComparisonReportRows();
+      await verifyReport(defaultReportDirectory, snapshot, rows);
+      // Only this authenticated edition may be expanded. Never accept a caller's
+      // source directory or re-read a staged selection as the export authority.
+      const offline = {
+        ...snapshot,
+        selection: undefined,
+        htmlFile: "index.html",
+      };
+      const localRows = comparisonReportRows(offline);
+      const html = Buffer.from(renderComparisonReport(offline, localRows));
       await mkdir(directory);
-      await stageComparisonReport(directory, snapshot);
-      const result = await comparisonReport({ directory });
+      await stageComparisonReport(directory, offline);
+      await writeFile(join(directory, offline.htmlFile), html, { flag: "wx" });
+      const result = reportSummary(offline, localRows, html, "rendered");
       process.stdout.write(JSON.stringify({ ...result, directory }) + "\n");
     } else if (process.argv[2] === "materialize") {
       const { values } = parseArgs({

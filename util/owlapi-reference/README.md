@@ -100,11 +100,9 @@ Keeping the report in the tagged source lets it identify the exact bytes that we
 The HTML contains a compact comparison index.
 It loads requested trials from the pinned GitHub revision and checks their SHA-256.
 For local case links, [export a separate copy](../../docs/performance/performance-report-maintenance.md#rebuild-or-export).
-These commands regenerate and check `docs/performance/owlapi-performance-and-compatibility.html` offline in a full clone with the repository tools installed.
-The Markdown results summary is maintained separately.
+Check the frozen report offline in a full clone with the repository tools installed.
 
 ```sh
-npm run report:java-js
 npm run report:java-js -- --check
 ```
 
@@ -206,29 +204,25 @@ Shard by ontology to give its four JS configurations one fresh Java series.
 Cross-execution resource ratios require the same identified measurement host, workload, method and limits.
 On platforms without a working-set sampler, API timings and behavior remain available, and memory is marked unavailable.
 Use `--js-performance-only` for an extension that retains an eligible measured native series.
-Select `--suite api-benchmarks --benchmark-mode live` and the desired workload IDs to measure API calls in the same campaign.
-For example, `--input util.OWLOntologyImportsClosureSetProvider` collects both profile observations of the import-closure provider.
+For API calls start a separate [grouped API suite](../performance/README.md#choose-a-workload) with `npm run performance -- measure --test api.batch --benchmark-mode live` and the package, Java and output options.
+For example, add `--fixture util.OWLOntologyImportsClosureSetProvider` to select the import-closure provider.
 
 ### Refresh the current selection
 
+This historical procedure is retired.
+The tracked HTML and selection are frozen.
+The former update and preview commands refuse new editions.
+Use the [maintenance guide](../../docs/performance/performance-report-maintenance.md#rebuild-or-export) to verify or export the historical report.
+
+### Verify historical observations
+
 The shared verifier writes `independent-verification.json` to the attempt directory.
 A verified refusal or structural difference remains a measured outcome even when the CLI reports that the parity checks did not all pass.
-The updater verifies the raw worker pins, the observation and its source revision, stages the proposed report, and protects concurrent edits.
-Use the predecessor recorded at acquisition, or supply the expected performance tree explicitly after inspecting it with `git rev-parse HEAD:docs/performance`.
-The updater publishes only `comparison-report-selection.json` and `owlapi-performance-and-compatibility.html`.
 
-```sh
-npm run report:java-js -- update --from .release/java-js-comparison/runs/gregorian --preview
-npm run report:java-js -- update --from .release/java-js-comparison/runs/gregorian
-npm run report:java-js -- --check
-```
-
-Review and commit the generated HTML and evidence together.
-A newer verified checkout result for the same case and pinned inputs is labelled `SOURCE` and links to its Git commit.
+In the frozen report, a verified checkout result labelled `SOURCE` links to its Git commit.
 Package and release claims require an `INSTALLED_CANDIDATE` observation.
 For an interrupted ontology attempt, `verify --native-observations` under the same selectors verifies complete native workers independently.
 For `javaRdfLoad`, verification checks the requested counts, clock and balanced selection against both the original launch and the retained attempt, even if the Job never completed.
-Pass `--native-only` to the update to retain those facts without asserting a JS observation or ratio.
 Use `--capture-unpaired-model` when a diagnosis specifically needs a Java Functional Syntax export.
 The report gives the pinned input and the local `materialize` command for each source-backed literal range.
 The [one-time migration adapter](https://github.com/Hadden-Industries/owlapi/blob/79e1b96d3dc803a869974e9797af242dd345781f/util/owlapi-reference/import-comparison-report.mjs) records how the first portable selection was assembled.
@@ -468,6 +462,7 @@ When a direct load consistently refuses a document, the sampler records its time
 The verifier checks the refusal category against the untimed observation and reports those measurements separately from successful loads.
 Run `prepare`, `run`, and `verify` with the same selection, retained candidate, Java runtime and sampling settings.
 
+The older `compare:java-js` API baseline commands use two additional modes.
 `--benchmark-mode refresh --java-baseline <absolute-file>` replaces a complete Java baseline.
 `--benchmark-mode missing --java-baseline <absolute-file>` measures only missing workload IDs using the same generator, parameters, platform, Java version and OWLAPI distribution.
 Run `verify` with the same mode, baseline path and fixture selectors.

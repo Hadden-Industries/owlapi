@@ -4,6 +4,7 @@ import {
   mkdtemp,
   readFile,
   realpath,
+  stat,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -11,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  defaultReportDirectory,
   measuredBudgetPath,
   nativeSourceReportBasis,
   projectBalancedReportObservation,
@@ -38,7 +40,12 @@ import {
 import { ontologyTimePosition } from "./comparison-verdicts.mjs";
 import { renderComparisonReport } from "./comparison-report-render.mjs";
 import { comparisonReportRows } from "./comparison-report-rows.mjs";
-import { mergeReportUpdate } from "./comparison-report-update.mjs";
+import { comparisonReport } from "./comparison-report.mjs";
+import { reportFiles, reportGit } from "./comparison-report-git.mjs";
+import {
+  mergeReportUpdate,
+  reconcileAbandonedPromotion,
+} from "./comparison-report-update.mjs";
 import { axiomDetail } from "./comparison-report-tables.mjs";
 import { comparisonCatalogue } from "./comparison-fixtures.mjs";
 import {
@@ -58,6 +65,98 @@ function run(directory, ...args) {
     windowsHide: true,
   });
 }
+
+test("verify or export frozen bytes without promoting another edition", async () => {
+  const files = async () =>
+    Promise.all(
+      reportFiles.map(async (name) => {
+        const path = join(defaultReportDirectory, name);
+        const { ino, mtimeNs } = await stat(path, { bigint: true });
+        return { ino, mtimeNs, digest: sha256(await readFile(path)) };
+      }),
+    );
+  const before = await files();
+  const invoke = (...args) =>
+    spawnSync(process.execPath, [cli, ...args], {
+      cwd: repository,
+      encoding: "utf8",
+      windowsHide: true,
+    });
+  const checked = invoke("--check");
+  expect(checked.stderr).toBe("");
+  expect(checked.status).toBe(0);
+  expect(JSON.parse(checked.stdout).htmlSha256).toBe(before[0].digest);
+  for (const args of [
+    [],
+    ["update", "--from", "missing"],
+    ["update", "--from", "missing", "--preview"],
+  ]) {
+    const refused = invoke(...args);
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toMatch(/read-only/u);
+  }
+  await expect(comparisonReport()).rejects.toThrow(/read-only/u);
+  const updates = await import("./comparison-report-update.mjs");
+  expect(Object.keys(updates)).not.toContain("updateComparisonReport");
+  expect(Object.keys(updates)).not.toContain("installReportPair");
+  const parent = await realpath(tmpdir());
+  const root = await mkdtemp(join(parent, "owlapi-report-export-"));
+  if (dirname(root) !== parent) throw Error("Unexpected test cleanup root");
+  try {
+    const directory = join(root, "export");
+    const exported = invoke("export", "--output", directory);
+    expect(exported.stderr).toBe("");
+    expect(exported.status).toBe(0);
+    const replay = run(directory, "--check");
+    expect(replay.stderr).toBe("");
+    expect(replay.status).toBe(0);
+    expect(JSON.parse(replay.stdout).htmlSha256).toBe(
+      JSON.parse(exported.stdout).htmlSha256,
+    );
+    expect(await files()).toEqual(before);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 90000);
+
+test("recover a displaced frozen file from a historical journal in isolation", async () => {
+  const parent = await realpath(tmpdir());
+  const root = await mkdtemp(join(parent, "owlapi-report-recovery-"));
+  if (dirname(root) !== parent) throw Error("Unexpected test cleanup root");
+  try {
+    const directory = join(root, "live");
+    const stage = await mkdtemp(join(root, "selection-"));
+    const predecessor = join(stage, "predecessor");
+    await mkdir(directory);
+    await mkdir(predecessor);
+    const [html, selection] = reportFiles;
+    const original = await readFile(join(defaultReportDirectory, html));
+    await writeFile(join(predecessor, html), original);
+    const retained = await readFile(join(defaultReportDirectory, selection));
+    await writeFile(join(directory, selection), retained);
+    const journal = {
+      version: 2,
+      stage,
+      tree: reportGit(repository, [
+        "rev-parse",
+        "HEAD:docs/performance",
+      ]).trim(),
+      path: directory,
+      token: "interrupted",
+      next: { [html]: "a".repeat(40) },
+    };
+    const claim = join(root, "promotion.json");
+    await writeFile(claim, JSON.stringify(journal));
+    await reconcileAbandonedPromotion(repository, directory, root);
+    expect((await readFile(join(directory, html))).equals(original)).toBe(true);
+    expect((await readFile(join(directory, selection))).equals(retained)).toBe(
+      true,
+    );
+    await expect(stat(claim)).rejects.toMatchObject({ code: "ENOENT" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 const testWorkerWindow = { startedAtMs: 4, finishedAtMs: 4 };
 
@@ -1992,12 +2091,17 @@ describe("portable Java and JavaScript report", () => {
         ontologies: [shard],
         api: [],
       });
-      const rendered = run(directory);
-      expect({ code: rendered.status, error: rendered.stderr }).toEqual({
-        code: 0,
-        error: "",
-      });
-      const html = await readFile(join(directory, "index.html"), "utf8");
+      const html = renderComparisonReport(
+        await readComparisonReport(directory),
+      );
+      await writeFile(join(directory, "index.html"), html);
+      const refused = run(directory);
+      expect(refused.status).toBe(1);
+      expect(refused.stderr).toMatch(/read-only/u);
+      await expect(comparisonReport({ directory })).rejects.toThrow(
+        /read-only/u,
+      );
+      expect(await readFile(join(directory, "index.html"), "utf8")).toBe(html);
       expect(html).toContain("JS unavailable");
       expect(html).toContain("Java trials");
       expect(html).toContain("Java measured");

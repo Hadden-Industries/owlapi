@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   archivedReportPath,
@@ -163,8 +161,7 @@ export function editionLink(selection, file) {
   );
 }
 
-export async function writeSelection(
-  directory,
+export function buildSelection(
   repository,
   baseCommit,
   records,
@@ -190,12 +187,7 @@ export async function writeSelection(
       "Report changes did not round-trip",
     );
   }
-  await mkdir(directory, { recursive: true });
-  await writeFile(
-    join(directory, selectionFile),
-    JSON.stringify(selection, null, 2) + "\n",
-    { flag: "wx" },
-  );
+  return selection;
 }
 
 // Compare only the acquired workload so an unrelated case can still advance.

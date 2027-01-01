@@ -6,15 +6,14 @@ The [package manifest](../../package.json) defines each command.
 ## Read or reproduce Java comparisons
 
 Start with the [performance results](../performance/performance-results.md) to compare JavaScript builds or check results against Java.
-See [performance report maintenance](../performance/performance-report-maintenance.md) to recover earlier results or update the selected measurements.
-Use `npm run report:java-js` to regenerate [the HTML report](../performance/owlapi-performance-and-compatibility.html) from [the evidence selection](../performance/comparison-report-selection.json) in a full clone.
+See [performance report maintenance](../performance/performance-report-maintenance.md) to recover earlier results or export an offline copy.
+The [HTML report](../performance/owlapi-performance-and-compatibility.html) and its [evidence selection](../performance/comparison-report-selection.json) are frozen.
 Use `npm run report:java-js -- --check` for a read-only comparison.
 The Markdown summary is maintained by hand.
 
-To collect new observations, use `npm run compare:java-js` with the `prepare`, `run` and `verify` actions in the same checkout.
-The `paired-corpus` suite measures ontology loads.
-The `api-benchmarks` suite measures generated public calls.
-The [harness guide](../../util/owlapi-reference/README.md#measure-a-subject-in-the-checkout) gives the exact selectors, package and Java options, and report update commands.
+Use [`npm run performance`](../../util/performance/README.md#choose-a-workload) for new observations on Windows.
+For a paired corpus, follow the [harness guide](../../util/owlapi-reference/README.md#measure-a-subject-in-the-checkout) to prepare inputs with `npm run compare:java-js -- prepare` and run `npm run performance -- schedule --test comparison-load` with the same selection.
+For grouped API calls use `npm run performance -- measure --test api.batch` with a subject and workload.
 
 ## Qualify browser consumers
 

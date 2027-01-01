@@ -22,7 +22,7 @@ import {
   editionRecord,
   readEdition,
   selectionFile,
-  writeSelection,
+  buildSelection,
 } from "./comparison-report-edition.mjs";
 import { resolveComparisonCatalogue } from "./comparison-fixtures.mjs";
 import {
@@ -1435,10 +1435,18 @@ export async function readComparisonReportForProjection(
       throw error;
     },
   );
-  const source = await readReportFile(
+  const sourceBytes = await readReportBytes(
     directory,
     flat ? selectionFile : editionIndex,
   );
+  // Pin the bytes we parse, including layout. External archives keep their own editions.
+  if (resolve(directory) === defaultReportDirectory)
+    assert.equal(
+      sha256(sourceBytes),
+      "85929400f85fd7256d162064e2d18131b39e943f86f58b5ef63ff9a687574153",
+      "Frozen report selection changed",
+    );
+  const source = JSON.parse(sourceBytes);
   if (flat)
     assert.equal(
       source.schemaVersion,
@@ -1782,14 +1790,8 @@ export async function readComparisonReportForProjection(
   return { snapshot: loaded, envelopeId, sourcePairIssue, trialsAttested };
 }
 
-/** Keep only changes from a full Git edition in the checkout. */
-export async function stageSelectedReport(
-  directory,
-  snapshot,
-  repository = reportRepository,
-) {
-  if (!snapshot.selection)
-    return stageComparisonReport(directory, snapshot, { repository });
+/** Replay compact edition changes in memory without publishing a selection. */
+export function replaySelection(snapshot, repository = reportRepository) {
   const { javascriptComparison, ...index } = snapshot.index;
   const records = new Map([[editionIndex, index]]);
   for (const family of ["ontologies", "api"]) {
@@ -1800,8 +1802,7 @@ export async function stageSelectedReport(
     for (const row of snapshot[family])
       records.set(reportShardPath(family, row.id), row);
   }
-  return writeSelection(
-    directory,
+  return buildSelection(
     repository,
     snapshot.selection.baseCommit,
     records,

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
@@ -14,7 +14,7 @@ import {
 import {
   readComparisonReport,
   reportShardPath,
-  stageSelectedReport,
+  replaySelection,
 } from "./comparison-report-evidence.mjs";
 
 test("the connected view keeps searchable records and pins the same trials as the offline export", async () => {
@@ -102,11 +102,9 @@ test("rebuild and reselect without expanding the 159 records or accumulating old
   const old = snapshot.ontologies[0].cases[0].caseId;
   async function stage(name) {
     const target = join(directory, name);
-    await stageSelectedReport(target, snapshot);
-    expect(await readdir(target)).toEqual([selectionFile]);
-    const selection = JSON.parse(
-      await readFile(join(target, selectionFile), "utf8"),
-    );
+    const selection = replaySelection(snapshot);
+    await mkdir(target);
+    await writeFile(join(target, selectionFile), JSON.stringify(selection));
     return { selection, target };
   }
   try {

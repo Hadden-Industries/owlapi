@@ -32,7 +32,6 @@ import {
   nativeSourceReportBasis,
 } from "./comparison-report-evidence.mjs";
 import {
-  installReportPair,
   mergeReportUpdate,
   reconcileAbandonedPromotion,
 } from "./comparison-report-update.mjs";
@@ -184,9 +183,13 @@ test.each(["published", "interrupted", "changed"])(
     await writeFile(join(root, "promotion.json"), JSON.stringify(record));
     await writeFile(join(directory, "notes.md"), "uncommitted edit");
     await writeFile(join(directory, "scratch.txt"), "untracked");
-    if (status === "published")
-      await installReportPair(directory, record, entries, "sha1");
-    else {
+    if (status === "published") {
+      // Reconstruct the on-disk state left by a completed historical install.
+      for (const file of reportFiles) {
+        await rename(join(directory, file), join(predecessor, file));
+        await rename(join(proposed, file), join(directory, file));
+      }
+    } else {
       await rename(join(directory, reportFile), join(predecessor, reportFile));
       await writeFile(
         join(directory, reportFile),

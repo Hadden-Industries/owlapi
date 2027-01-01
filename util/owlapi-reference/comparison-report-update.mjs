@@ -1,32 +1,19 @@
 import { assertMeasurementEnvelope } from "./comparison-measurement.mjs";
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   link,
   lstat,
-  mkdir,
-  mkdtemp,
   readFile,
   readdir,
   realpath,
   rename,
   rm,
-  writeFile,
 } from "node:fs/promises";
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-  sep,
-} from "node:path";
-import { physicalComparisonPath } from "./comparison-subject.mjs";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   acquireComparisonLock,
   comparisonIdentity,
-  publishComparisonJson,
   sha256,
 } from "./comparison-evidence.mjs";
 import {
@@ -38,39 +25,26 @@ import {
 import {
   captureReportSeries,
   captureSourceReportSeries,
-  defaultReportDirectory,
   matchingReportBackgroundCpuPolicy,
   nativeReportBasis,
   nativeSourceReportBasis,
   projectOntologyObservation,
   peakReportProjector,
-  readComparisonReport,
   readReportFile,
   reportRepository,
   reportMeasurement,
   reportPeakBudget,
-  reportShardPath,
   reportSubject,
   reportSourceLoadSummary,
   reportPairingPass,
-  stageSelectedReport,
 } from "./comparison-report-evidence.mjs";
-import { checkReportPredecessor } from "./comparison-report-edition.mjs";
 import {
   captureHarnessIdentity,
   isAncestor,
   reportGit,
-  reportDirectoryPath,
-  reportFile,
   reportFiles,
   verifySourceAtCommit,
 } from "./comparison-report-git.mjs";
-import {
-  prepareReportSourceTexts,
-  reviewedReportSourceTexts,
-} from "./comparison-report-source-text.mjs";
-import { renderComparisonReport } from "./comparison-report-render.mjs";
-import { readComparisonReportRows } from "./comparison-report-rows.mjs";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 
 const sortIds = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -1134,16 +1108,6 @@ async function blobId(file, algorithm) {
     .digest("hex");
 }
 
-function sameReport(repository, before, after) {
-  if (before === after) return true;
-  if (!before || !after) return false;
-  const a = treeFiles(repository, before, reportFiles),
-    b = treeFiles(repository, after, reportFiles);
-  return reportFiles.every(
-    (name) => a.has(name) && a.get(name) === b.get(name),
-  );
-}
-
 // The old journal moved a dedicated directory. Only use this for recovery of
 // an interrupted publication from before the performance directory was shared.
 async function directoryMatches(directory, entries, algorithm) {
@@ -1168,45 +1132,6 @@ async function directoryMatches(directory, entries, algorithm) {
     return true;
   }
   return (await visit("")) && seen.size === entries.size;
-}
-
-function treeForDirectory(repository, directory) {
-  const path = relative(resolve(repository), resolve(directory))
-    .split(sep)
-    .join("/");
-  assert.ok(
-    path &&
-      !isAbsolute(path) &&
-      !path.startsWith("../") &&
-      path !== ".." &&
-      !path.startsWith(".git/"),
-    "A promoted report must be in this checkout",
-  );
-  const row = reportGit(repository, ["ls-tree", "HEAD", "--", path]).trim();
-  assert.ok(
-    /^[0-7]+ tree [a-f0-9]+/u.test(row),
-    "The current report must first be committed",
-  );
-  return { path, tree: row.split(/\s+/u)[2] };
-}
-function assertUnchanged(repository, directory, expected) {
-  const { path, tree } = treeForDirectory(repository, directory);
-  assert.ok(
-    sameReport(repository, expected, tree),
-    "The committed report changed; reconcile with the new predecessor",
-  );
-  assert.equal(
-    reportGit(repository, [
-      "status",
-      "--porcelain=v1",
-      "-z",
-      "--untracked-files=all",
-      "--",
-      ...reportFiles.map((name) => path + "/" + name),
-    ]),
-    "",
-    "Preserve or commit pending report edits before promotion",
-  );
 }
 
 /** Recover a displaced, Git-authenticated predecessor only after its publisher has exited. */
@@ -1273,33 +1198,6 @@ async function recoverDisplacedReport(repository, directory, root) {
   await rm(claim);
 }
 
-// Replace only the two report leaves. A link fails on an unexpected file
-// created between capture and installation, preserving the concurrent edit.
-export async function installReportPair(directory, record, entries, algorithm) {
-  for (const name of reportFiles) {
-    const target = join(directory, name),
-      backup = join(record.stage, "predecessor", name);
-    assert.ok(entries.has(name), "Missing committed report file");
-    assert.equal(
-      await blobId(target, algorithm),
-      entries.get(name),
-      "Local report content differs from its committed tree",
-    );
-    await rename(target, backup);
-    assert.equal(
-      await blobId(backup, algorithm),
-      entries.get(name),
-      "Concurrent report edit preserved in predecessor",
-    );
-    await link(join(record.stage, "proposed", name), target);
-    assert.equal(
-      await blobId(target, algorithm),
-      record.next[name],
-      "Installed report changed",
-    );
-  }
-}
-
 // A complete pair stays published. If interrupted between files, restore the
 // Git-authenticated originals. Preserve conflicts and their journal for review.
 async function restoreReportPair(directory, record, entries, algorithm) {
@@ -1360,157 +1258,5 @@ async function restoreReportPair(directory, record, entries, algorithm) {
       );
     }
     await link(backup, target);
-  }
-}
-
-/** Stage and validate the selected report without taking ownership of sibling files. */
-export async function updateComparisonReport(options) {
-  const repository = await realpath(options.repository ?? reportRepository);
-  const directory = resolve(
-    options.directory ?? join(repository, reportDirectoryPath),
-  );
-  const stagingRoot = join(
-    repository,
-    ".release",
-    "java-js-comparison",
-    "promotion",
-  );
-  assert.equal(
-    physicalComparisonPath(directory),
-    directory,
-    "Redirected report target",
-  );
-  assert.equal(
-    physicalComparisonPath(stagingRoot),
-    stagingRoot,
-    "Redirected report staging directory",
-  );
-  treeForDirectory(repository, directory);
-  await mkdir(stagingRoot, { recursive: true });
-  const root = await realpath(stagingRoot);
-  const release = await acquireComparisonLock(join(root, "publisher.sqlite"));
-  try {
-    return await proposeComparisonReport(
-      { ...options, repository, directory },
-      root,
-    );
-  } finally {
-    release();
-  }
-}
-
-async function proposeComparisonReport(
-  {
-    directory = defaultReportDirectory,
-    repository = reportRepository,
-    from,
-    expectedTree,
-    sourceCommit,
-    harnessCommit,
-    targetLineage,
-    nativeOnly = false,
-    preview = false,
-    cache,
-  },
-  stagingRoot,
-) {
-  assert.ok(from, "Select --from with a verified campaign attempt");
-  if (!preview)
-    await recoverDisplacedReport(repository, directory, stagingRoot);
-  const current = await readComparisonReport(directory, repository),
-    incoming = await readComparisonUpdate(resolve(from), {
-      repository,
-      sourceCommit,
-      harnessCommit,
-      targetLineage,
-      nativeOnly,
-    });
-  const inputs =
-    cache ?? join(repository, ".release", "java-js-comparison", "cache");
-  await prepareReportSourceTexts(
-    incoming.ontologies,
-    reviewedReportSourceTexts(repository),
-    (_id, s) => join(inputs, "objects", s.sha256),
-  );
-  const next = mergeReportUpdate(current, incoming, {
-    repository,
-    targetLineage,
-  });
-  if (next === current)
-    return { status: "unchanged", measuredAt: current.index.measuredAt };
-  const receiptBase = incoming.binding.predecessor;
-  const { path, tree } = treeForDirectory(repository, directory);
-  assert.ok(
-    expectedTree
-      ? expectedTree === tree
-      : sameReport(repository, receiptBase, tree),
-    "Expected report tree differs from the current selection",
-  );
-  if (receiptBase && !sameReport(repository, receiptBase, tree)) {
-    const atStart = treeFiles(repository, receiptBase),
-      now = treeFiles(repository, tree);
-    checkReportPredecessor(
-      repository,
-      atStart,
-      now,
-      ["ontologies", "api"].flatMap((family) =>
-        incoming[family].map((s) => reportShardPath(family, s.id)),
-      ),
-    );
-  }
-  assertUnchanged(repository, directory, tree);
-  const root = stagingRoot,
-    stage = await mkdtemp(join(root, "selection-")),
-    proposed = join(stage, "proposed");
-  const entries = treeFiles(repository, tree, reportFiles);
-  const algorithm = reportGit(repository, [
-    "rev-parse",
-    "--show-object-format",
-  ]).trim();
-  let held = false;
-  try {
-    assert.ok(
-      current.selection && entries.size === reportFiles.length,
-      "Commit the flat report before promotion",
-    );
-    await stageSelectedReport(proposed, next, repository);
-    const { snapshot: candidate, rows } = await readComparisonReportRows(
-        proposed,
-        repository,
-      ),
-      html = renderComparisonReport(candidate, rows, {
-        connected: Boolean(candidate.selection),
-      });
-    await writeFile(join(proposed, reportFile), html, {
-      flag: "wx",
-      flush: true,
-    });
-    const summary = {
-      predecessor: tree,
-      measuredAt: next.index.measuredAt,
-      ontologyWorkloads: incoming.ontologies.map((s) => s.id),
-      apiWorkloads: incoming.api.map((s) => s.id),
-    };
-    if (preview) return { status: "preview", ...summary };
-    await mkdir(join(stage, "predecessor"));
-    const record = {
-      version: 2,
-      token: randomUUID(),
-      tree,
-      stage,
-      path,
-      next: {},
-    };
-    for (const name of reportFiles)
-      record.next[name] = await blobId(join(proposed, name), algorithm);
-    await publishComparisonJson(root, "promotion.json", record);
-    held = true;
-    assertUnchanged(repository, directory, tree);
-    await installReportPair(directory, record, entries, algorithm);
-    return { status: "ready-to-commit", ...summary };
-  } finally {
-    if (held) await recoverDisplacedReport(repository, directory, root);
-    else if (dirname(await realpath(stage)) === root)
-      await rm(stage, { recursive: true, force: true });
   }
 }
