@@ -186,8 +186,57 @@ jest.unstable_mockModule("../owlapi-reference/comparison-job.mjs", () => ({
     return prepared;
   },
 }));
-const { measureProfile, performanceCommand } = await import("./cli.mjs");
+// Supply controlled requests at selection only. Run the public command,
+// reference checks, Job controller, persistence and private readback together.
+const selection = await import("./profile-selection.mjs");
+const profileRequests = jest.fn();
+const readProfileReferences = jest.fn();
+jest.unstable_mockModule("./profile-selection.mjs", () => ({
+  ...selection,
+  profileRequests,
+}));
+jest.unstable_mockModule("../owlapi-reference/compare-java-js.mjs", () => ({
+  readProfileReferences,
+}));
+const { performanceCommand } = await import("../performance.mjs");
 const { reopenProfile } = await import("./profile-owner.mjs");
+
+async function measureProfile(request) {
+  const { reference, fixture, source, method, profile } = request;
+  if (reference) readProfileReferences.mockResolvedValueOnce([reference]);
+  profileRequests.mockImplementationOnce(
+    (values, commit, options, references) => {
+      if (reference)
+        expect(references.get(fixture).get(reference.engine).reference).toBe(
+          reference,
+        );
+      return [request];
+    },
+  );
+  const result = await performanceCommand(
+    [
+      "profile",
+      "--directory",
+      root,
+      ...(reference ? ["--reference", "{}"] : ["--part", "application"]),
+    ],
+    join(root, "host.sqlite"),
+  );
+  const path = join(root, run + ".jsonl");
+  const { end, workers } = await readRun(path);
+  expect(result).toStrictEqual([
+    {
+      run,
+      sha256: end.sha256,
+      fixture,
+      source,
+      method,
+      profile,
+      trace: workers[0].phases[0].trace,
+    },
+  ]);
+  return path;
+}
 
 function fixture(web) {
   const files = new Map();
@@ -254,20 +303,16 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 function execute(menuId = "fixture") {
-  return measureProfile(
-    {
-      method: "webvowl-open",
-      runCount: 4,
-      source: "webvowl-installed",
-      fixture: "cgmes-range-less",
-      cache: join(root, "cache"),
-      web: graph.consumerDirectory,
-      menuId,
-      canonical: false,
-    },
-    root,
-    join(root, "host.sqlite"),
-  );
+  return measureProfile({
+    method: "webvowl-open",
+    runCount: 4,
+    source: "webvowl-installed",
+    fixture: "cgmes-range-less",
+    cache: join(root, "cache"),
+    web: graph.consumerDirectory,
+    menuId,
+    canonical: false,
+  });
 }
 
 windows(
@@ -454,8 +499,7 @@ windows(
       fixture: "syntax-jsonld",
       cache: join(root, "cache"),
     };
-    const measure = (patch) =>
-      measureProfile({ ...options, ...patch }, root, join(root, "host.sqlite"));
+    const measure = (patch) => measureProfile({ ...options, ...patch });
     await expect(
       measure({ baseline: { ...options.baseline, axioms: 2 } }),
     ).rejects.toThrow("Profile baseline differs");
@@ -704,21 +748,17 @@ windows.each(jfrCases)(
         "",
       );
     });
-    const result = measureProfile(
-      {
-        method: "jfr-method-trace",
-        source: "java-release",
-        samples: 2,
-        ...(await sourceReference("java", 3)),
-        javaHome,
-        mavenDirectory: join(root, "maven"),
-        runCount: 2,
-        fixture: "syntax-jsonld",
-        cache: join(root, "cache"),
-      },
-      root,
-      join(root, "host.sqlite"),
-    );
+    const result = measureProfile({
+      method: "jfr-method-trace",
+      source: "java-release",
+      samples: 2,
+      ...(await sourceReference("java", 3)),
+      javaHome,
+      mavenDirectory: join(root, "maven"),
+      runCount: 2,
+      fixture: "syntax-jsonld",
+      cache: join(root, "cache"),
+    });
     if (mode !== "original") {
       await expect(result).rejects.toThrow(
         mode === "replace-jfr"

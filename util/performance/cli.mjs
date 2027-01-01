@@ -247,39 +247,6 @@ async function readProfile(directory, id) {
   return profileView(directory, record);
 }
 
-// The internal single-request adapter and public selector share host admission,
-// recovery and one fresh scratch directory and guarded Job per diagnostic.
-async function withProfiles(directory, lockPath, operation, prompt, preflight) {
-  if (!isAbsolute(directory)) throw Error("Expected absolute run directory");
-  const { measurementMethod } = await import("./plan.mjs");
-  const method = await measurementMethod();
-  const runner = await import("./runner.mjs");
-  runner.requireMeasurementHost();
-  return withRunDirectory(
-    directory,
-    lockPath,
-    (references) =>
-      operation(
-        method.code,
-        (options) =>
-          withMeasurementScratch((scratch) =>
-            runner.measurePreparedProfile(options, method, {
-              scratch,
-              directory,
-              lockPath,
-              prompt,
-            }),
-          ),
-        references,
-      ),
-    { preflight: () => preflight?.(method.code) },
-  );
-}
-
-export function measureProfile(options, directory, lockPath) {
-  return withProfiles(directory, lockPath, (_, measure) => measure(options));
-}
-
 // A sequence of independent diagnostics. Never infer a pair from request order.
 async function profileCommand(
   values,
@@ -299,22 +266,49 @@ async function profileCommand(
     for (const id of values.read) views.push(await readProfile(directory, id));
     return views;
   }
+  return withProfiles(
+    values,
+    directory,
+    lockPath,
+    prompt,
+    readProfileReferences,
+  );
+}
+
+async function withProfiles(
+  values,
+  directory,
+  lockPath,
+  prompt,
+  readProfileReferences,
+) {
   const { profileOptions, profileRequests, verifiedReferences } =
     await import("./profile-selection.mjs");
   const options = profileOptions(values);
-  return withProfiles(
+  const { measurementMethod } = await import("./plan.mjs");
+  const method = await measurementMethod();
+  const runner = await import("./runner.mjs");
+  runner.requireMeasurementHost();
+  return withRunDirectory(
     directory,
     lockPath,
-    async (commit, measure, references) => {
+    async (references) => {
       const requests = await profileRequests(
         values,
-        commit,
+        method.code,
         options,
         references,
       );
       const results = [];
       for (const request of requests) {
-        const path = await measure(request);
+        const path = await withMeasurementScratch((scratch) =>
+          runner.measurePreparedProfile(request, method, {
+            scratch,
+            directory,
+            lockPath,
+            prompt,
+          }),
+        );
         const id = basename(path, ".jsonl");
         const { run, sha256, observation } = await readProfile(directory, id);
         results.push({
@@ -329,10 +323,15 @@ async function profileCommand(
       }
       return results;
     },
-    prompt,
-    (commit) =>
-      options.references &&
-      verifiedReferences(options.references, commit, readProfileReferences),
+    {
+      preflight: () =>
+        options.references &&
+        verifiedReferences(
+          options.references,
+          method.code,
+          readProfileReferences,
+        ),
+    },
   );
 }
 

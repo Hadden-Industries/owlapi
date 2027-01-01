@@ -1818,7 +1818,15 @@
       },
       "dispatchCalls": [
         {
-          "entry": "util/performance/cli.mjs#measureProfile",
+          "entry": "util/performance/cli.mjs#performanceCommand",
+          "target": "profileCommand"
+        },
+        {
+          "entry": "util/performance/cli.mjs#performanceCommand",
+          "target": "./profile-selection.mjs#profileRequests"
+        },
+        {
+          "entry": "util/performance/cli.mjs#performanceCommand",
           "target": "./runner.mjs#measurePreparedProfile"
         }
       ]

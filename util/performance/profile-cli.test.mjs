@@ -1,8 +1,9 @@
-/** Exercise both command layers. Stop at reference replay before any worker. */
+/** Exercise both command layers. Control the worker boundary and retain real packed selection. */
 import { jest } from "@jest/globals";
 import * as plan from "./plan.mjs";
 import * as lock from "../../scripts/comparison-host-lock.mjs";
 import * as records from "./records.mjs";
+import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -18,6 +19,7 @@ const args = references.flatMap((item) => [
   JSON.stringify(item),
 ]);
 let locked = false;
+let acquisitions = 0;
 const replay = jest.fn(() => {
   expect(locked).toBe(true);
   if (replay.mock.calls.length === 2) throw Error("Replay refused");
@@ -29,12 +31,15 @@ jest.unstable_mockModule("./plan.mjs", () => ({
   ...plan,
   measurementMethod: () => ({ code: commit }),
 }));
+const measurePreparedProfile = jest.fn();
 jest.unstable_mockModule("./runner.mjs", () => ({
+  measurePreparedProfile,
   requireMeasurementHost: jest.fn(),
 }));
 jest.unstable_mockModule("../../scripts/comparison-host-lock.mjs", () => ({
   ...lock,
   async withComparisonHostLock(operation) {
+    acquisitions++;
     locked = true;
     try {
       return await operation();
@@ -44,8 +49,12 @@ jest.unstable_mockModule("../../scripts/comparison-host-lock.mjs", () => ({
   },
 }));
 const recoverRuns = jest.fn();
+const readRun = jest.fn();
+const profileView = jest.fn();
+jest.unstable_mockModule("./profile-reader.mjs", () => ({ profileView }));
 jest.unstable_mockModule("./records.mjs", () => ({
   ...records,
+  readRun,
   recoverRuns,
 }));
 
@@ -88,4 +97,84 @@ test("profile forwards repeated reference selections in order and opens the cont
   expect(locked).toBe(false);
   expect(recoverRuns).not.toHaveBeenCalled();
   expect(replay.mock.calls).toEqual(references.map((item) => [item]));
+});
+
+test("packed selection runs each profile under one lock with fresh scratch and ordered readback", async () => {
+  const before = acquisitions;
+  const consumer = realpathSync(tmpdir());
+  const profiles = ["java-owlapi-5.5.1", "normative-v1"];
+  const events = [];
+  const scratch = new Set();
+  const expected = profiles.map((profile, index) => ({
+    run: "20261231T110000Z-123456a" + index,
+    sha256: String(index).repeat(64),
+    fixture: "syntax-jsonld",
+    source: "archive",
+    method: "v8-stages",
+    profile,
+    trace: { index },
+  }));
+  recoverRuns.mockImplementationOnce((path) => {
+    expect(locked).toBe(true);
+    expect(path).toBe(directory);
+    events.push("recover");
+  });
+  for (const { run, profile, trace, sha256 } of expected) {
+    const path = join(directory, run + ".jsonl");
+    measurePreparedProfile.mockImplementationOnce(
+      (request, method, execution) => {
+        expect(locked).toBe(true);
+        expect(method.code).toBe(commit);
+        expect(execution.directory).toBe(directory);
+        expect(existsSync(execution.scratch)).toBe(true);
+        scratch.add(execution.scratch);
+        expect(request).toMatchObject({
+          fixture: "syntax-jsonld",
+          consumer,
+          profile,
+          method: "v8-stages",
+          source: "archive",
+          samples: 2,
+          runCount: 2,
+        });
+        events.push(profile);
+        return path;
+      },
+    );
+    readRun.mockImplementationOnce(async (file) => {
+      expect(locked).toBe(true);
+      expect(file).toBe(path);
+      expect([...scratch].some(existsSync)).toBe(false);
+      return { run: { run } };
+    });
+    profileView.mockImplementationOnce((folder, record) => {
+      expect(locked).toBe(true);
+      expect(folder).toBe(directory);
+      expect(record.run.run).toBe(run);
+      events.push(run);
+      return { run, sha256, observation: { trace } };
+    });
+  }
+  const result = await performanceCommand([
+    "profile",
+    "--directory",
+    directory,
+    "--consumer",
+    consumer,
+    "--only",
+    "syntax-jsonld",
+    "--samples",
+    "2",
+  ]);
+  expect(result).toStrictEqual(expected);
+  expect(events).toEqual([
+    "recover",
+    profiles[0],
+    expected[0].run,
+    profiles[1],
+    expected[1].run,
+  ]);
+  expect(scratch.size).toBe(2);
+  expect(acquisitions - before).toBe(1);
+  expect(locked).toBe(false);
 });

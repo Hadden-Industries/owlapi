@@ -126,6 +126,7 @@ function verifyPerformanceWitnesses(report) {
   ]);
   requirePassed("util/performance/profile-cli.test.mjs", [
     "profile forwards repeated reference selections in order and opens the controller only inside replay",
+    "packed selection runs each profile under one lock with fresh scratch and ordered readback",
   ]);
 }
 

@@ -1118,6 +1118,34 @@ describe("native dependency graph contract", () => {
         "Stale dispatch disposition for " + id + "." + key,
       );
     }
+    const profile = roles.get("profile-trial");
+    const cli = "util/performance/cli.mjs";
+    const source = tree.get(cli);
+    for (const [site, replacement, target] of [
+      ["return profileCommand(", "return unrelated(", "profileCommand"],
+      ["await profileRequests(", "await unrelated(", "profileRequests"],
+      [
+        "runner.measurePreparedProfile(",
+        "runner.preview(",
+        "measurePreparedProfile",
+      ],
+      [
+        "runner.measurePreparedProfile(",
+        "other.measurePreparedProfile(",
+        "measurePreparedProfile",
+      ],
+      [
+        "runner.measurePreparedProfile(",
+        "false && runner.measurePreparedProfile(",
+        "measurePreparedProfile",
+      ],
+    ]) {
+      tree.set(cli, source.replace(site, replacement));
+      expect(() => check(profile)).toThrow(
+        "Missing dispatch call for profile-trial: " + target,
+      );
+    }
+    tree.set(cli, source);
     const schedule = roles.get("campaign-schedule");
     const [file] = schedule.paths;
     const original = tree.get(file);

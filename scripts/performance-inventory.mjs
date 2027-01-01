@@ -962,13 +962,6 @@ function dispatchChecks(rows, complete, scopeKey, callTarget) {
     if (target === "scripts/comparison-host-lock.mjs#withComparisonController")
       slot = 1;
     if (target === source + "#withRunDirectory") slot = 2;
-    const param = definition(node.callee);
-    if (
-      param?.type === "Parameter" &&
-      param.node.id?.name === "withProfiles" &&
-      param.index === 2
-    )
-      slot = 1;
     if (slot !== undefined)
       link(
         caller,
