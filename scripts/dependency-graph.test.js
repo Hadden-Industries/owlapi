@@ -1723,6 +1723,13 @@ describe("native dependency graph contract", () => {
         const clock =
           "const t = performance.now(); await go(); print(performance.now() - t);";
         for (const body of [
+          "const start = performance.now(); await read(); const end = performance.now(); print(end - start); function read() { return " +
+            loadBody +
+            "; }",
+          'import { go as read } from "../other/bridge.mjs"; const start = process.hrtime.bigint(); await read(); const end = process.hrtime.bigint(), finish = end; print(Number(finish - start));',
+          "async function run(start) { const go = () => " +
+            loadBody +
+            "; await go(); const end = Date.now(); return end - start; } run(Date.now());",
           clock + " function go() { return " + loadBody + "; }",
           "const read = () => " +
             loadBody +
@@ -1741,15 +1748,28 @@ describe("native dependency graph contract", () => {
             "Independent measurement clock: scripts/tool.js",
           );
         }
-        write(
-          driver,
+        for (const body of [
+          // A listing takes one timestamp before reading the records. Their
+          // age says nothing about the time spent loading them.
+          'import { go } from "../other/bridge.mjs"; const now = Date.now(); const record = await go(); print(now - Date.parse(record.date));',
           "function go(){ return " +
             loadBody +
             "; } go(); async function verify(){ const go = () => true; " +
             clock +
             " } verify();",
-        );
-        expect((await checkPerformance(root)).errors).toEqual([]);
+          "const t = Date.now(); await " +
+            loadBody +
+            "; const end = Date.now(); if (end - t > 10) throw Error();",
+          "const end = Date.now(); function verify(end, start) { " +
+            loadBody +
+            "; return end - start; }",
+          "function age(t) { const end = Date.now(); return end - t; } function go() { return " +
+            loadBody +
+            "; }",
+        ]) {
+          write(driver, body);
+          expect((await checkPerformance(root)).errors).toEqual([]);
+        }
         publish([{ ...row, id: "parser-example" }]);
         const workload = [
           'import { pathToFileURL } from "node:url";',

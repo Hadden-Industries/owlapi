@@ -2068,9 +2068,9 @@ export function checkProducerInventory(
       ].includes(name) && owners.get(name) === source
     );
   };
-  const operations = new Set();
+  const measuredWork = "<measured operation>";
   const calls = new Map();
-  const timedCalls = new Map();
+  const timedScopes = new Map();
   // Imports address module bindings by name. Give nested functions their
   // own identities, even when they shadow a module binding or are anonymous.
   function scopeKey(source, scope) {
@@ -2110,9 +2110,29 @@ export function checkProducerInventory(
     }
   }
   const dispatch = dispatchChecks(rows, complete, scopeKey, callTarget);
-  const scopeCalls = new WeakMap();
-  const work = new WeakSet();
-  const durations = new WeakSet();
+  // A duration can use a clock value saved before subtraction. Resolve its
+  // lexical declaration rather than guessing from the variable name.
+  function clockReading(value, imported, definition) {
+    const seen = new Set();
+    while (value?.type === "Identifier") {
+      const decl = definition(value)?.node;
+      if (
+        decl?.type !== "VariableDeclarator" ||
+        decl.id.type !== "Identifier" ||
+        seen.has(decl)
+      )
+        return;
+      seen.add(decl);
+      value = decl.init;
+    }
+    if (
+      value?.type === "CallExpression" &&
+      /^(?:now|hrtime|bigint)$/u.test(
+        imported(value.callee)?.name ?? property(value.callee),
+      )
+    )
+      return value;
+  }
   const { relationships, diagnostics } = observeFileDependencies(
     authored,
     read,
@@ -2143,6 +2163,25 @@ export function checkProducerInventory(
         }
         boundary?.observe(source, node, imported, definition);
         coverage?.observe(source, node, evaluate);
+        if (
+          node.type === "BinaryExpression" &&
+          node.operator === "-" &&
+          !["<", ">", "<=", ">="].includes(node.parent.operator)
+        ) {
+          const end = clockReading(node.left, imported, definition);
+          if (end) {
+            const scope = enclosingFunction(node);
+            const key = scopeKey(source, scope);
+            const position =
+              enclosingFunction(end) === scope ? end.range[0] : Infinity;
+            if (position > (timedScopes.get(key)?.position ?? -1))
+              timedScopes.set(key, {
+                source,
+                position,
+                owned: clockOwner(source, scope),
+              });
+          }
+        }
         let specifier = node.source ? evaluate(node.source) : undefined;
         if (node.type === "ImportExpression" && !specifier) {
           const binding = imported(node.source?.callee);
@@ -2163,12 +2202,6 @@ export function checkProducerInventory(
             // binding so a shadowing parser still counts as work.
             (node.callee.name === "parse" &&
               !(binding?.module === "path" && binding.name === "parse"));
-          const parent = node.parent;
-          const elapsed =
-            /^(?:now|hrtime|bigint)$/u.test(name) &&
-            parent.operator === "-" &&
-            parent.left === node &&
-            !["<", ">", "<=", ">="].includes(parent.parent.operator);
           const called = callTarget(source, node.callee, imported, definition);
           const scope = enclosingFunction(node);
           const caller = scopeKey(source, scope);
@@ -2182,28 +2215,15 @@ export function checkProducerInventory(
             called,
             caller,
           );
-          if (operation) operations.add(caller);
-          if (operation || elapsed || called) {
-            if (operation) work.add(scope);
-            if (elapsed) durations.add(scope);
-            if (called) {
-              if (!scopeCalls.has(scope)) scopeCalls.set(scope, new Set());
-              scopeCalls.get(scope).add(called);
-              if (!calls.has(caller)) calls.set(caller, new Set());
-              calls.get(caller).add(called);
-            }
-            if (durations.has(scope)) {
-              if (work.has(scope)) {
-                timed.add(source);
-                if (!clockOwner(source, scope)) clocks.add(source);
-              }
-              if (!clockOwner(source, scope))
-                for (const helper of scopeCalls.get(scope) ?? []) {
-                  if (!timedCalls.has(source))
-                    timedCalls.set(source, new Set());
-                  timedCalls.get(source).add(helper);
-                }
-            }
+          if (operation || called) {
+            if (!calls.has(caller)) calls.set(caller, new Map());
+            const targets = calls.get(caller);
+            // Only the first call to each helper is needed to tell whether
+            // it could precede the last sampled end time in this scope.
+            if (operation && !targets.has(measuredWork))
+              targets.set(measuredWork, node.range[0]);
+            if (called && !targets.has(called))
+              targets.set(called, node.range[0]);
           }
           if (name === "require") specifier = evaluate(node.arguments[0]);
           if (
@@ -2298,13 +2318,15 @@ export function checkProducerInventory(
   // Join a clock with calls in the same function, following local and imported calls
   // through helper layers. Mere imports or timers in sibling functions do not
   // establish that an operation was measured.
-  for (const [source, helpers] of timedCalls)
-    for (const target of reachable(helpers, calls).keys())
-      if (operations.has(target)) {
-        timed.add(source);
-        clocks.add(source);
-        break;
-      }
+  const graph = { get: (key) => calls.get(key)?.keys() };
+  for (const [caller, { source, owned, position }] of timedScopes) {
+    const candidates = [];
+    for (const [target, start] of calls.get(caller) ?? [])
+      if (start < position) candidates.push(target);
+    if (!reachable(candidates, graph).has(measuredWork)) continue;
+    timed.add(source);
+    if (!owned) clocks.add(source);
+  }
   // A file invoked by a maintained command is live even when named *.test.js.
   const entries = reachable(programs, targets);
   for (const file of timed)
