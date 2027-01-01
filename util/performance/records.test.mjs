@@ -408,6 +408,251 @@ async function batchExample(engine) {
   return { header, receipt };
 }
 
+const checkpoints = [100, 200].map((peakRssBytes, i) => ({
+  phase: i ? "after" : "before",
+  rssBytes: 90,
+  peakRssBytes,
+  heapUsedBytes: 10,
+  heapTotalBytes: 20,
+  externalBytes: 4,
+  arrayBufferBytes: 2,
+}));
+
+const observedJvm = {
+  maxHeapBytes: 2048 * 1024 ** 2,
+  initialHeapBytes: 128 * 1024 ** 2,
+  collector: "G1",
+  regionBytes: 1024 ** 2,
+  disableExplicitGC: false,
+  explicitGCInvokesConcurrent: false,
+};
+
+function javaCheckpoints() {
+  return checkpoints.map((point) => {
+    const copy = { ...point };
+    delete copy.externalBytes;
+    delete copy.arrayBufferBytes;
+    return copy;
+  });
+}
+
+function diagnosticMemory(protocol, javaHeapMiB = 2048) {
+  return {
+    protocol,
+    mode: "diagnostic",
+    envelopeName: null,
+    requestedMemory: { jobMiB: 4096, nodeHeapMiB: 2048, javaHeapMiB },
+    envelope: null,
+    limits: {
+      windowsJobMiB: 4096,
+      nodeHeapMiB: 2048,
+      javaHeapMiB,
+      javaInitialHeapMiB: null,
+      javaCollector: null,
+    },
+  };
+}
+
+function replayWorker({ plan, cases, run }, worker) {
+  const opening = { ...run, plan: planDigest(plan, cases) };
+  const lines = [plan, ...cases, opening, worker].map((row) =>
+    JSON.stringify(row),
+  );
+  validateAppend(Buffer.from(lines.join("\n") + "\n"), run.run);
+}
+
+it.each(["javascript", "java"])(
+  "rejects JVM settings on earlier standard %s batches",
+  async (engine) => {
+    const { header, receipt } = await batchExample(engine);
+    replayWorker(header, receipt);
+    expect(() =>
+      replayWorker(header, { ...receipt, jvm: observedJvm }),
+    ).toThrow(/worker JVM/);
+  },
+);
+
+it("uses the actual default heap in bytes, independently of controller limits", async () => {
+  const { header, receipt } = await batchExample("java");
+  header.plan.envelope = "comparisonJob";
+  header.plan.comparisonMemory = diagnosticMemory("grouped", null);
+  const [subject] = header.plan.packages;
+  subject.maxHeapMiB = null;
+  receipt.binding.maxHeapMiB = null;
+  header.run.subject = comparisonIdentity(subject);
+  receipt.binding.subject = header.run.subject;
+  const replay = () => replayWorker(header, receipt);
+  expect(replay).toThrow(/worker JVM/);
+  for (const change of [
+    { pid: 42 },
+    { runtimeMaxBytes: observedJvm.maxHeapBytes },
+    { collector: "Serial" },
+    { regionBytes: 7 },
+    { disableExplicitGC: true },
+    { explicitGCInvokesConcurrent: true },
+    { initialHeapBytes: observedJvm.maxHeapBytes + 1 },
+  ]) {
+    receipt.jvm = { ...observedJvm, ...change };
+    expect(replay).toThrow();
+  }
+  receipt.jvm = { ...observedJvm, maxHeapBytes: 512 * 1024 ** 2 };
+  receipt.jvm.collector = "Serial";
+  receipt.jvm.regionBytes = 0;
+  const delta = receipt.phases[0].measurements[0];
+  delta.retainedHeapDeltaBytes = receipt.jvm.maxHeapBytes;
+  replay();
+  delta.retainedHeapDeltaBytes++;
+  expect(replay).toThrow(/heap method/);
+  receipt.jvm.maxHeapBytes = 8192 * 1024 ** 2;
+  delta.retainedHeapDeltaBytes = 4096 * 1024 ** 2 + 1;
+  expect(replay).toThrow(/heap method/);
+  Object.assign(receipt, { status: "failed", reason: "exit", phases: [] });
+  expect(replay).toThrow();
+  delete receipt.jvm;
+  replay();
+});
+
+it("checks each grouped cold launch against its own effective maximum", async () => {
+  const { header, receipt } = await batchExample("java");
+  header.plan.envelope = "comparisonJob";
+  header.plan.comparisonMemory = diagnosticMemory("grouped");
+  header.plan.protocol = "api-memory/1";
+  const [program] = header.cases;
+  program.memory = {
+    metric: "cold-process-memory",
+    unit: "bytes",
+    profiles: ["normative-v1"],
+    batchSha256: digest("batch"),
+    witnessSha256: digest("witness"),
+    javaVersion: "21",
+    protocol: {
+      version: 1,
+      boundary: "first-api-workload-invocation",
+      platform: "win32",
+      arch: "x64",
+      coldSamples: 1,
+      attemptId: "12345678-1234-1234-1234-123456789abc",
+      supported: true,
+      executionId: digest("memory trial"),
+    },
+  };
+  const [{ identity, ...turn }] = [...batchMemoryDispatch(header)];
+  const row = {
+    t: "worker",
+    ...turn,
+    status: "completed",
+    start: receipt.start,
+    ms: 100,
+    idleRetries: 0,
+    binding: { ...receipt.binding, program: comparisonIdentity(program) },
+    sample: {
+      kind: "sample",
+      status: "completed",
+      ...identity,
+      input: turn.input,
+      javaVersion: "21",
+      owlapiVersion: header.plan.packages[0].version,
+      verificationCount: 40,
+      checkpoints: javaCheckpoints(),
+    },
+  };
+  const replay = () => replayWorker(header, row);
+  expect(replay).toThrow(/worker JVM/);
+  row.jvm = observedJvm;
+  replay();
+  row.sample.checkpoints[0].heapTotalBytes = observedJvm.maxHeapBytes + 1;
+  expect(replay).toThrow(/exceeds JVM heap/);
+});
+
+it("keeps settings off adverse Java loads and requires them on success", async () => {
+  const { schedule, rows, dispatch } = await comparisonExample(true);
+  schedule.envelope = "comparisonJob";
+  schedule.comparisonMemory = diagnosticMemory("ontology");
+  const header = blockHeaders(schedule, rows, dispatch)[2];
+  const turns = blockDispatch(schedule, rows);
+  const { n, slot } = turns.find((turn) => turn.role === "java");
+  const sample = {
+    caseId: slot.caseId,
+    executionId: rows[0].executionId,
+    sampleId: slot.sampleId,
+    kind: "sample",
+    status: "completed",
+    networkAttempts: 0,
+    workerWindow: { startedAtMs: 100, finishedAtMs: 101 },
+    checkpoints: slot.mode === "cold" ? javaCheckpoints() : [],
+    wallNanos: [12],
+    axioms: 6,
+  };
+  const replay = (jvm) =>
+    replayWorker(header, blockWorker(header, n, sample, 0, turns, jvm));
+  expect(() => replay()).toThrow(/worker JVM/);
+  replay(observedJvm);
+  expect(() =>
+    replay({ ...observedJvm, maxHeapBytes: 512 * 1024 ** 2 }),
+  ).toThrow(/JVM observation/);
+  sample.networkAttempts++;
+  replay();
+  expect(() => replay(observedJvm)).toThrow(/worker JVM/);
+});
+
+it("binds isolated JVM settings to the reopened originals in launch order", async () => {
+  const header = await isolatedExample("java");
+  const limited = { ...header.plan, rules: { maxRunBytes: 2 * 4096 } };
+  expect(isolatedDispatch(limited, header.cases)).toHaveLength(2);
+  header.plan.envelope = "comparisonJob";
+  header.plan.comparisonMemory = diagnosticMemory("isolated");
+  limited.comparisonMemory = header.plan.comparisonMemory;
+  expect(() => isolatedDispatch(limited, header.cases)).toThrow(/size limit/);
+  const file = await createRun(directory, header);
+  const originals = [0, 1].map((i) => ({
+    ...isolatedOriginal(header, i),
+    jvm: { ...observedJvm, initialHeapBytes: (128 + i * 2) * 1024 ** 2 },
+  }));
+  for (const [i, { sample, verifiedProfiles, jvm }] of originals.entries()) {
+    const row = isolatedWorker(header, i + 1, sample, verifiedProfiles, jvm);
+    const bad = structuredClone(row);
+    bad.observation.isolated.materialized.heapTotalBytes = jvm.maxHeapBytes + 1;
+    await expect(file.append(bad)).rejects.toThrow(/exceeds JVM heap/);
+    await file.append(row);
+  }
+  const record = await readRun(await file.seal());
+  verifyIsolatedRun(record, header, originals);
+  originals[0].jvm = originals[1].jvm;
+  expect(() => verifyIsolatedRun(record, header, originals)).toThrow();
+});
+
+it("enforces named JVM startup heap and collector without requiring proof on a failed launch", async () => {
+  const { resolveComparisonMemory } =
+    await import("../owlapi-reference/comparison-envelopes.mjs");
+  const header = await isolatedExample("java");
+  header.plan.comparisonMemory = await resolveComparisonMemory(
+    { loadOnly: true },
+    { envelopeName: "standard" },
+    ["example"],
+  );
+  const { sample } = isolatedOriginal(header, 0);
+  const replay = (source, jvm) =>
+    replayWorker(header, isolatedWorker(header, 1, source, [], jvm));
+  const jvm = { ...observedJvm, initialHeapBytes: 512 * 1024 ** 2 };
+  replay(sample, jvm);
+  expect(() => replay(sample, observedJvm)).toThrow(/JVM observation/);
+  expect(() =>
+    replay(sample, { ...jvm, collector: "Serial", regionBytes: 0 }),
+  ).toThrow(/JVM observation/);
+  const { caseId, executionId, sampleId, workerWindow } = sample;
+  const failure = {
+    caseId,
+    executionId,
+    sampleId,
+    workerWindow,
+    kind: "worker-error",
+    status: "failed",
+    category: "exit",
+  };
+  replay(failure);
+  expect(() => replay(failure, jvm)).toThrow(/worker JVM/);
+});
+
 async function nativeExample(metric = "both") {
   const { header } = await batchExample("java");
   header.plan.protocol = "ontology-load/1";
@@ -1497,15 +1742,6 @@ function appendReading(
 ) {
   return runner.appendObservedWorker(writer, host, row, row.start + row.ms);
 }
-const checkpoints = [100, 200].map((peakRssBytes, i) => ({
-  phase: i ? "after" : "before",
-  rssBytes: 90,
-  peakRssBytes,
-  heapUsedBytes: 10,
-  heapTotalBytes: 20,
-  externalBytes: 4,
-  arrayBufferBytes: 2,
-}));
 // The legacy declared order is independent of the block dispatcher under test.
 async function blockCallerExample() {
   const { schedule: plan, rows: cases, dispatch } = await comparisonExample();

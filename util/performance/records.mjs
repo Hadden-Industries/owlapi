@@ -71,6 +71,7 @@ import {
   assertComparisonMemory,
   recordedComparisonLimits,
 } from "../owlapi-reference/comparison-envelopes.mjs";
+import { validateJavaSettings } from "../owlapi-reference/comparison-java-observation.mjs";
 import { comparisonJobMemory } from "../owlapi-reference/comparison-measurement.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 const schemaPath = "../../docs/performance/readings/run-1.schema.json";
@@ -404,7 +405,48 @@ function checkNativeRow(row, selected, run, expected) {
 }
 
 const isBatchMemory = (plan) => plan.protocol === "api-memory/1";
-const memoryWorkerBytes = 3072;
+// Six closed settings, including at most three safe integers, fit in 256
+// compact UTF-8 bytes with the field name. Keep old reservations unchanged.
+function jvmBytes(plan, engine = plan.engine) {
+  return plan.comparisonMemory && engine === "java" ? 256 : 0;
+}
+
+function memoryWorkerBytes(plan) {
+  return 3072 + jvmBytes(plan);
+}
+
+// A portable row can establish consistency with requested flags only. The
+// owner still has to authenticate the native receipt for this exact launch.
+function checkWorkerJvm(row, plan, engine) {
+  const { observation } = row;
+  const sample = observation?.sample ?? row.sample;
+  const completed = observation
+    ? sample.kind === "sample" &&
+      sample.status === "completed" &&
+      sample.networkAttempts === 0
+    : row.status === "completed";
+  const required = !!plan.comparisonMemory && engine === "java" && completed;
+  if (Object.hasOwn(row, "jvm") !== required)
+    throw Error("Missing or unexpected worker JVM settings");
+  if (!required) return;
+  const limits = plan.comparisonMemory.limits;
+  const { maxHeapBytes } = validateJavaSettings(
+    { ...row.jvm },
+    {
+      javaHeapMiB: limits.javaHeapMiB ?? undefined,
+      javaInitialHeapMiB: limits.javaInitialHeapMiB ?? undefined,
+      javaCollector: limits.javaCollector ?? undefined,
+    },
+  );
+  const cap = Math.min(maxHeapBytes, limits.windowsJobMiB * 1024 ** 2);
+  if (
+    sample?.checkpoints.some((point) => point.heapTotalBytes > cap) ||
+    observation?.isolated?.materialized?.heapTotalBytes > cap
+  )
+    throw Error("Checkpoint exceeds JVM heap");
+  return cap;
+}
+
 const batchProtocol = (plan) =>
   plan.protocol === "api-batch/1" || isBatchMemory(plan);
 
@@ -610,7 +652,7 @@ function checkProgramPlan(plan, cases) {
         !profiles.includes(row.definition.behaviorProfileId)) ||
       protocol.coldSamples *
         row.definition.workloadIds.length *
-        memoryWorkerBytes >
+        memoryWorkerBytes(plan) >
         rules.maxRunBytes
     )
       throw Error("Invalid API memory roster or size");
@@ -629,7 +671,7 @@ function checkProgramPlan(plan, cases) {
       ["behaviorProfileId", "node", "gc"].some(
         (key) => Object.hasOwn(definition, key) !== js,
       ) ||
-      batchReplyLimit(definition) > rules.maxRunBytes
+      batchReplyLimit(definition, plan) > rules.maxRunBytes
     )
       throw Error("Invalid API batch definition or size");
   } else {
@@ -664,8 +706,8 @@ function parserReplyLimit({ resultIds, firstUse, warmups, measuredRuns }) {
 // Reserve both rows before launching. The fixed allowance includes the
 // binding and activity. Each bounded ASCII ID, first use and count fits in
 // 256 bytes, each pair of compact numeric observations in 96 bytes.
-function batchReplyLimit({ workloadIds, runCount }) {
-  return 2048 + workloadIds.length * (256 + runCount * 96);
+function batchReplyLimit({ workloadIds, runCount }, plan) {
+  return 2048 + jvmBytes(plan) + workloadIds.length * (256 + runCount * 96);
 }
 
 function checkNativeBinding(binding, definition, subject, host) {
@@ -685,11 +727,14 @@ function checkNativeBinding(binding, definition, subject, host) {
 
 // A failure before first use adds no group. Later failures can end in a
 // partial group, without adding warm-up timings or padding missing samples.
-function checkBatchWorker(row, definition, subject, host) {
+function checkBatchWorker(row, definition, subject, host, cap) {
   const { phases } = row;
   const js = definition.engine === "javascript";
   const { workloadIds, runCount, warmupCount, timeoutMs } = definition;
   const failed = row.status === "failed";
+  // A failed prefix has no authenticated settings. Keep its original bound.
+  const limit =
+    cap ?? (js ? host.jobMiB : (subject.maxHeapMiB ?? host.jobMiB)) * 1024 ** 2;
   if (!failed && row.ms > timeoutMs)
     throw Error("Completed API batch exceeds deadline");
   function duration(ms) {
@@ -727,9 +772,7 @@ function checkBatchWorker(row, definition, subject, host) {
         Object.hasOwn(sample, "sampledHeapDeltaBytes") !== js ||
         Math.abs(
           sample.sampledHeapDeltaBytes ?? sample.retainedHeapDeltaBytes,
-        ) >
-          // A guarded Job bounds the observation even when -Xmx was omitted.
-          (js ? host.jobMiB : (subject.maxHeapMiB ?? host.jobMiB)) * 1024 ** 2
+        ) > limit
       )
         throw Error("Invalid API batch heap method");
       elapsed += duration(sample.wallMs);
@@ -947,6 +990,7 @@ function checkProfileWorker(row, definition, subject, run) {
 
 // A refusal after launch retains the interval but never operation timings.
 function checkProgramWorker(row, plan, program, run, turn) {
+  const cap = checkWorkerJvm(row, plan, plan.engine);
   if (turn) {
     for (const key of ["role", "slot", "input", "n", "round"])
       if (turn[key] !== row[key]) throw Error("Unexpected API memory slot");
@@ -1028,7 +1072,13 @@ function checkProgramWorker(row, plan, program, run, turn) {
         run.environment.runtime,
       );
     }
-    return checkBatchWorker(row, program.definition, subject, run.environment);
+    return checkBatchWorker(
+      row,
+      program.definition,
+      subject,
+      run.environment,
+      cap,
+    );
   }
   if (
     binding.node !== subject.node ||
@@ -1354,7 +1404,7 @@ const isolatedProtocol = (plan) => plan.protocol === "isolated-load/1";
 const isolatedRole = (plan) => (plan.engine === "java" ? "java" : "js");
 // Fixed digests, three bounded checkpoints, two attachment pins and one
 // native duration. No variable-length private strings or imported IRIs.
-const isolatedWorkerBytes = 4096;
+const isolatedWorkerBytes = (plan) => 4096 + (plan ? jvmBytes(plan) : 0);
 
 function checkIsolatedPlan(plan, cases) {
   const { rules, revision, controls, isolatedLoad } = plan;
@@ -1391,12 +1441,17 @@ function checkIsolatedPlan(plan, cases) {
 }
 
 /** Reject unbounded cold schedules before allocating the launch roster. */
-export function checkIsolatedSize(caseCount, coldSamples, limit = runLimit) {
+export function checkIsolatedSize(
+  caseCount,
+  coldSamples,
+  limit = runLimit,
+  plan,
+) {
   const count = caseCount * coldSamples;
   if (
     !Number.isSafeInteger(count) ||
     count < 1 ||
-    count * isolatedWorkerBytes > Math.min(runLimit, limit)
+    count * isolatedWorkerBytes(plan) > Math.min(runLimit, limit)
   )
     throw Error("Invalid isolated roster or size limit");
   return count;
@@ -1410,6 +1465,7 @@ export function isolatedDispatch(plan, cases) {
     cases.length,
     plan.performanceProtocol.coldSamples,
     plan.rules.maxRunBytes,
+    plan,
   );
   let n = 0;
   const turns = [];
@@ -1440,7 +1496,7 @@ function isolatedContext(header, turn, previousFinishMs, verifiedProfiles) {
   };
 }
 
-export function isolatedWorker(header, n, sample, verifiedProfiles = []) {
+export function isolatedWorker(header, n, sample, verifiedProfiles = [], jvm) {
   const turn = isolatedDispatch(header.plan, header.cases).find(
     (item) => item.n === n,
   );
@@ -1449,6 +1505,7 @@ export function isolatedWorker(header, n, sample, verifiedProfiles = []) {
     t: "worker",
     n,
     case: turn.case,
+    ...(jvm !== undefined && { jvm }),
     observation: isolatedObservation(
       sample,
       isolatedContext(header, turn, 0, verifiedProfiles),
@@ -1522,7 +1579,8 @@ export function verifyIsolatedRun(record, header, originals) {
   const samples = turns.map((turn, index) => {
     const row = record.workers[index];
     session.accept(row);
-    const { sample, verifiedProfiles } = originals[index];
+    const { sample, verifiedProfiles, jvm } = originals[index];
+    assert.deepEqual(row.jvm, jvm);
     const context = isolatedContext(header, turn, previous, verifiedProfiles);
     assert.deepEqual(row.observation, isolatedObservation(sample, context));
     const native = readIsolatedObservation(
@@ -1762,6 +1820,7 @@ export function blockWorker(
   sample,
   previousFinishMs = 0,
   dispatch = blockDispatch(header.plan, header.cases),
+  jvm,
 ) {
   const turn = dispatch[n - 1];
   if (!turn || turn.n !== n) throw Error("Invalid comparison position");
@@ -1771,6 +1830,7 @@ export function blockWorker(
     case: turn.case,
     role: turn.role,
     series: turn.series,
+    ...(jvm !== undefined && { jvm }),
     observation: blockObservation(
       sample,
       blockContext(header, turn, previousFinishMs),
@@ -1999,7 +2059,9 @@ function checkComparisonMemory(plan) {
     (grouped && plan.engine === "javascript" && !plan.comparisonSubjectSha256)
   )
     throw Error("Invalid comparison memory selection");
-  assertComparisonMemory(memory);
+  // Compare the schema-checked portable values in the reader's realm. A
+  // writer snapshot may come from structuredClone in a different realm.
+  assertComparisonMemory(JSON.parse(line(memory)));
 }
 
 /** Validate every available row. A torn opening may still be missing whole shares. */
@@ -2661,9 +2723,9 @@ function begin(plan, cases, run) {
   }
   reserve(bytes, 0);
   const replyLimit = memory
-    ? planned * memoryWorkerBytes
+    ? planned * memoryWorkerBytes(plan)
     : plan.protocol === "api-batch/1"
-      ? batchReplyLimit(cases[0].definition)
+      ? batchReplyLimit(cases[0].definition, plan)
       : plan.protocol === "parser-program/1"
         ? parserReplyLimit(cases[0].definition)
         : plan.protocol === "load-profile/1"
@@ -2675,7 +2737,8 @@ function begin(plan, cases, run) {
   const load = isCurrentLoad(plan);
   const program =
     plan.schema === 3 && !preserve && !native && !block && !isolated && !load;
-  if (isolated) reserve(bytes + planned * isolatedWorkerBytes, planned);
+  const isolatedLimit = isolatedWorkerBytes(plan);
+  if (isolated) reserve(bytes + planned * isolatedLimit, planned);
   const receiptBytes = 256;
   function awaitingReceipt() {
     return (
@@ -2708,7 +2771,10 @@ function begin(plan, cases, run) {
   function blockWorkerBytes({ slot, case: number }) {
     const readings = slot.mode === "cold" ? 1 : slot.protocol.repetitions;
     return (
-      4096 + readings * 256 + cases[number - 1].definition.imports.length * 32
+      4096 +
+      jvmBytes(plan, slot.engine) +
+      readings * 256 +
+      cases[number - 1].definition.imports.length * 32
     );
   }
   // Replay round-major dispatch independently of the scheduler. Advance
@@ -2902,7 +2968,8 @@ function begin(plan, cases, run) {
     const slot = slots.get(row.case);
     if (isolated) {
       beforeLaunch(row.case, undefined, row.n);
-      if (Buffer.byteLength(encoded) > isolatedWorkerBytes)
+      checkWorkerJvm(row, plan, plan.engine);
+      if (Buffer.byteLength(encoded) > isolatedLimit)
         throw Error("Oversized isolated worker");
       previousFinishMs = checkIsolatedProjection(
         JSON.parse(encoded).observation,
@@ -3077,6 +3144,7 @@ function begin(plan, cases, run) {
         Buffer.byteLength(encoded) > blockWorkerBytes(turn)
       )
         throw Error("Invalid comparison series or worker size");
+      checkWorkerJvm(row, plan, turn.slot.engine);
       const sample = readBlockObservation(
         JSON.parse(encoded).observation,
         blockContext(record, turn, previousFinishMs),

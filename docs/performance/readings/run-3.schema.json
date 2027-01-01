@@ -552,6 +552,9 @@
             "isolated"
           ],
           "additionalProperties": false
+        },
+        "jvm": {
+          "$ref": "#/$defs/jvm"
         }
       },
       "required": [
@@ -1498,6 +1501,9 @@
               },
               "minItems": 0,
               "maxItems": 3
+            },
+            "jvm": {
+              "$ref": "#/$defs/jvm"
             }
           },
           "required": [
@@ -4157,6 +4163,9 @@
             "sample"
           ],
           "additionalProperties": false
+        },
+        "jvm": {
+          "$ref": "#/$defs/jvm"
         }
       },
       "required": [
@@ -4419,6 +4428,9 @@
                 "checkpoints"
               ],
               "additionalProperties": false
+            },
+            "jvm": {
+              "$ref": "#/$defs/jvm"
             }
           },
           "required": [
@@ -5169,6 +5181,43 @@
         "requestedMemory",
         "envelope",
         "limits"
+      ],
+      "additionalProperties": false
+    },
+    "jvm": {
+      "type": "object",
+      "properties": {
+        "maxHeapBytes": {
+          "$ref": "run-1.schema.json#/$defs/positive"
+        },
+        "initialHeapBytes": {
+          "$ref": "run-1.schema.json#/$defs/positive"
+        },
+        "collector": {
+          "enum": [
+            "Serial",
+            "G1"
+          ]
+        },
+        "regionBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 33554432
+        },
+        "disableExplicitGC": {
+          "const": false
+        },
+        "explicitGCInvokesConcurrent": {
+          "const": false
+        }
+      },
+      "required": [
+        "maxHeapBytes",
+        "initialHeapBytes",
+        "collector",
+        "regionBytes",
+        "disableExplicitGC",
+        "explicitGCInvokesConcurrent"
       ],
       "additionalProperties": false
     }
