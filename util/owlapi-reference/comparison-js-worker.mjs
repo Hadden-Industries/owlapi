@@ -1,4 +1,4 @@
-/** Controlled comparison children only. Profilers and correctness probes
+/** Controlled comparison children only. Direct correctness probes
  * have independent startup contracts and do not receive this binding. */
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -103,10 +103,12 @@ export function comparisonJsWorker(
   nodeHeapMiB,
   performance,
   { consumerDirectory, packageDirectory, runtimeIndex },
+  v8Profile,
 ) {
   const binding = {
     nodeHeapMiB,
-    gc: typeof globalThis.gc === "function",
+    gc: v8Profile ? false : typeof globalThis.gc === "function",
+    v8Profile,
     consumerDirectory,
     packageDirectory,
     runtimeIndex,
@@ -162,7 +164,10 @@ export async function protectComparisonJs(
         stop,
         consumerURL,
         resolveImport,
-        !request.performance && request.functionalWitnessLimit !== undefined,
+        (!request.performance &&
+          request.functionalWitnessLimit !== undefined) ||
+          binding.v8Profile?.witnessOutputBytes !== undefined,
+        Boolean(binding.v8Profile),
       ),
     };
   } catch {

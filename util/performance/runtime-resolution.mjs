@@ -152,6 +152,7 @@ export function guardRuntimeResolution(
   consumerURL,
   resolveImport,
   functionalWitness = false,
+  profileStages = false,
 ) {
   if (resolutionMethod !== "indexed" && resolutionMethod !== "physical")
     throw new RuntimeResolutionError("Unknown runtime resolution method");
@@ -185,6 +186,12 @@ export function guardRuntimeResolution(
       "../owlapi-reference/comparison-functional-witness.mjs",
       import.meta.url,
     ).href;
+  // Trusted V8 hooks load fixed internal modules directly. Like the witness,
+  // their file URLs must name indexed files in this subject occurrence.
+  const stagesURL =
+    profileStages &&
+    new URL("../owlapi-reference/profiling/js-stages.mjs", import.meta.url)
+      .href;
   const publicEntries = new Set();
   let resolving;
 
@@ -208,7 +215,10 @@ export function guardRuntimeResolution(
     if (parentURL === consumerURL && resolving === specifier) return true;
     const target = owner(url);
     if (!target) return false;
-    if (functionalWitness && parentURL === witnessURL)
+    if (
+      (functionalWitness && parentURL === witnessURL) ||
+      (profileStages && parentURL === stagesURL)
+    )
       return target === subject && specifier === url;
     if (parentURL === loaderURL)
       return target === subject && specifier === url && publicEntries.has(url);

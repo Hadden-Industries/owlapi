@@ -11,6 +11,7 @@ import {
   javaLoadExpected,
   javaWorkerObservation,
 } from "../owlapi-reference/comparison-java-handoff.mjs";
+import { prepareComparisonRuntime } from "../owlapi-reference/comparison-js-worker.mjs";
 import { comparisonNodeHeapFlag } from "../owlapi-reference/comparison-job.mjs";
 import {
   comparisonLoadSettings,
@@ -637,15 +638,20 @@ export async function runProtectedProfile(
             oracle.javaVmName,
           ),
         );
+      const runtime =
+        !java &&
+        (await prepareComparisonRuntime(
+          request,
+          join(request.scratch, run.run + ".profile-runtime.json"),
+        ));
       const worker = java
         ? async (...args) => ({
             ...(await oracle.performanceWorker(...args)),
             onWorkerClose: observer.onWorkerClose,
           })
         : async (...args) => {
-            const command = await jsWorker(...args);
-            command.options.env = workerEnvironment();
-            return command;
+            await runtime.check();
+            return jsWorker(...args, runtime, envelope.nodeHeapMiB);
           };
       const report = await profileLoad(
         req,
@@ -655,6 +661,7 @@ export async function runProtectedProfile(
         options.samples,
         options.witnessOutputBytes,
       );
+      if (runtime) await runtime.check();
       if (options.baseline) {
         assert.equal(report.axioms, options.baseline.axioms);
         report.baseline = options.baseline;

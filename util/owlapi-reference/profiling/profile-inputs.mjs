@@ -4,12 +4,11 @@ import { readFile, realpath, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { comparisonIdentity, sha256 } from "../comparison-evidence.mjs";
 import { installedDependencyGraphIdentity } from "../comparison-release-evidence.mjs";
+import { comparisonJsWorker } from "../comparison-js-worker.mjs";
 import { installedContentDigest } from "../comparison-subject.mjs";
 
 const here = import.meta.dirname;
-const root = resolve(here, "../../..");
 const json = async (file) => JSON.parse(await readFile(file, "utf8"));
-const jsProgram = resolve(here, "../run-comparison-js.mjs");
 const sourceFiles = [
   "../../performance/profile-application.mjs",
   "../../performance/profile-observation.mjs",
@@ -25,6 +24,13 @@ const sourceFiles = [
   "webvowl-profile.mjs",
   "ReadLoadRecording.java",
   "../run-comparison-js.mjs",
+  "../comparison-js-worker.mjs",
+  "../../performance/consumer-entry.mjs",
+  "../../performance/runtime-index.mjs",
+  "../../performance/runtime-resolution.mjs",
+  "../../performance/worker-environment.mjs",
+  "../../performance/worker-guards.mjs",
+  "../../performance/network-clients.mjs",
   "../comparison-load.mjs",
   "../comparison-statistics.mjs",
   "../RunOntologyComparisonCase.java",
@@ -82,16 +88,26 @@ export async function canonicalAsset(web, examples, name, document, imports) {
   return asset;
 }
 
-export async function jsWorker(req, folder, name) {
+export async function jsWorker(
+  req,
+  folder,
+  name,
+  settings,
+  runtime,
+  nodeHeapMiB,
+) {
   const reqPath = join(folder, name + "-request.json"),
     resultPath = join(folder, name + "-result.json");
   await writeFile(reqPath, JSON.stringify(req), { flag: "wx" });
-  return {
-    file: process.execPath,
-    args: ["--max-old-space-size=2048", jsProgram, reqPath, resultPath],
-    options: { cwd: root },
+  assert.ok(settings && req.performance.loadOnly);
+  return comparisonJsWorker(
+    reqPath,
     resultPath,
-  };
+    nodeHeapMiB,
+    req.performance,
+    runtime,
+    settings,
+  );
 }
 
 export async function packedProfileSubject(consumer) {

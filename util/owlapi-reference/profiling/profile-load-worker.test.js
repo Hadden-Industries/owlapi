@@ -72,12 +72,8 @@ test("profile and witness-only control use separate warm slots", async () => {
     expect(timeout).toBe(132000);
     expect(command.options.timeout).toBeUndefined();
     expect(command.options.env.ORIGINAL).toBe("value");
-    expect(command.args).toEqual([
-      "--import",
-      new URL("./js-stages.mjs", import.meta.url).href,
-      "program",
-    ]);
-    expect(JSON.parse(command.options.env.OWLAPI_LOAD_PROFILE)).toEqual({
+    expect(command.args).toEqual(["program"]);
+    expect(worker.mock.calls[index][3]).toEqual({
       ...(index && { witnessOnly: true }),
       output: join("work", sampleId + ".json"),
       warmups: 2,

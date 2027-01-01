@@ -91,14 +91,28 @@ jest.unstable_mockModule(
   () => ({ ...comparison, measureComparisonWorker: sampler }),
 );
 const subjects = await import("./subject.mjs");
-function signed({ commit }, scratch) {
+// These helpers transitively load the oracle. Install the external JAR
+// and toolchain fixtures above before importing the real digest code.
+const { readConsumerControls } = await import("./runtime-index.mjs");
+const { installedContentDigest } =
+  await import("../owlapi-reference/comparison-subject.mjs");
+async function signed({ commit }, scratch) {
   const consumerDirectory = join(scratch, "consumer");
   const packageDirectory = join(consumerDirectory, "node_modules/owlapi");
   mkdirSync(packageDirectory, { recursive: true });
-  const installed = sha256("source-installed");
+  for (const path of [
+    "package.json",
+    "package-lock.json",
+    "node_modules/.package-lock.json",
+    "node_modules/owlapi/package.json",
+  ])
+    writeFileSync(join(consumerDirectory, path), "{}");
+  const installed = await installedContentDigest(consumerDirectory);
   return {
     consumerDirectory,
     packageDirectory,
+    controlDigest: (await readConsumerControls(consumerDirectory)).digest,
+    runtimeEdges: [],
     installed,
     verify: () => installed,
     identity: {
@@ -317,16 +331,19 @@ windows(
     sampler.mockImplementation((command, ids, mode, timeout) => {
       const { args, options } = command;
       expect(command.file).toBe(process.execPath);
-      expect(args.slice(0, 4)).toEqual([
-        "--import",
-        new URL("../owlapi-reference/profiling/js-stages.mjs", import.meta.url)
-          .href,
-        "--max-old-space-size=2048",
-        expect.stringMatching(/run-comparison-js.mjs$/u),
-      ]);
+      expect(args[0]).toBe("--max-old-space-size=2048");
+      expect(args.at(-4)).toMatch(/run-comparison-js.mjs$/u);
       expect(options.env.NODE_OPTIONS).toBeUndefined();
-      const settings = JSON.parse(options.env.OWLAPI_LOAD_PROFILE);
-      const request = JSON.parse(readFileSync(args[4], "utf8"));
+      expect(options.env.NODE_COMPILE_CACHE).toBeUndefined();
+      expect(command.guard.check).toEqual(expect.any(Function));
+      const {
+        v8Profile: settings,
+        consumerDirectory,
+        runtimeIndex,
+      } = JSON.parse(args.at(-3));
+      expect(options.cwd).toBe(consumerDirectory);
+      expect(sha256(readFileSync(runtimeIndex.path))).toBe(runtimeIndex.sha256);
+      const request = JSON.parse(readFileSync(args.at(-2), "utf8"));
       const control = launches.length === 1;
       const sampleId = control ? "profile-control" : "profile";
       expect([mode, timeout]).toEqual(["warm", 126000]);
@@ -372,7 +389,7 @@ windows(
         }) + "\n",
         { flag: "wx" },
       );
-      launches.push({ ids, requestPath: args[4] });
+      launches.push({ ids, requestPath: args.at(-2) });
       return {
         status: "completed",
         networkAttempts: 0,

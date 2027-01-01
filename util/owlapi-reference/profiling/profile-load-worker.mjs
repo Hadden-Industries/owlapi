@@ -79,31 +79,18 @@ export async function profileLoad(
     coldSamples: 3,
     ...(isJava ? {} : { loadOnly: true }),
   };
+  const output = join(folder, "profile.json"),
+    jfr = join(folder, "profile.jfr");
+  const settings = { warmups, repetitions, output, witnessOutputBytes };
   const w = await worker(
     { ...req, performance },
     folder,
     sampleId,
-    isJava ? "load-profile" : undefined,
+    isJava ? "load-profile" : settings,
   );
-  const output = join(folder, "profile.json"),
-    jfr = join(folder, "profile.jfr");
   if (isJava) {
     const settings = join(folder, "load.jfc");
     await writeFile(settings, recorder);
-  } else {
-    w.options.env = {
-      ...(w.options.env ?? process.env),
-      OWLAPI_LOAD_PROFILE: JSON.stringify({
-        warmups,
-        repetitions,
-        output,
-        witnessOutputBytes,
-      }),
-    };
-    w.args.unshift(
-      "--import",
-      new URL("./js-stages.mjs", import.meta.url).href,
-    );
   }
   const { caseId, executionId } = req;
   async function readSample(command, id) {
@@ -152,25 +139,12 @@ export async function profileLoad(
     report = JSON.parse(await readFile(output, "utf8"));
     assert.equal(report.iterations.length, repetitions);
     const controlId = "profile-control";
+    const controlPath = join(folder, "profile-control.json");
     const controlWorker = await worker(
       { ...req, performance: { ...performance, sampleId: controlId } },
       folder,
       controlId,
-    );
-    const controlPath = join(folder, "profile-control.json");
-    controlWorker.options.env = {
-      ...(controlWorker.options.env ?? process.env),
-      OWLAPI_LOAD_PROFILE: JSON.stringify({
-        witnessOnly: true,
-        warmups,
-        repetitions,
-        output: controlPath,
-        witnessOutputBytes,
-      }),
-    };
-    controlWorker.args.unshift(
-      "--import",
-      new URL("./js-stages.mjs", import.meta.url).href,
+      { ...settings, witnessOnly: true, output: controlPath },
     );
     const control = await readSample(controlWorker, controlId);
     assert.deepEqual(sample.witness, control.witness);

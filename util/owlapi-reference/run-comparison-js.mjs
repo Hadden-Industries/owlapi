@@ -748,7 +748,7 @@ async function observe(request, directory, protection, sampleBenchmarkMemory) {
   return result;
 }
 
-// Direct correctness and V8 preload launches retain their two-argument entry.
+// Direct correctness launches retain their two-argument entry.
 if (import.meta.main) await run();
 
 export async function run(resolveImport, consumerURL) {
@@ -768,13 +768,19 @@ export async function run(resolveImport, consumerURL) {
   if (args.length !== 2 || resolveImport) {
     if (args.length !== 3) throw Error("Invalid comparison worker binding");
     const { protectComparisonJs } = await import("./comparison-js-worker.mjs");
+    const binding = JSON.parse(args[0]);
+    const setup =
+      binding.v8Profile &&
+      (await import("./profiling/js-stages.mjs")).installProfile;
     protection = await protectComparisonJs(
-      JSON.parse(args[0]),
+      binding,
       requestPath,
       request,
       resolveImport,
       consumerURL,
     );
+    if (setup)
+      await setup(request, binding.v8Profile, protection.resolveImport);
   }
   const result = await observe(
     request,
