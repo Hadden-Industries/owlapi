@@ -14,9 +14,9 @@
       "metrics": "sampleHeap performance.now wall ms, heap bytes",
       "output": "Standalone v3 JSONL and a validated diagnostic on stdout",
       "readers": "Format comparison and parser maintainer",
-      "replacement": "Keep setupFunctional as a checkout-only workload. Direct and format selectors delegate to performance measure.",
+      "replacement": "Direct Node uses delegateParserProgram. Both selectors use parserArguments for measure --source checkout --test parser.program --fixture functional. Keep setupFunctional for the worker and parserDiagnostic for sealed readback.",
       "parity": "Match predecessor case IDs, fixture digests, outcomes, warmups, sample boundaries and upper medians.",
-      "retirement": "Retire the direct alias when parser maintainers use performance measure. Preserve the worker setup."
+      "retirement": "Remove the direct branch by SLICE-158 once maintainers select functional through performance measure. Preserve large, deep and mismatch cases in setupParserProgram."
     },
     {
       "id": "parser-manchester",
@@ -344,9 +344,9 @@
       "metrics": "Per-program wall ms and heap bytes",
       "output": "Standalone v3 JSONL and validated diagnostics",
       "readers": "Comparison controller",
-      "replacement": "Shared performance command and parser worker",
+      "replacement": "Keep selectedInputs in parser-plan.mjs. measurePrograms forwards each parserArguments selection to performanceCommand for fresh admission and a separate run.",
       "parity": "comparison-format-performance.test.js checks public dispatch, refused overrides and retired verification refusal.",
-      "retirement": "Retire the format alias when comparison maintainers use performance measure directly."
+      "retirement": "Remove the run alias by SLICE-158 once comparison callers select each fixture directly. Preserve list and local preparation until their fixture consumers move."
     },
     {
       "id": "group-definitions",
@@ -376,9 +376,9 @@
       "metrics": "Batch verification counts and memory checkpoints",
       "output": "Grouped suite or checkpoint sample",
       "readers": "comparison-benchmarks.mjs and memory worker",
-      "replacement": "sampleGroupedBatch in benchmarkSampling.mjs",
-      "parity": "Check manager creation count and checkpoint order without clock reads.",
-      "retirement": "Keep setup and operations. Remove the delegate after its callers move."
+      "replacement": "Keep runJsProfileBenchmarks for operations under both profiles. sampleGroupedBatch owns timing. sampleBenchmarkMemory reopens shared fixtures for one untimed operation.",
+      "parity": "benchmark-owlapi-java-parity.test.js checks whole manager batches, checkpoint order without clock reads, first use, even medians and missing subject refusal.",
+      "retirement": "Remove only forwarding once batch and memory workers call the workload directly. Keep distinct checkpoints, operations and frozen baseline access for comparison."
     },
     {
       "id": "group-js-sampling",
@@ -590,9 +590,9 @@
       "metrics": "Manager and source-through-load ns, memory bytes and Date.now worker windows ms",
       "output": "Sealed v3 JSONL siblings and a private receipt pin after controller drain",
       "readers": "performance verify with ordered runs and pin, balanced confirmation and local diagnostics",
-      "replacement": "runComparisonBlock and measureProtectedIsolated with publicLoadSampler and the shared records writer",
+      "replacement": "Keep runComparisonBlock for standalone and scheduled measureBlock dispatch. runBlockProtocol preserves ordered prechecks and controls. Keep measureProtectedIsolated and publicLoadSampler for independent cold loads.",
       "parity": "block-cli.test.mjs, comparison-block-route.test.mjs and isolated-handoff.test.mjs check routing, worker refusal, diagnostic limits, native JVM receipts and interrupted attempts.",
-      "retirement": "Retire the run alias after its last caller moves. Keep protected dispatch and sealed replay. Recover raw measured reports at their recorded revision.",
+      "retirement": "Remove the run alias once callers use performance measure or schedule and verification reopens sealed siblings with their pin. Keep protected dispatch, semantic checks and profile replay. Recover raw measured reports at their recorded revision.",
       "dispatchCalls": [
         {
           "entry": "util/owlapi-reference/compare-java-js.mjs#runBlockCampaign",
@@ -740,8 +740,8 @@
       "metrics": "Effective heap and region bytes, collector and GC flags",
       "output": "Private receipt pin and portable JVM settings",
       "readers": "Load and grouped API evidence readers",
-      "replacement": "javaWorkerObservation and readPinnedJavaSettings",
-      "parity": "Reject missing completion, changed receipts and mismatched JVM options.",
+      "replacement": "Use decodeJavaObservation and pinnedJavaSettings for readPinnedJavaSettings, records.verifyProfileJvm and projection.checkJava. Keep javaWorkerObservation for process completion and one pin per launch.",
+      "parity": "comparison-java-observation.test.mjs checks original bytes, PID and JVM options. Compare valid replay with missing completion, substituted receipts and a pinned refusal without settings credit.",
       "retirement": "Keep one owner while native receipts are required."
     },
     {
@@ -875,11 +875,11 @@
       "subject": "Forwarded arguments",
       "operation": "Route comparison-load and isolated-load to protected dispatch. Forward standalone loads, parser.program, api.batch, schedules, profile and saved views to cli.mjs.",
       "metrics": "No clock",
-      "output": "Child exit and output",
-      "readers": "CLI",
-      "replacement": "performance command",
+      "output": "Selected handler output and exit status, including sealed run paths or refusal",
+      "readers": "Maintainers invoking the CLI and saved run commands",
+      "replacement": "Keep util/performance.mjs as the public selector. Load compare-java-js.mjs only for protected work or requested references. Ordinary list uses cli.mjs.",
       "parity": "block-cli.test.mjs checks the script target, load verification, direct CLI compatibility and ordinary list without the legacy controller. cli.test.mjs exercises a Java-free archive dry run through the same public entry.",
-      "retirement": "Keep the npm entry. Retire direct invocation of cli.mjs after remaining callers move, retaining its command handlers."
+      "retirement": "Retain npm run performance. Remove direct cli.mjs invocation by SLICE-158 when its callers use the public selector. Keep the shared handlers."
     },
     {
       "id": "npm-compare-java-js",
@@ -892,13 +892,13 @@
       ],
       "callers": "npm run compare:java-js",
       "subject": "Forwarded arguments",
-      "operation": "Dispatch to comparison controller",
+      "operation": "Forward to compare-java-js.mjs. Keep semantic verification separate from measured block dispatch and grouped API selection.",
       "metrics": "No clock",
-      "output": "Child exit and output",
-      "readers": "comparison controller",
-      "replacement": "Common command and validated views",
-      "parity": "Resolve script target and verify argument forwarding.",
-      "retirement": "Remove after final migrated invocation."
+      "output": "Controller result or refusal, including sealed block paths for measured loads",
+      "readers": "Comparison maintainers and verification callers",
+      "replacement": "Use performance measure and schedule for blocks and batchSuiteCommand for grouped API work. Preserve independent correctness duties.",
+      "parity": "Resolve the npm target and check forwarding. comparison-block-route.test.mjs distinguishes sealed dispatch from worker refusal.",
+      "retirement": "Retire measured aliases by SLICE-158 when block, parser and API callers use performance directly. Keep correctness entry points until their last consumer moves."
     },
     {
       "id": "npm-report-java-js",
@@ -914,13 +914,13 @@
       ],
       "callers": "npm run report:java-js",
       "subject": "Forwarded arguments",
-      "operation": "Dispatch legacy checks, offline export and input materialization",
+      "operation": "Forward --check to comparison-report.mjs for frozen HTML and selection verification. Preserve offline export and input materialization.",
       "metrics": "No clock",
-      "output": "Child exit and output",
-      "readers": "report command",
-      "replacement": "Common command and validated views",
-      "parity": "Resolve script target and verify argument forwarding.",
-      "retirement": "Remove after final migrated invocation."
+      "output": "Frozen edition verification or drift failure, offline bytes or prepared inputs",
+      "readers": "CI, portable qualification and report maintainers",
+      "replacement": "Keep byte proof under DEC-179 until verified live delivery. The generated site takes over reporting.",
+      "parity": "Check script forwarding. comparison-report.test.js verifies frozen bytes and export without promoting a new edition. Reject selection or HTML drift.",
+      "retirement": "Remove after byte-identical live delivery and migration of both workflows and offline consumers. Retain the final edition at its recorded revision."
     },
     {
       "id": "npm-corpus-shadow",
@@ -933,13 +933,13 @@
       "callers": "npm run corpus:shadow",
       "directWorkflowTarget": "scripts/release-corpus-producer.mjs",
       "subject": "Forwarded arguments",
-      "operation": "Dispatch to release corpus producer",
+      "operation": "Forward shard to release-corpus-producer.mjs for release semantics, without measuring performance",
       "metrics": "No clock",
-      "output": "Child exit and output",
-      "readers": "release corpus producer",
-      "replacement": "Keep release gate.",
-      "parity": "Resolve script target and verify argument forwarding.",
-      "retirement": "Keep while target is authoritative."
+      "output": "Case receipts or shard failure",
+      "readers": "Release workflow and corpus qualification",
+      "replacement": "Keep release-corpus-producer.mjs as the release gate outside the measurement lifecycle.",
+      "parity": "Check the script target and shard forwarding. release-corpus-producer.test.js checks matrix coverage and ambiguous product refusal.",
+      "retirement": "Keep while release.yml requires corpus qualification. Remove only after its replacement verifies the same shard receipts."
     },
     {
       "id": "local-measure",
@@ -1113,9 +1113,9 @@
       "metrics": "No clock. Pin input bytes, sampling interval and counts.",
       "output": "Portable parser-program/1 plan and case, private program request",
       "readers": "Parent, controller and run reader",
-      "replacement": "Shared program selection and checkout admission",
+      "replacement": "Keep parserContract for direct and format selectors. planParserTrial and verifyParserTrial bind the same checkout inputs independently.",
       "parity": "parserContract.test.js checks migrated result IDs, optional proofs, shapes and byte pins. parser-plan.test.mjs checks trial pins, ambiguous options and plan drift.",
-      "retirement": "Keep the shared selector when retiring the legacy comparison producer."
+      "retirement": "Retire direct parser aliases by SLICE-158 once each fixture is selected through performance measure. Keep setupParserProgram exports, registry controls and phase checks."
     },
     {
       "id": "case-plan",
@@ -1349,9 +1349,9 @@
       "subject": "Installed or signed-source JS, checkout parser, locked Java release or admitted profile workload",
       "operation": "Dispatch fresh load, parser, API and profile workers. Append trials, treatments and controls through the shared writer.",
       "metrics": "Protocol-specific load ns, peak bytes, preserve and parser ms, heap bytes, native API group observations and profile diagnostics",
-      "output": "Attempt stream",
-      "readers": "Records writer",
-      "replacement": "Common execution lifecycle",
+      "output": "Ordered attempts, including flushed prefixes on interruption",
+      "readers": "Shared records writer and recovery",
+      "replacement": "Keep runVerifiedController for authenticated handoff. runInstalledProtocol routes parser.program and api.batch through runProgramTrial with distinct launchers and one observation window. Preserve separate load, profile and paired schedules.",
       "parity": "Preserve order, interrupted prefix, controller drain and memory refusal. preserve-capture.test.js, share-runner.test.mjs and preserve-controller.test.js check sealed trials, paired orders, controls and replacement limits. Confirmations recheck the sealed predecessor, target and local attempts at dispatch.",
       "retirement": "Keep as shared owner. Retire only superseded logic after reader migration.",
       "owns": {
@@ -1578,8 +1578,8 @@
       "operation": "Validate, append, seal and recover current attempts under one self-contained schema and byte budget",
       "metrics": "Raw ns, bytes and sequence numbers, parser and preserve wall ms, heap bytes and consumed counts",
       "output": "Private partial and sealed JSONL files",
-      "readers": "Saved run readers",
-      "replacement": "Single current versioned writer",
+      "readers": "readRun for saved diagnostics and recoverRuns for interrupted attempts",
+      "replacement": "Keep createRun in records.mjs for canonical v3 bytes, validation, append and sealing. recoverRuns checks interrupted prefixes against the same contract.",
       "parity": "Verify size, predecessor, typed phase order, input and subject bindings, sealed preserve trials and pin refusal, 320 ordered loads, refusals and interrupted prefixes without rewriting sealed files.",
       "retirement": "Keep one shared writer. Superseded private contracts are retired from active use.",
       "owns": {
@@ -1605,8 +1605,8 @@
       "metrics": "Recorded units, scopes and raw samples by protocol",
       "output": "Validated current records or explicit refusal",
       "readers": "CLI selection and recovery, comparison and private projection",
-      "replacement": "One current reader. DEC-179 binds private history to the recorded revision and retained observations.",
-      "parity": "Check standalone and paired round trips, control failure, missing members, mixed directories and unsupported inputs without rewriting originals.",
+      "replacement": "Keep independent protocol checks in records.mjs. For JFR, verifyProfileJvm compares the report to pinned settings from the original JVM receipt. DEC-179 binds private history to the recorded revision and retained observations.",
+      "parity": "Check standalone and paired round trips, control failure, missing members, mixed directories and unsupported inputs without rewriting originals. Compare valid profile replay with a changed JVM receipt.",
       "retirement": "No live private v1 or v2 reader. Retain the current reader while current runs depend on it."
     },
     {
@@ -1621,8 +1621,8 @@
       "metrics": "Original clocks, units and ordered observations without derived results",
       "output": "Private JSONL parts up to 1 MB, checked against every original file digest",
       "readers": "Private projection replay without eligibility or publication",
-      "replacement": "One validated projection for future publication",
-      "parity": "records.test.mjs and projection.test.mjs check round trips, current policy controls, unsupported version refusal, interruptions, missing shares, privacy and trace substitution.",
+      "replacement": "Reuse decodeJavaObservation and pinnedJavaSettings in checkJava to avoid duplicating receipt and pin rules. Keep independent clearance, privacy, request order, membership, attachment budgets and exact reconstruction in projection.mjs.",
+      "parity": "records.test.mjs and projection.test.mjs cover round trips, controls, unsupported inputs, interruptions, missing shares, privacy and trace substitution. Compare valid launch, changed original and retained refusal pin without settings credit.",
       "retirement": "Keep one current projection. Define durable public reader obligations before first publication."
     },
     {
@@ -1843,9 +1843,9 @@
       "metrics": "No clock",
       "output": "Command exit and output",
       "readers": "Local maintainers",
-      "replacement": "performance profile",
-      "parity": "installed-hooks.test.js checks witness refusal through the legacy caller.",
-      "retirement": "Remove after caller migration by SLICE-158."
+      "replacement": "Keep performanceCommand for profile selection and performance profile --read for sealed diagnostics. The alias only forwards arguments.",
+      "parity": "Compare repeated private references through both entries. installed-hooks.test.js checks witness refusal through the legacy caller.",
+      "retirement": "Remove ontology-loads.mjs by SLICE-158 once maintainers and hook tests invoke performance profile directly. Preserve the refusal witness and private trace reader."
     },
     {
       "id": "profile-worker",
@@ -2712,15 +2712,15 @@
         "scripts/performance-inventory.mjs",
         "scripts/workflow-governance.mjs"
       ],
-      "callers": "Architecture and workflow checks",
+      "callers": "npm run verify:architecture and workflow checks",
       "subject": "Maintained code and workflow edges",
       "operation": "Check dependency boundaries, performance producer and caller classifications and workflow obligations. Measure-Command is a detection pattern in performance-inventory.mjs.",
       "metrics": "Dependency edges, no clock",
       "output": "Policy violations",
       "readers": "CI",
-      "replacement": "Retain this obligation outside performance results.",
-      "parity": "Reject unclassified timed work, unregistered callers, transitive admission and writer bypasses and lost measured inputs. Verify ordinary correctness cases, administrative checks and data additions independently.",
-      "retirement": "Retain the architecture gate and its mutation tests after producer retirement."
+      "replacement": "Reuse the npm target from indexRows in commandBoundary to avoid parsing it twice. In dispatchChecks reuse reachability only within one completed graph. Check each receiver, route and call count separately.",
+      "parity": "dependency-graph.test.js checks legitimate dispatch and redirected targets. Reject missing or duplicate calls, unclassified timing, unregistered callers, transitive admission and writer bypasses and lost measured inputs. Accept correctness, administration and data-only additions.",
+      "retirement": "Keep the CI gate and mutation tests after retirement. Preserve distinct Java, script, fixture, reader and workflow checks."
     },
     {
       "id": "runtime-yields",
