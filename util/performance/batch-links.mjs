@@ -22,7 +22,11 @@ import {
   sha256,
 } from "../owlapi-reference/comparison-evidence.mjs";
 import { replayComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
-import { originalMemoryOptions } from "./batch-plan.mjs";
+import {
+  checkBatchParameters,
+  originalMemoryOptions,
+  validateProtocol,
+} from "./batch-plan.mjs";
 import { admitBenchmarkReference } from "../owlapi-reference/comparison-oracle.mjs";
 import { readBatchSelection } from "./batch-reader.mjs";
 import { assertGroupedRequest, coldMemorySamples } from "./batch-suite.mjs";
@@ -30,6 +34,7 @@ import { runId } from "./campaign-cli.mjs";
 import {
   defaultRunDirectory,
   verifyBatchMemoryLinks,
+  verifyBatchReceiptLinks,
   verifyBatchSubject,
 } from "./records.mjs";
 
@@ -151,27 +156,21 @@ export async function verifyLinkedComparison(
 ) {
   const directory = defaultRunDirectory(homedir());
   assert.equal(mode, header.mode);
-  await openLinkedEvidence(header, directory);
-  if (mode !== "live")
-    await preflightBaselineLinks(
-      baselinePath,
-      directory,
-      header.javaBasis.digest,
-      environment.javaBaselinePath === undefined,
-    );
-  const { identity: subject } = await environment.benchmarkSubject();
-  const fixtureSha256 = await fixtureDigest();
-  assert.deepEqual(subject, header.subject);
-  assert.equal(fixtureSha256, header.fixtureSha256);
-  assert.equal(
-    header.fixtureGeneratorSha256,
-    sha256(await readFile(generator)),
-  );
   const { definitions, javaBasis } = header;
-  const { request, parameters } = selection(definitions);
+  validateProtocol(environment, mode);
+  const parameters = checkBatchParameters(entries, mode);
+  const { request, parameters: recorded } = selection(definitions);
+  assert.deepEqual(parameters, recorded, "Changed grouped parameters");
+  if (mode === "live")
+    assert.equal(
+      coldSamples,
+      header.memoryProtocol.coldSamples,
+      "Changed grouped cold sample count",
+    );
   assert.deepEqual(
     entries.map((row) => row.caseId).sort(),
     definitions.map((row) => row.caseId).sort(),
+    "Changed grouped selection",
   );
   assert.ok(
     environment.memoryGuard === undefined || environment.memoryGuard === true,
@@ -197,6 +196,22 @@ export async function verifyLinkedComparison(
     javaCollector: undefined,
     javaInitialHeapMiB: undefined,
   };
+  await openLinkedEvidence(header, directory);
+  if (mode !== "live")
+    await preflightBaselineLinks(
+      baselinePath,
+      directory,
+      header.javaBasis.digest,
+      environment.javaBaselinePath === undefined,
+    );
+  const { identity: subject } = await environment.benchmarkSubject();
+  const fixtureSha256 = await fixtureDigest();
+  assert.deepEqual(subject, header.subject);
+  assert.equal(fixtureSha256, header.fixtureSha256);
+  assert.equal(
+    header.fixtureGeneratorSha256,
+    sha256(await readFile(generator)),
+  );
   const binding = benchmarkBinding(
     limits,
     { identity: subject },
@@ -380,7 +395,12 @@ async function openLinkedEvidence(header, directory, replay) {
     ? coldMemorySamples(definitions, protocol, workers)
     : new Map();
   // Preflight has no independently replayed witness or baseline yet.
-  if (!replay) return;
+  if (!replay) {
+    if (live)
+      for (const { memory, record } of selected)
+        verifyBatchReceiptLinks(memory, record, binding);
+    return;
+  }
   const { witness, baseline } = replay;
   assert.equal(live, Boolean(witness));
   assert.equal(live, !baseline);

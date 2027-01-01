@@ -17,7 +17,7 @@ import {
   admitBatchSources,
   batchJavaValues,
   batchMemoryKeys,
-  batchMode,
+  batchSelectionParameters,
   batchRoster,
   checkBatchSelection,
   planBatchTrial,
@@ -58,7 +58,6 @@ export async function runSealedBenchmarkComparison(
   if (environment.campaignBinding !== undefined)
     throw Error("Standalone API observations cannot bind a campaign");
   assert.equal(environment.envelopeName ?? "standard", "standard");
-  validateProtocol(environment, environment.benchmarkMode ?? "frozen");
   await checkBatchSelection(request, environment, false);
   return runWithSelection(request, environment, (update) =>
     runBenchmarkComparison(request, environment, (selection) =>
@@ -70,8 +69,6 @@ export async function runSealedBenchmarkComparison(
 function runWithSelection(request, environment, run) {
   if (!["refresh", "missing"].includes(environment.benchmarkMode)) return run();
   requireMeasurementHost();
-  if (environment.benchmarkMode === "refresh" && request.input)
-    throw Error("A baseline refresh requires the complete workload roster");
   return withBaselineLock(
     environment.javaBaselinePath ?? DEFAULT_JAVA_BASELINE_OUTPUT,
     environment.javaBaselinePath === undefined,
@@ -139,10 +136,8 @@ async function runComparisonSuite(request, environment, owner) {
     );
   const raw = structuredClone(supplied);
   const campaign = !!(raw.campaignDirectory || raw.campaignAttempt);
-  const mode = batchMode(raw, true);
-  validateProtocol(raw, mode);
   // Freeze intent before campaign expansion, installation or any default.
-  const intent = await checkBatchSelection(request, raw, true);
+  const { intent } = await checkBatchSelection(request, raw, true);
   const view = await runExpandedComparison(
     request,
     raw,
@@ -155,32 +150,6 @@ async function runComparisonSuite(request, environment, owner) {
     memoryOptions: intent.options,
     comparisonMemory: intent.memory,
   };
-}
-
-function validateProtocol(raw, mode) {
-  for (const key of Object.keys(raw.performanceProtocol ?? {}))
-    assert.ok(["warmups", "repetitions", "coldSamples"].includes(key));
-  for (const [key, count] of [
-    ["warmups", "warmupCount"],
-    ["repetitions", "runCount"],
-  ])
-    if (raw.performanceProtocol?.[key] !== undefined)
-      assert.equal(
-        raw.performanceProtocol[key],
-        raw.benchmarkParameters?.[count],
-      );
-  for (const key of Object.keys(raw.benchmarkParameters ?? {}))
-    assert.ok(
-      ["warmupCount", "runCount", "syntaxCount", "importClosureCount"].includes(
-        key,
-      ),
-    );
-  assert.ok(
-    ["live", "frozen", "refresh", "missing"].includes(mode),
-    "Unsupported benchmark basis",
-  );
-  if (mode === "live") assert.equal(raw.javaBaselinePath, undefined);
-  else assert.equal(raw.performanceProtocol?.coldSamples, undefined);
 }
 
 async function runExpandedComparison(request, raw, owner, campaign, intent) {
@@ -329,7 +298,7 @@ async function acquire(
   assert.ok(Object.keys(javascript).every((key) => allowed.includes(key)));
   const live = mode === "live";
   const { warmupCount, runCount, syntaxCount, importClosureCount } =
-    entries[0].definition;
+    batchSelectionParameters(entries);
   const { profiles, fixture, roles } = batchRoster(entries, live);
   const options = {
     test: "api.batch",

@@ -481,6 +481,8 @@ async function linkedJavaSeed(seed) {
     parameters: { syntaxCount, importClosureCount, warmupCount, runCount },
     provenance: { jdk },
     javaVmName,
+    javaVersion: jdk.version,
+    owlapiVersion: header.plan.packages[0].version,
   };
   writeFileSync(seed, JSON.stringify({ ...runtime, results: [] }));
   const schema = "java-batch-links/1";
@@ -508,19 +510,60 @@ async function linkedJavaSeed(seed) {
   );
 }
 
-test.each(["different memory intent", "duplicate seed"])(
-  "missing batch refuses %s before recovery and acquisition",
-  async (scenario) => {
+test.each([
+  [
+    "missing",
+    "different memory intent",
+    { envelopeName: "standard" },
+    "Different baseline limits",
+  ],
+  ["missing", "duplicate seed", {}, "Duplicate Java baseline row"],
+  [
+    "missing",
+    "incompatible partial seed",
+    {},
+    "Different Java baseline parameters",
+  ],
+  [
+    "missing",
+    "changed syntax count",
+    { benchmarkParameters: { syntaxCount: 101, runCount: 2 } },
+    "Different Java baseline parameters",
+  ],
+  ["missing", "default repetitions", {}, "Different Java baseline parameters"],
+  ...["refresh", "frozen"].map((mode) => [
+    mode,
+    "conflicting heap",
+    { envelopeName: "standard", javaHeapMiB: 1234 },
+    "conflicts with the selected envelope",
+  ]),
+  [
+    "refresh",
+    "oversized fixture",
+    { benchmarkParameters: { importClosureCount: 10001 } },
+    "Batch fixtures exceed input limits",
+  ],
+])(
+  "%s batch refuses %s before recovery and acquisition",
+  async (benchmarkMode, scenario, invalid, message) => {
     const seed = join(directory, "seed.json");
     const id = "model.IRI.create";
-    const linked = scenario === "different memory intent";
+    const linked = !["duplicate seed", "incompatible partial seed"].includes(
+      scenario,
+    );
     const row = {
       id,
       verificationCount: 41,
       median: { wallMs: 1, retainedHeapDeltaBytes: 0 },
     };
     if (linked) await linkedJavaSeed(seed);
-    else writeFileSync(seed, JSON.stringify({ results: [row, row] }));
+    else
+      writeFileSync(
+        seed,
+        JSON.stringify({
+          results: scenario === "duplicate seed" ? [row, row] : [],
+        }),
+      );
     const pending = newRunId();
     await createRun(directory, { plan, cases, run: { ...run, run: pending } });
     const originals = readdirSync(directory).map((name) =>
@@ -537,8 +580,12 @@ test.each(["different memory intent", "duplicate seed"])(
         const { batchSuiteCommand } = await import("./cli.mjs");
         const fill = (options) =>
           batchSuiteCommand(
-            { action: "run", suite: "api-benchmarks", input: [id] },
-            { benchmarkMode: "missing", javaBaselinePath: seed, ...options },
+            {
+              action: "run",
+              suite: "api-benchmarks",
+              ...(benchmarkMode !== "refresh" && { input: [id] }),
+            },
+            { benchmarkMode, javaBaselinePath: seed, ...options },
             {
               directory,
               lockPath: join(directory, "host.sqlite"),
@@ -546,15 +593,24 @@ test.each(["different memory intent", "duplicate seed"])(
               publish: (view) => view,
             },
           );
-        await expect(fill({ envelopeName: "standard" })).rejects.toThrow(
-          linked ? "Different baseline limits" : "Duplicate Java baseline row",
-        );
+        const limits = {
+          memoryBudgetMiB: 4096,
+          nodeHeapMiB: 2048,
+          javaHeapMiB: 2048,
+        };
+        await expect(
+          fill(invalid.envelopeName ? invalid : { ...limits, ...invalid }),
+        ).rejects.toThrow(message);
         expect(acquire).not.toHaveBeenCalled();
         expect(snapshot()).toEqual(before);
         expect(readdirSync(directory)).not.toContain(pending + ".jsonl");
         if (!linked) writeFileSync(seed, JSON.stringify({ results: [row] }));
         await expect(
-          fill({ memoryBudgetMiB: 4096, nodeHeapMiB: 2048, javaHeapMiB: 2048 }),
+          fill(
+            benchmarkMode === "missing"
+              ? { ...limits, benchmarkParameters: { runCount: 2 } }
+              : { envelopeName: "standard" },
+          ),
         ).resolves.toBe("admitted");
         expect(acquire).toHaveBeenCalledTimes(1);
         expect(
@@ -693,7 +749,22 @@ test("frozen batch admission precedes recovery and acquisition", async () => {
             publish: (view) => view,
           },
         );
-      save({ ...row, median: null });
+      // Filling a missing sibling extends this seed. Supply the actual
+      // default acquisition counts so only the retained median can fail.
+      const partialSeed = (selected) =>
+        writeFileSync(
+          seed,
+          JSON.stringify({
+            parameters: {
+              syntaxCount: 100,
+              importClosureCount: 8,
+              warmupCount: 2,
+              runCount: 5,
+            },
+            results: [selected],
+          }),
+        );
+      partialSeed({ ...row, median: null });
       const before = [seed, partial].map((path) => readFileSync(path));
       await expect(fill([first.id, row.id])).rejects.toThrow(
         /Invalid timing samples for model\.IRI\.create/u,
@@ -703,14 +774,15 @@ test("frozen batch admission precedes recovery and acquisition", async () => {
       expect(readdirSync(directory)).not.toContain(pending + ".jsonl");
 
       // An absent selected group can be filled alongside a valid summary.
-      save(row);
+      partialSeed(row);
       await expect(fill([first.id, row.id])).resolves.toBe("admitted");
       expect(acquire).toHaveBeenCalledTimes(1);
 
       // Historical summaries need no raw samples or complete roster.
       save(first, row);
       await expect(select(seed, ...focus)).resolves.toBe("admitted");
-      expect(acquire).toHaveBeenCalledTimes(2);
+      await expect(fill([row.id])).resolves.toBe("admitted");
+      expect(acquire).toHaveBeenCalledTimes(3);
       const recovered = await readRun(join(directory, pending + ".jsonl"));
       expect(recovered.end.state).toBe("interrupted");
     });

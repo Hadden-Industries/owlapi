@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { batchJavaValues } from "./batch-plan.mjs";
@@ -59,7 +60,11 @@ jest.unstable_mockModule("./batch-reader.mjs", () => ({
   readBatchSelection: async (directory, links, cold, reference) =>
     Promise.all(
       links.map(async (link) => ({
-        suite: await replay(directory, { ...link, ...reference }),
+        suite: {
+          javaVersion: jdk.version,
+          owlapiVersion: oracleVersion,
+          ...(await replay(directory, { ...link, ...reference })),
+        },
       })),
     ),
 }));
@@ -330,6 +335,30 @@ test("refresh selects every group and never merges the seed", async () => {
   ).toBeNull();
   expect(await readFile(path, "utf8")).toBe(seed);
 });
+
+test.each(["javaVersion", "owlapiVersion"])(
+  "seedless frozen replay checks %s against the sealed suite without Java",
+  async (key) => {
+    const results = roster.map((id) => ({ id, verificationCount: 3 }));
+    for (let i = 0; i < 4; i++) replay.mockResolvedValueOnce({ results });
+    const view = await run("refresh");
+    admit.mockClear();
+    const read = () => readFrozenBaseline({ path, directory: root });
+    expect(await read()).toEqual(view);
+    const snapshot = JSON.parse(
+      await readFile(path + ".runs." + view.baseline + ".json", "utf8"),
+    );
+    expect(snapshot.seed).toBeNull();
+    snapshot.runtime[key] = "changed";
+    // json-identity-contract: bytes; owner: Java batch baseline; reason: The replacement pointer must hash exactly the altered snapshot bytes.
+    const bytes = JSON.stringify(snapshot);
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    await writeFile(path + ".runs." + digest + ".json", bytes);
+    await writeFile(index, JSON.stringify({ schema: snapshot.schema, digest }));
+    await expect(read()).rejects.toThrow("Different Java baseline " + key);
+    expect(admit).not.toHaveBeenCalled();
+  },
+);
 
 test("old digest reopens independently after refresh and corrupt links never select the seed", async () => {
   const original = await readFrozenBaseline({ path, directory: root });

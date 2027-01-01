@@ -607,6 +607,28 @@ export function verifyBatchSubject(plan, identity) {
 // Verify provenance only. Observed-only witnesses and differing counts still
 // need the original workload verdict. This does not confer comparability.
 export function verifyBatchMemoryLinks(record, batch, witness, binding) {
+  verifyBatchReceiptLinks(record, batch, binding);
+  const [{ definition, memory }] = record.cases;
+  const { javaBasis, definitions } = binding;
+  requireBenchmarkWitness(witness, definition.fixtureSha256, javaBasis);
+  assert.equal(witness.schemaVersion, 2);
+  assert.equal(comparisonIdentity(witness), memory.witnessSha256);
+  assert.ok(jsonEquals(witness.subject, binding.subject));
+  assert.equal(witness.cases.length, definitions.length);
+  for (const [i, entry] of definitions.entries()) {
+    assert.equal(witness.cases[i].groupId, entry.input);
+    assert.equal(witness.cases[i].behaviorProfileId, entry.behaviorProfileId);
+  }
+  assert.equal(witness.evidence.syntaxCount, definition.syntaxCount);
+  assert.equal(
+    witness.evidence.importClosureCount,
+    definition.importClosureCount,
+  );
+}
+
+// Check both sealed observations before acquiring an independent witness.
+// A matching pair alone cannot establish semantic agreement.
+export function verifyBatchReceiptLinks(record, batch, binding) {
   const {
     plan,
     cases: [{ definition, memory }],
@@ -617,10 +639,6 @@ export function verifyBatchMemoryLinks(record, batch, witness, binding) {
   const { oracle, jdk } = javaBasis;
   const [subject] = plan.packages;
   const host = run.environment;
-  requireBenchmarkWitness(witness, definition.fixtureSha256, javaBasis);
-  assert.equal(witness.schemaVersion, 2);
-  assert.equal(comparisonIdentity(witness), memory.witnessSha256);
-  assert.ok(jsonEquals(witness.subject, binding.subject));
   verifyBatchSubject(plan, binding.subject);
   assert.equal(javaBasis.kind, "fresh-observation");
   assert.equal(jdk.version, memory.javaVersion);
@@ -657,7 +675,6 @@ export function verifyBatchMemoryLinks(record, batch, witness, binding) {
     definitions.length,
     definition.workloadIds.length * profiles.length,
   );
-  assert.equal(witness.cases.length, definitions.length);
   for (const [i, { caseId, ...entry }] of definitions.entries()) {
     assert.equal(caseId, comparisonIdentity(entry));
     assert.equal(
@@ -673,20 +690,16 @@ export function verifyBatchMemoryLinks(record, batch, witness, binding) {
       "runCount",
     ])
       assert.equal(entry[key], definition[key]);
-    assert.equal(witness.cases[i].groupId, entry.input);
-    assert.equal(witness.cases[i].behaviorProfileId, entry.behaviorProfileId);
   }
-  assert.equal(witness.evidence.syntaxCount, definition.syntaxCount);
-  assert.equal(
-    witness.evidence.importClosureCount,
-    definition.importClosureCount,
-  );
   assert.equal(plan.protocol, "api-memory/1");
   assert.ok(jsonEquals(batch.plan, { ...plan, protocol: "api-batch/1" }));
   assert.ok(
     jsonEquals(batch.cases, [{ t: "case", n: 1, share: 1, definition }]),
   );
-  assert.ok(jsonEquals(batch.run.environment, host));
+  assert.ok(
+    jsonEquals(batch.run.environment, host),
+    "Different timed and cold environments",
+  );
   assert.notEqual(batch.run.run, run.run);
   assert.equal(batch.end.state, "complete");
   assert.equal(batch.end.sha256, memory.batchSha256);

@@ -13,6 +13,7 @@ import {
   benchmarkColdSamples,
   benchmarkComparisonCases,
   benchmarkFixtureDigest,
+  checkRefreshRoster,
   runBenchmarkApiSemanticsComparison,
 } from "../owlapi-reference/comparison-benchmarks.mjs";
 import {
@@ -150,18 +151,13 @@ function select(values, comparison = false) {
     { input: fixture, profile: profile?.[0] },
     parameters,
   );
-  const { syntaxCount, importClosureCount, warmupCount, runCount } =
-    entries[0].definition;
   const workloadIds = BENCHMARK_DEFINITIONS.map(({ id }) => id).filter((id) =>
     fixture.includes(id),
   );
   const definition = {
     engine: java ? "java" : "javascript",
     workloadIds,
-    syntaxCount,
-    importClosureCount,
-    warmupCount,
-    runCount,
+    ...batchSelectionParameters(entries),
     timeoutMs: batchTimeoutMs,
     ...(java
       ? {}
@@ -370,20 +366,65 @@ export function batchMode(options, comparison) {
   );
 }
 
+export function validateProtocol(raw, mode) {
+  for (const key of Object.keys(raw.performanceProtocol ?? {}))
+    assert.ok(["warmups", "repetitions", "coldSamples"].includes(key));
+  for (const [key, count] of [
+    ["warmups", "warmupCount"],
+    ["repetitions", "runCount"],
+  ])
+    if (raw.performanceProtocol?.[key] !== undefined)
+      assert.equal(
+        raw.performanceProtocol[key],
+        raw.benchmarkParameters?.[count],
+      );
+  for (const key of Object.keys(raw.benchmarkParameters ?? {}))
+    assert.ok(
+      ["warmupCount", "runCount", "syntaxCount", "importClosureCount"].includes(
+        key,
+      ),
+    );
+  assert.ok(
+    ["live", "frozen", "refresh", "missing"].includes(mode),
+    "Unsupported benchmark basis",
+  );
+  if (mode === "live") assert.equal(raw.javaBaselinePath, undefined);
+  else assert.equal(raw.performanceProtocol?.coldSamples, undefined);
+}
+
+// Read the effective counts after benchmarkComparisonCases applies defaults.
+export function batchSelectionParameters(entries) {
+  const { syntaxCount, importClosureCount, warmupCount, runCount } =
+    entries[0].definition;
+  return { syntaxCount, importClosureCount, warmupCount, runCount };
+}
+
+export function checkBatchParameters(entries, mode) {
+  const parameters = batchSelectionParameters(entries);
+  checkBatchCounts({
+    ...parameters,
+    engine: mode === "frozen" ? "javascript" : "java",
+  });
+  return parameters;
+}
+
 // Check the same selection before the CLI lock and again at sealed acquisition,
 // before campaign expansion or subject installation. A Java workload is shared
 // by the profiles, but the JS profiles write separate records.
 export async function checkBatchSelection(request, options, comparison) {
   const mode = batchMode(options, comparison);
+  validateProtocol(options, mode);
+  checkRefreshRoster(request, mode);
+  const entries = benchmarkComparisonCases(
+    request,
+    options.benchmarkParameters,
+  );
+  const parameters = checkBatchParameters(entries, mode);
+  const { fixture, profiles, roles } = batchRoster(entries, mode === "live");
   const intent = comparison
-    ? await comparisonIntent(options, request.input ?? [])
+    ? await comparisonIntent(options, fixture)
     : undefined;
   if (mode === "live") {
-    const entries = benchmarkComparisonCases(
-      request,
-      options.benchmarkParameters,
-    );
-    const { fixture, profiles, roles } = batchRoster(entries, true);
     const coldSamples = benchmarkColdSamples(options, mode);
     const policy = await benchmarkPolicy();
     for (const role of roles)
@@ -398,7 +439,7 @@ export async function checkBatchSelection(request, options, comparison) {
         { profiles, protocol: { coldSamples } },
       );
   }
-  return intent;
+  return { intent, entries, parameters, fixture };
 }
 
 export async function comparisonIntent(options, inputs) {
@@ -622,25 +663,13 @@ export async function admitBatchSources({
     "Expected JavaScript profiles after optional Java",
   );
   const [first] = js;
-  const {
-    workloadIds,
-    syntaxCount,
-    importClosureCount,
-    warmupCount,
-    runCount,
-    fixtureSha256,
-  } = first.cases[0].definition;
+  const { workloadIds, fixtureSha256 } = first.cases[0].definition;
   const profiles = js.map(({ cases }) => cases[0].definition.behaviorProfileId);
   const selection = {
     input: workloadIds,
     ...(profiles.length === 1 && { profile: profiles[0] }),
   };
-  const benchmarkParameters = {
-    syntaxCount,
-    importClosureCount,
-    warmupCount,
-    runCount,
-  };
+  const benchmarkParameters = batchSelectionParameters(first.cases);
   const definitions = benchmarkComparisonCases(
     selection,
     benchmarkParameters,

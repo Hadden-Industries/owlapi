@@ -690,8 +690,11 @@ export async function batchSuiteCommand(
   if (comparison && typeof publish !== "function")
     throw Error("Missing comparison receipt publisher");
   const mode = batchMode(environment, comparison);
-  if (mode === "live")
-    await checkBatchSelection(request, environment, comparison);
+  const { intent, entries, parameters, fixture } = await checkBatchSelection(
+    request,
+    environment,
+    comparison,
+  );
   const { measurementMethod } = await import("./plan.mjs");
   const method = await measurementMethod();
   return withRunDirectory(
@@ -723,17 +726,11 @@ export async function batchSuiteCommand(
           path: environment.javaBaselinePath,
           directory,
           mode,
-          intent:
-            mode === "missing"
-              ? await checkBatchSelection(request, environment, comparison)
-              : undefined,
+          intent,
+          parameters,
+          fixture,
         });
-        checkBaselineRows(
-          request,
-          environment.benchmarkParameters,
-          javaSuite,
-          mode,
-        );
+        checkBaselineRows(entries, javaSuite, mode);
       },
     },
   );

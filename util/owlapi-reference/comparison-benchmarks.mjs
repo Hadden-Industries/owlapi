@@ -747,12 +747,8 @@ function benchmarkObservation(suite, input) {
 
 // Historical summaries need no raw trials. Only a genuinely absent group
 // can be acquired by a missing-only update, never a damaged observation.
-export function checkBaselineRows(request, parameters, javaSuite, mode) {
-  const targets = new Set(
-    benchmarkComparisonCases(request, parameters).map(
-      ({ definition }) => definition.input,
-    ),
-  );
+export function checkBaselineRows(entries, javaSuite, mode) {
+  const targets = new Set(entries.map(({ definition }) => definition.input));
   if (mode === "missing") {
     for (const row of javaSuite.results) {
       if (targets.has(row.id))
@@ -821,6 +817,11 @@ function standaloneRow({ memory, ...row }) {
   return { ...row, memory };
 }
 
+export function checkRefreshRoster(request, mode) {
+  if (mode === "refresh" && request.input)
+    throw Error("A baseline refresh requires the complete workload roster");
+}
+
 export function benchmarkColdSamples(environment, mode) {
   const count = environment.performanceProtocol?.coldSamples ?? 3;
   if (mode === "live" && (!Number.isSafeInteger(count) || count < 1))
@@ -885,8 +886,7 @@ export async function runBenchmarkComparison(
     throw new Error("The API workload suite records performance observations");
   }
   if (!acquire) throw Error("API measurements require the performance command");
-  if (mode === "refresh" && request.input)
-    throw Error("A baseline refresh requires the complete workload roster");
+  checkRefreshRoster(request, mode);
   if (mode === "live" && baselinePath !== undefined)
     throw Error("A live suite cannot select a frozen Java baseline");
   const result = await acquire({

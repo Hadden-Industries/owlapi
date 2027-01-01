@@ -20,7 +20,10 @@ import {
   loadJavaBaseline,
   readJavaBaselineBytes,
 } from "../benchmark-owlapi-java-parity.mjs";
-import { checkBaselineRows } from "../owlapi-reference/comparison-benchmarks.mjs";
+import {
+  benchmarkComparisonCases,
+  checkBaselineRows,
+} from "../owlapi-reference/comparison-benchmarks.mjs";
 import {
   replayComparisonMemory,
   selectComparisonEnvelope,
@@ -239,6 +242,10 @@ async function replay(path, directory, selection) {
       )
     : [];
   for (const { suite } of selected) {
+    // The pointer authenticates snapshot bytes, not the labels of a released
+    // Java observation. The sealed batch reader derives both without a JVM.
+    for (const key of ["javaVersion", "owlapiVersion"])
+      assert.equal(runtime[key], suite[key], "Different Java baseline " + key);
     for (const row of suite.results) {
       assert.ok(!seen.has(row.id), "Overlapping Java baseline links");
       seen.add(row.id);
@@ -264,12 +271,18 @@ async function useGitSeed(path, implicit) {
 
 // A missing-only update extends the original selection. Matching heap sizes
 // alone cannot establish that the launcher was asked for the same policy.
-function checkBaselineMemory(selection, memory) {
+function checkBaselineExtension(selection, memory, parameters) {
   assert.deepEqual(
     selection.comparisonMemory,
     memory,
     "Different baseline limits",
   );
+  if (parameters !== undefined)
+    assert.deepEqual(
+      selection.runtime.parameters,
+      parameters,
+      "Different Java baseline parameters",
+    );
 }
 
 // Implicit frozen always refers to Git. Missing-only preflight follows
@@ -280,6 +293,8 @@ export async function readFrozenBaseline({
   digest,
   mode,
   intent,
+  parameters,
+  fixture,
 }) {
   const implicit = path === undefined;
   if (implicit && mode !== "missing") return readSeed(undefined, digest);
@@ -288,13 +303,27 @@ export async function readFrozenBaseline({
   let baseline = digest;
   if (baseline === undefined) {
     const bytes = await optional(path + ".runs.json");
-    if (bytes === null)
-      return readSeed((await useGitSeed(path, implicit)) ? undefined : path);
+    if (bytes === null) {
+      const source = readSeed(
+        (await useGitSeed(path, implicit)) ? undefined : path,
+      );
+      // A complete seed is historical context. Only an extension must agree
+      // with the parameters of the rows it will join.
+      if (
+        mode === "missing" &&
+        parameters &&
+        fixture &&
+        findMissingJavaBaselineIds(source.javaSuite, fixture).length
+      )
+        checkSeed(source.javaSuite, { parameters });
+      return source;
+    }
     baseline = pointer(bytes);
   }
   const selection = await openSelection(path, baseline, digest !== undefined);
   if (!selection) return readSeed(path, baseline);
-  if (mode === "missing") checkBaselineMemory(selection, intent?.memory);
+  if (mode === "missing")
+    checkBaselineExtension(selection, intent?.memory, parameters);
   return { baseline, javaSuite: await replay(path, directory, selection) };
 }
 
@@ -329,7 +358,7 @@ export async function readSelectedBaseline({
     fixtureSha256,
     memory,
   );
-  checkBaselineMemory(selection, memory);
+  checkBaselineExtension(selection, memory, parameters);
   assert.deepEqual(
     selection,
     { ...selection, ...admitted },
@@ -387,7 +416,11 @@ export async function prepareBaseline(
   let selection;
   if (prior) {
     selection = await openSelection(path, prior);
-    checkBaselineMemory(selection, intent?.memory);
+    checkBaselineExtension(
+      selection,
+      intent?.memory,
+      admitted.runtime.parameters,
+    );
     assert.deepEqual(
       selection,
       { ...selection, ...admitted },
@@ -408,8 +441,7 @@ export async function prepareBaseline(
   let javaSuite = await reopen();
   if (!refresh)
     checkBaselineRows(
-      { input: target },
-      admitted.runtime.parameters,
+      benchmarkComparisonCases({ input: target }, admitted.runtime.parameters),
       javaSuite,
       mode,
     );

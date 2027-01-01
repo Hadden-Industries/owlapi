@@ -1337,6 +1337,49 @@ test.each(["archive", "npm"])(
             expect(reference).toHaveBeenCalledTimes(beforeJava);
             expect(semantics).toHaveBeenCalledTimes(beforeSemantics);
           };
+          const subject = jest.fn();
+          const fixtures = jest.fn();
+          const refusals = [];
+          const refuse = async (change, reason, input = request.input) => {
+            const result = await benchmarks
+              .runBenchmarkComparison(
+                { ...request, action: "verify", input },
+                { ...environment, ...change, benchmarkSubject: subject },
+                undefined,
+                undefined,
+                {
+                  ...links,
+                  verifyLinkedComparison: (saved, options) =>
+                    links.verifyLinkedComparison(saved, {
+                      ...options,
+                      fixtureDigest: fixtures,
+                    }),
+                },
+              )
+              .then(
+                () => "accepted",
+                (error) => error.message,
+              );
+            refusals.push({ reason, result });
+            untouched();
+          };
+          const counts = (syntaxCount) => ({
+            benchmarkParameters: {
+              ...environment.benchmarkParameters,
+              syntaxCount,
+            },
+          });
+          await refuse(counts(3), "Changed grouped parameters");
+          await refuse(counts(300_000), "Batch fixtures exceed input limits");
+          await refuse({}, "Changed grouped selection", [first]);
+          await refuse(
+            { performanceProtocol: { coldSamples: 1 } },
+            "Changed grouped cold sample count",
+          );
+          await refuse(
+            { memoryBudgetMiB: 4096 },
+            "Changed grouped memory options",
+          );
           const conflict = /Conflicting unfinished|Conflicting run evidence/u;
           for (const link of [
             header.receipts.timed.at(-1),
@@ -1402,6 +1445,49 @@ test.each(["archive", "npm"])(
           const original = await readFile(path, "utf8");
           const last = await reopenRun(join(directory, java.run + ".jsonl"));
           const { start } = last.workers[1];
+          try {
+            // Change only the cold host, retaining a valid seal and view.
+            const rows = original
+              .trimEnd()
+              .split("\n")
+              .map((line) => JSON.parse(line));
+            const end = rows.at(-1);
+            delete end.sha256;
+            rows[2].environment.cpu = "Different CPU";
+            const bytes = () => rows.map((row) => JSON.stringify(row));
+            end.sha256 = sha256(bytes().slice(2).join("\n") + "\n");
+            await writeFile(path, bytes().join("\n") + "\n");
+            expect((await reopenRun(path)).end).toEqual(end);
+            const changed = structuredClone(header);
+            changed.receipts.cold[2].sha256 = end.sha256;
+            changed.viewSha256 = comparisonIdentity({
+              ...report,
+              receipts: changed.receipts,
+            });
+            await writeFile(file, JSON.stringify(changed));
+            await refuse({}, "Different timed and cold environments");
+            expect(refusals).toEqual(
+              refusals.map(({ reason }) => ({
+                reason,
+                result: expect.stringContaining(reason),
+              })),
+            );
+            expect(subject).not.toHaveBeenCalled();
+            expect(fixtures).not.toHaveBeenCalled();
+            await expect(verify()).rejects.toThrow(
+              "Different timed and cold environments",
+            );
+            await expect(
+              links.reopenLinkedComparison(
+                await links.readLinkedHeader(output),
+                witness,
+              ),
+            ).rejects.toThrow("Different timed and cold environments");
+            untouched();
+          } finally {
+            await writeFile(file, originalHeader);
+            await writeFile(path, original);
+          }
           try {
             for (const offset of [10, 0]) {
               const lines = original.trimEnd().split("\n");
