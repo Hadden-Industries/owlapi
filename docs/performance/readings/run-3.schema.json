@@ -645,7 +645,7 @@
         },
         "fixture": {
           "type": "string",
-          "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$",
+          "pattern": "^[a-zA-Z0-9_-]+(?:[./][a-zA-Z0-9_-]+)*$",
           "maxLength": 256
         },
         "input": {
@@ -4576,7 +4576,13 @@
         "load": {
           "oneOf": [
             {
-              "$ref": "run-1.schema.json#/$defs/case"
+              "$ref": "run-1.schema.json#/$defs/case",
+              "type": "object",
+              "properties": {
+                "fixture": {
+                  "$ref": "#/$defs/nativeCase/properties/fixture"
+                }
+              }
             },
             {
               "$ref": "#/$defs/nativeCase"

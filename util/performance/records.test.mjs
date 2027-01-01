@@ -659,13 +659,15 @@ it("enforces named JVM startup heap and collector without requiring proof on a f
   expect(() => replay(failure, jvm)).toThrow(/worker JVM/);
 });
 
-async function nativeExample(metric = "both") {
+const qualifiedFixture = "universal-ontology/extended";
+
+async function nativeExample(metric = "both", fixture = "mapped") {
   const { header } = await batchExample("java");
   header.plan.protocol = "ontology-load/1";
   const selected = {
     t: "case",
     n: 1,
-    fixture: "mapped",
+    fixture,
     share: 1,
     metric,
     input: digest("native inputs"),
@@ -739,7 +741,10 @@ async function nativeExample(metric = "both") {
 test.each(["both", "ontology.load", "process.peak-working-set"])(
   "native replay standalone Java %s with only first-operation peaks",
   async (metric) => {
-    const { header, admission, sample, selected } = await nativeExample(metric);
+    const { header, admission, sample, selected } = await nativeExample(
+      metric,
+      qualifiedFixture,
+    );
     const file = await createRun(directory, header);
     file.beforeLaunch(1, 0);
     await file.append(admission);
@@ -748,6 +753,7 @@ test.each(["both", "ontology.load", "process.peak-working-set"])(
     await file.append(row);
     await file.append({ t: "activity", n: 1, outside: null });
     const saved = await readRun(await file.seal());
+    expect(saved.cases[0].fixture).toBe(qualifiedFixture);
     expect(saved.outcomes).toEqual([admission]);
     expect(saved.outcomes[0].outcome).toBe(
       digest("untimed root and imported public models"),
@@ -7096,7 +7102,7 @@ it("seals only the ordered preserve and mapped trial slots plus a typed control"
 
 const privateTrace = Buffer.from("private stack C:/local/trace");
 
-async function profileExample(method) {
+async function profileExample(method, fixture = series.fixture) {
   const java = method === "jfr-method-trace";
   const web = method.startsWith("webvowl-");
   const engine = java ? "java" : "javascript";
@@ -7128,12 +7134,12 @@ async function profileExample(method) {
           t: "case",
           n: 1,
           share: 1,
-          fixture: series.fixture,
+          fixture,
           input: cases[0].input,
           metric: "ontology.load",
           sourceTransport: "file-stream",
         }
-      : { ...cases[0], metric: "ontology.load" },
+      : { ...cases[0], fixture, metric: "ontology.load" },
     warmupCount: web ? 0 : 2,
     runCount,
     timeoutMs: 120000,
@@ -7197,10 +7203,35 @@ async function profileExample(method) {
   return { header, receipt };
 }
 
+test.each(["native", "jfr-method-trace", "v8-stages"])(
+  "reject unsafe or oversized %s fixture IDs",
+  async (method) => {
+    const { header } =
+      method === "native"
+        ? await nativeExample()
+        : await profileExample(method);
+    const row = header.cases[0];
+    for (const fixture of [
+      "/root",
+      "root/",
+      "root//child",
+      "root/../child",
+      "root/./child",
+      "root..child",
+      "root\\child",
+      "C:/root",
+      "x".repeat(257),
+    ]) {
+      (row.definition?.load ?? row).fixture = fixture;
+      await expect(createRun(directory, header)).rejects.toThrow(/fixture/u);
+    }
+  },
+);
+
 test.each(["v8-stages", "jfr-method-trace", "webvowl-open", "webvowl-reopen"])(
   "bind private %s bytes to one diagnostic worker and replay the numeric samples",
   async (method) => {
-    const { header, receipt } = await profileExample(method);
+    const { header, receipt } = await profileExample(method, qualifiedFixture);
     const file = await createRun(directory, header);
     for (const change of [
       (r) => (r.binding.program = digest("other case")),
@@ -7220,7 +7251,9 @@ test.each(["v8-stages", "jfr-method-trace", "webvowl-open", "webvowl-reopen"])(
     await file.append(programPoll);
     const path = await file.seal();
     expect(readFileSync(path, "utf8")).not.toContain("C:/local");
-    const [worker] = (await readRun(path)).workers;
+    const saved = await readRun(path);
+    expect(saved.cases[0].definition.load.fixture).toBe(qualifiedFixture);
+    const [worker] = saved.workers;
     expect(worker.phases).toEqual(receipt.phases);
     verifyProfileTrace(worker, privateTrace);
     expect(() => verifyProfileTrace(worker, Buffer.from("wrong"))).toThrow();

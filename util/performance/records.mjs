@@ -829,8 +829,6 @@ function checkProfileDefinition(definition, plan) {
     load.share !== 1 ||
     Object.hasOwn(load, "control") ||
     load.metric !== "ontology.load" ||
-    load.fixture.length > 256 ||
-    !/^[a-zA-Z0-9_-]+(?:[./][a-zA-Z0-9_-]+)*$/u.test(load.fixture) ||
     (load.sourceTransport === "file-stream") === js ||
     (js &&
       (!["normative-v1", "java-owlapi-5.5.1"].includes(load.profile) ||
