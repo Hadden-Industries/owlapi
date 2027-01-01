@@ -999,6 +999,118 @@ describe("native dependency graph contract", () => {
     );
   });
 
+  test("requires a native clock owner even inside registered shared and producer paths", () => {
+    const table = JSON.parse(
+      readFileSync(new URL("../" + producerTable, import.meta.url), "utf8"),
+    );
+    table.rows = table.rows.filter(({ id }) =>
+      [
+        "native-memory",
+        "group-java",
+        "legacy-java",
+        "legacy-java-semantics",
+        "structure-diagnostics",
+      ].includes(id),
+    );
+    const tree = new Map([
+      ["package.json", "{}"],
+      [producerTable, JSON.stringify(table)],
+    ]);
+    for (const { paths } of table.rows)
+      for (const file of paths)
+        tree.set(
+          file,
+          readFileSync(new URL("../" + file, import.meta.url), "utf8"),
+        );
+    const scan = (files) =>
+      checkProducerInventory(
+        new Set(files.keys()),
+        [],
+        (file) => files.get(file),
+        (file) => files.has(file),
+      );
+    const check = () => scan(tree);
+    expect(check).not.toThrow();
+    const helper = table.rows.find((row) => row.id === "native-memory");
+    const [memory] = helper.paths;
+    const original = tree.get(memory);
+    tree.set(
+      memory,
+      original.replace(
+        /\}\s*$/u,
+        "static void diagnostic() { long t = System.nanoTime(); log(System.nanoTime() - t); } static void semantic(){ manager.loadOntologyFromOntologyDocument(input); } }",
+      ),
+    );
+    expect(check).not.toThrow();
+    tree.set(memory, original);
+    const trial =
+      "long start = System.nanoTime(); manager.loadOntologyFromOntologyDocument(input); print(System.nanoTime() - start);";
+    for (const id of [
+      "native-memory",
+      "group-java",
+      "legacy-java",
+      "structure-diagnostics",
+    ]) {
+      const [file] = table.rows.find((row) => row.id === id).paths;
+      const source = tree.get(file);
+      tree.set(
+        file,
+        source.replace(/\}\s*$/u, "static void trial() { " + trial + " } }"),
+      );
+      expect(check).toThrow("Independent measurement clock: " + file);
+      tree.set(file, source);
+    }
+    const producer = table.rows.find((row) => row.id === "legacy-java");
+    const [file] = producer.paths;
+    const source = tree.get(file);
+    tree.set(file, source.replace("void sampleLoad(", "void renamed("));
+    expect(check).toThrow("Independent measurement clock: " + file);
+    tree.set(
+      file,
+      source.replace("long sourceStart =", trial + " long sourceStart ="),
+    );
+    expect(check).toThrow("Independent measurement clock: " + file);
+    tree.set(file, source);
+    tree.set(
+      producerTable,
+      JSON.stringify({
+        ...table,
+        rows: table.rows.map((row) =>
+          row === producer ? { ...row, role: "shared" } : row,
+        ),
+      }),
+    );
+    expect(check).toThrow("Independent measurement clock: " + file);
+
+    for (const [path, diagnostic, measured] of [
+      [
+        "scripts/helper.py",
+        "print(time.perf_counter())",
+        "start = time.perf_counter_ns()\nload_ontology(data)\nprint(time.perf_counter_ns() - start)",
+      ],
+      [
+        "scripts/helper.ps1",
+        "Measure-Command { Get-Date }",
+        "Measure-Command { $api.loadOntology($data) }",
+      ],
+      ["scripts/helper.sh", "time echo ready", "time load_ontology data"],
+    ]) {
+      tree.set(
+        producerTable,
+        JSON.stringify({ ...table, rows: [{ ...helper, paths: [path] }] }),
+      );
+      const local = new Map([
+        ["package.json", "{}"],
+        [producerTable, tree.get(producerTable)],
+        [path, diagnostic],
+      ]);
+      const checkScript = () => scan(local);
+      expect(checkScript).not.toThrow();
+      local.set(path, measured);
+      expect(checkScript).toThrow("Independent measurement clock: " + path);
+    }
+  });
+
   test("reconciles the maintained producer inventory with the checkout", async () => {
     const { inventory, errors } = await checkPerformance();
     expect(errors).toEqual([]);

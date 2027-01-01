@@ -242,6 +242,114 @@ function timedWork(text) {
   );
 }
 
+// Only two native operations own measurement windows. Keep the clock and
+// work order explicit so a second window inside either method also fails.
+// Java structural phases and difference rendering time diagnostics only.
+function javaClockOwner(file, method, events, rows) {
+  if (events.includes("currentTimeMillis")) return false;
+  const operation = events
+    .slice(events.indexOf("nanoTime"), events.lastIndexOf("nanoTime") + 1)
+    .join(" ");
+  let id;
+  if (
+    method === "sampleLoad" &&
+    posix.basename(file) === "RunOntologyComparisonCase.java" &&
+    operation ===
+      "nanoTime nanoTime loadOntologyFromOntologyDocument nanoTime nanoTime"
+  )
+    id = "legacy-java";
+  if (
+    method === "main" &&
+    posix.basename(file) === "BenchmarkPublicApiSurface.java" &&
+    operation ===
+      "nanoTime operation.getAsLong nanoTime operation.getAsLong nanoTime operation.getAsLong nanoTime"
+  )
+    id = "group-java";
+  return (
+    id &&
+    rows.some(
+      (row) =>
+        row.id === id &&
+        row.role === "producer" &&
+        row.paths.length === 1 &&
+        row.paths[0] === file,
+    )
+  );
+}
+
+function independentJavaClock(file, text, rows) {
+  const code = text.replace(
+    /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu,
+    " ",
+  );
+  // Collect calls within a method, across nested control flow. A timer
+  // in a sibling diagnostic must not turn a semantic load into a sample.
+  const scopes = [{ events: [] }];
+  let admitted = false;
+  function independent({ method, events }) {
+    const clock = (event) =>
+      event === "nanoTime" || event === "currentTimeMillis";
+    const start = events.findIndex(clock);
+    if (
+      start < 0 ||
+      !events
+        .slice(start + 1, events.findLastIndex(clock))
+        .some((event) => !clock(event))
+    )
+      return false;
+    if (admitted || !javaClockOwner(file, method, events, rows)) return true;
+    admitted = true;
+    return false;
+  }
+  for (const [token, method, call] of code.matchAll(
+    /\b(?:static\s+)?[\w<>[\].,]+\s+(\w+)\s*\([^(){};]*\)\s*(?:throws\s+[\w.,\s]+)?\{|[{}]|\b(nanoTime|currentTimeMillis|loadOntology\w*|parseOntology\w*|benchmark\w*|operation(?:\s*\.\s*getAsLong)?|workload)\s*\(/gu,
+  )) {
+    if (call) scopes.at(-1).events.push(call.replace(/\s/gu, ""));
+    else if (token.endsWith("{")) scopes.push({ method, events: [] });
+    else if (scopes.length > 1) {
+      const scope = scopes.pop();
+      if (
+        scope.method &&
+        !/^(?:if|while|for|switch|catch|try)$/u.test(scope.method)
+      ) {
+        if (independent(scope)) return true;
+      } else for (const event of scope.events) scopes.at(-1).events.push(event);
+    }
+  }
+  return scopes.some(independent);
+}
+
+function independentNativeClock(file, text, rows) {
+  if (/\.java$/iu.test(file)) return independentJavaClock(file, text, rows);
+  const code = text.replace(/#[^\n]*/gu, " ");
+  const work =
+    /\b(?:load[-_]?ontology\w*|parse[-_]?ontology\w*|benchmark\w*|operation|workload)\b/iu;
+  if (!work.test(code)) return false;
+  // No script has an admitted measurement operation. Match scoped commands
+  // or work between clock reads, leaving ordinary timestamp logging alone.
+  if (/\.ps1$/iu.test(file))
+    return (
+      [...code.matchAll(/\bMeasure-Command\s*\{([^}]*)\}/giu)].some(
+        ([, body]) => work.test(body),
+      ) || /\bStopwatch\]::(?:StartNew|new|GetTimestamp)\b/iu.test(code)
+    );
+  const python = /\.py$/iu.test(file);
+  if (python && /\btimeit\b/u.test(code)) return true;
+  if (
+    !python &&
+    [...code.matchAll(/(?:^|[;&|\s])time\s+([^;\n]*)/gmu)].some(([, command]) =>
+      work.test(command),
+    )
+  )
+    return true;
+  const readings = code.split(
+    python
+      ? /\b(?:perf_counter|monotonic|time|process_time)(?:_ns)?\s*\(/u
+      : /\bdate\s+["']?\+%|\$\{?(?:EPOCHREALTIME|SECONDS)\b/u,
+  );
+  return work.test(readings.slice(1, -1).join(" "));
+}
+
 // Avoid joining a parser in one dependency with a cache timer in another,
 // especially in bundled actions. Retain no AST references across source files.
 function enclosingFunction(node) {
@@ -1494,6 +1602,7 @@ export function checkProducerInventory(
   const targets = new Map();
   const callers = new Map();
   const timed = new Set();
+  const clocks = new Set();
   const edge = (source, target, node, imported) => {
     boundary?.releaseOnly(source, target, node, imported);
     if (!callers.has(target)) callers.set(target, new Set());
@@ -1542,7 +1651,14 @@ export function checkProducerInventory(
   for (const [name, text] of Object.entries(scripts))
     command(`npm run ${name}`, text);
   for (const file of files)
-    if (/\.(?:java|ps1|py|sh)$/iu.test(file)) command(file, read(file));
+    if (/\.(?:java|ps1|py|sh)$/iu.test(file)) {
+      const text = read(file);
+      command(file, text);
+      if (independentNativeClock(file, text, rows)) {
+        timed.add(file);
+        clocks.add(file);
+      }
+    }
   for (const file of inventoryFiles)
     if (/\.md$/iu.test(file) && regularFile(file))
       guideCommands(file, read, command);
@@ -1551,7 +1667,6 @@ export function checkProducerInventory(
       for (const file of row.paths)
         if (/\.md$/iu.test(file) && !targets.get(file)?.has(row.callers))
           throw Error("Undocumented delegate: " + row.callers + " in " + file);
-  const clocks = new Set();
   const clockOwner = (source, scope) => {
     const name = implementation(scope);
     return (
