@@ -211,3 +211,75 @@ test("isolated and public mapped measurements bind the same obligation", async (
   expect(entries).toEqual(publicCases(selection));
   expect(entries[0].definition.requiredImportClosure).toHaveLength(2);
 });
+
+test.each([
+  ["w3c-skos", "recorded", "strict", "java", "js"],
+  ["building-smart-ifcowl", "mapped", "strict", "java", "js"],
+  ["pistoia-idmp", "recorded", "compatible", "js", "java"],
+])(
+  "isolates only the successful %s control side (%s, %s)",
+  async (input, imports, parsingMode, loadEngine, refusal) => {
+    const selection = {
+      input: [input],
+      imports,
+      parsingMode,
+      profile: "normative-v1",
+    };
+    const [original] = comparisonCases(selection);
+    const expected = original.definition.expectedLoadRefusals;
+    expect(expected[refusal].category).toBeTruthy();
+    expect(expected[loadEngine].identity).toBeDefined();
+    const isolated = { ...request, ...selection, loadEngine };
+    const {
+      entries: [entry],
+      isolatedLoad,
+    } = await selectIsolatedInvocation(isolated, options);
+    expect(isolatedLoad.engines).toEqual([loadEngine]);
+    expect(entry.behaviorControl).toEqual({
+      caseId: original.caseId,
+      engine: loadEngine,
+      expectedLoadRefusals: expected,
+    });
+    expect(entry.caseId).not.toBe(original.caseId);
+    expect(entry.definition).not.toHaveProperty("measurements");
+    expect(entry.definition).not.toHaveProperty("expectedLoadRefusals");
+    expect(entry.definition.requiredImportClosure).toEqual(
+      expected[loadEngine].closure,
+    );
+    if (imports === "mapped")
+      expect(entry.definition.compareMappedModels).toBe(true);
+    for (const engine of [refusal, "both", undefined])
+      await expect(
+        selectIsolatedInvocation({ ...isolated, loadEngine: engine }, options),
+      ).rejects.toThrow(/successful load/);
+    expect(() => publicCases(selection)).toThrow();
+    expect(comparisonCases(selection)).toEqual([original]);
+  },
+);
+
+test("no isolated engine can time a double refusal", async () => {
+  for (const loadEngine of ["js", "java", "both"])
+    await expect(
+      selectIsolatedInvocation(
+        {
+          ...request,
+          input: ["obo-ogg-archive-ce"],
+          imports: "mapped",
+          parsingMode: "compatible",
+          loadEngine,
+        },
+        options,
+      ),
+    ).rejects.toThrow(/successful load/);
+});
+
+test("mapped SKOS is independent of the recorded behavior control", async () => {
+  const selection = {
+    ...request,
+    input: ["w3c-skos"],
+    imports: "mapped",
+    profile: "normative-v1",
+  };
+  const { entries } = await selectIsolatedInvocation(selection, options);
+  expect(entries).toEqual(comparisonCases(selection));
+});

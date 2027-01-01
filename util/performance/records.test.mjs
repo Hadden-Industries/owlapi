@@ -8408,6 +8408,75 @@ it.each([
   },
 );
 
+it.each([
+  ["w3c-skos", "recorded", "strict", "java"],
+  ["building-smart-ifcowl", "mapped", "strict", "java"],
+  ["pistoia-idmp", "recorded", "compatible", "js"],
+])(
+  "replays the closed isolated definition for %s",
+  async (input, imports, parsingMode, loadEngine) => {
+    const { selectIsolatedInvocation } =
+      await import("../owlapi-reference/compare-java-js.mjs");
+    const header = await isolatedExample(loadEngine);
+    const {
+      entries: [{ caseId, definition, behaviorControl }],
+      isolatedLoad,
+    } = await selectIsolatedInvocation(
+      {
+        action: "run",
+        loadOnly: true,
+        input: [input],
+        imports,
+        parsingMode,
+        profile: "normative-v1",
+        loadEngine,
+        sourceTransport: "stream",
+        materializeAxioms: true,
+        allocationProfile: loadEngine === "js",
+      },
+      { performanceProtocol: header.plan.performanceProtocol },
+    );
+    expect(isolatedLoad).toEqual(header.plan.isolatedLoad);
+    Object.assign(header.cases[0], { caseId, definition });
+    const control = {
+      ...definition,
+      measurements: ["behavior"],
+      expectedLoadRefusals: behaviorControl.expectedLoadRefusals,
+    };
+    expect(() =>
+      planDigest(header.plan, [
+        {
+          ...header.cases[0],
+          definition: control,
+          caseId: comparisonIdentity(control),
+        },
+      ]),
+    ).toThrow(/additional properties/);
+    const file = await createRun(directory, header);
+    const expected = behaviorControl.expectedLoadRefusals[loadEngine];
+    const originals = [];
+    for (const n of [1, 2]) {
+      const original = isolatedOriginal(header, n - 1);
+      const { sample, verifiedProfiles } = original;
+      // The native worker returns its own identity in the sample JSON.
+      sample.witness.identity = { ...expected.identity };
+      if (expected.axioms !== undefined)
+        sample.witness.axioms = sample.axioms = expected.axioms;
+      if (loadEngine === "java") original.jvm = observedJvm;
+      file.beforeLaunch(1, undefined, n);
+      await file.append(
+        isolatedWorker(header, n, sample, verifiedProfiles, original.jvm),
+      );
+      originals.push(original);
+    }
+    const record = await readRun(await file.seal());
+    expect(record.run.plan).toBe(planDigest(header.plan, header.cases));
+    expect(verifyIsolatedRun(record, header, originals)).toEqual(
+      originals.map(({ sample }) => sample),
+    );
+  },
+);
+
 it("recovers a private worker failure prefix without granting completion", async () => {
   const header = await isolatedExample("java");
   const file = await createRun(directory, header);

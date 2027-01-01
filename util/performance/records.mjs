@@ -1436,14 +1436,25 @@ function checkIsolatedPlan(plan, cases) {
     !Array.isArray(cases)
   )
     throw Error("Invalid isolated selection");
-  const ids = new Set();
   for (const [index, row] of cases.entries()) {
     check(row, "case", "isolated");
-    const { definition, caseId } = row;
+    if (row.n !== index + 1 || row.executionId !== cases[0].executionId)
+      throw Error("Invalid isolated case");
+  }
+  return checkIsolatedDefinitions(cases);
+}
+
+// Check catalogue selections against the same closed definition before
+// acquiring subjects or publishing an attempt. Replay also checks the row.
+export function checkIsolatedDefinitions(entries) {
+  const validate = ajv.getSchema(
+    schemaPath + "#/$defs/isolatedCase/properties/definition",
+  );
+  const ids = new Set();
+  for (const { definition, caseId } of entries) {
     if (
-      row.n !== index + 1 ||
+      !validate(definition) ||
       ids.has(caseId) ||
-      row.executionId !== cases[0].executionId ||
       definition.scenario !== "direct-load" ||
       definition.scenarioVersion !== 1 ||
       definition.observationPoint !== "public-direct-load" ||

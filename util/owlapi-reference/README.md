@@ -395,6 +395,11 @@ The optional absolute `--directory` selects the exact run folder.
 The default is `~/.owlapi/runs/current`, shared with the [other measurement commands](../performance/README.md#keep-local-evidence).
 For JavaScript select exactly one of `--candidate DIR --offline --private-cache DIR` (absolute retained candidate and seeded npm cache), `--registry-version VERSION` (exact public version), or `--subject-commit COMMIT` (signed source).
 Java alone takes no JavaScript subject.
+Each selected engine must be expected to complete the load because isolated timings require a successful ontology witness.
+For a behavior control with one expected refusal, select only the successful engine.
+For example, strict normative SKOS with recorded imports permits Java alone.
+The private attempt binds the original behavior case, both expectations and the selected engine to the isolated case.
+Use behavior comparison to check the refusal itself.
 The legacy `run --load-only` delegates to the same protected measurement.
 Keep the returned `pin` independently of the private output.
 Use `npm run performance -- verify --test isolated-load --output DIR --pin SHA256` with one `--run FILE` for each absolute sealed path in its returned order.

@@ -3534,6 +3534,42 @@ function isolatedSelection(request, entries) {
   return isolatedLoad;
 }
 
+// A behavior control can require a successful load on just one side.
+// Isolated cold samples need a completed load and its witness. Keep the
+// original control in the private attempt, outside the portable definition.
+function isolatedDiagnostic(entry, engines) {
+  const { measurements, expectedLoadRefusals, ...definition } =
+    entry.definition;
+  if (!measurements && !expectedLoadRefusals) return entry;
+  const [engine] = engines;
+  const success = expectedLoadRefusals?.[engine];
+  assert.ok(
+    engines.length === 1 &&
+      measurements?.length === 1 &&
+      measurements[0] === "behavior" &&
+      success?.identity &&
+      !success.category &&
+      expectedLoadRefusals[engine === "java" ? "js" : "java"]?.category,
+    "Isolated loads require a successful load for every selected engine",
+  );
+  if (success.closure) {
+    definition.requiredImportClosure = Array.from(
+      success.closure,
+      (member) => ({
+        ...member,
+      }),
+    );
+    if (definition.importPolicy === "mapped" && success.closure.length > 1)
+      definition.compareMappedModels = true;
+  }
+  return {
+    ...entry,
+    definition,
+    caseId: comparisonIdentity(definition),
+    behaviorControl: { caseId: entry.caseId, engine, expectedLoadRefusals },
+  };
+}
+
 /** Internal selection shared by the owner and the protected Job. */
 export async function selectIsolatedInvocation(request, settings) {
   assert.equal(request.action, "run");
@@ -3605,8 +3641,11 @@ export async function selectIsolatedInvocation(request, settings) {
       "Unexpected isolated option " + key,
     );
   }
-  const entries = measurementCases(request);
-  const isolatedLoad = isolatedSelection(request, entries);
+  const selected = measurementCases(request);
+  const isolatedLoad = isolatedSelection(request, selected);
+  const entries = selected.map((entry) =>
+    isolatedDiagnostic(entry, isolatedLoad.engines),
+  );
   assert.ok(
     entries.length &&
       entries.every(
@@ -3626,7 +3665,9 @@ export async function selectIsolatedInvocation(request, settings) {
   const options = { ...settings, ...comparisonLoadSettings(memory) };
   const performanceProtocol = measurementProtocol(options);
   assert.equal(Object.keys(performanceProtocol).length, 3);
-  const { checkIsolatedSize } = await import("../performance/records.mjs");
+  const { checkIsolatedSize, checkIsolatedDefinitions } =
+    await import("../performance/records.mjs");
+  checkIsolatedDefinitions(entries);
   checkIsolatedSize(
     entries.length,
     performanceProtocol.coldSamples,
@@ -3788,11 +3829,15 @@ async function admitIsolated(binding, environment, prepare) {
     identity: engine === "java" ? nativeIdentity : installation.identity,
   }));
   const policy = await benchmarkPolicy();
+  const behaviorControls = entries.flatMap(({ caseId, behaviorControl }) =>
+    behaviorControl ? [{ caseId, behaviorControl }] : [],
+  );
   const inputs = {
     measurement: start,
     participants,
     policy,
     oracle,
+    ...(behaviorControls.length && { behaviorControls }),
     node: process.version,
     harnessSha256: await currentHarnessIdentity(),
   };
