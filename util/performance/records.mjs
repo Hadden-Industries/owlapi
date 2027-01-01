@@ -3787,14 +3787,15 @@ function parseBytes(bytes, recover, opening = false, allowFragment = opening) {
   return { session, prefix: bytes.subarray(0, prefix), end, last };
 }
 
+function requireSealedPath(path) {
+  if (!path.endsWith(".jsonl") || path.toLowerCase().endsWith(".partial.jsonl"))
+    throw Error("Uncommitted run");
+}
+
 /** Return a sealed run or reject an invalid file, identifying it for the caller. */
 export function readSealedRun(path) {
   try {
-    if (
-      !path.endsWith(".jsonl") ||
-      path.toLowerCase().endsWith(".partial.jsonl")
-    )
-      throw Error("Uncommitted run");
+    requireSealedPath(path);
     const bytes = readRunBytes(path);
     return { bytes, record: decodeSealedRun(bytes) };
   } catch (cause) {
@@ -3930,17 +3931,58 @@ export function preflightRuns(directory, recovering = false) {
 /** Private selections admit only the named participants. A sibling header
  * can veto the whole selection before any participant body is consumed. */
 export function preflightRoster(paths) {
-  for (const directory of new Set(paths.map(dirname))) preflightRuns(directory);
+  const claims = new Map();
+  const named = new Map();
+  const copies = new Map();
+  for (const path of new Set(paths)) {
+    requireSealedPath(path);
+    const { run } = inspectHeader(path);
+    named.set(run.run, path);
+    for (const id of participantIds(run)) claims.set(id, run);
+  }
+  for (const directory of new Set(paths.map(dirname))) {
+    for (const { path, run, kind } of localRunHeaders(directory)) {
+      for (const id of participantIds(run)) {
+        const owner = claims.get(id);
+        if (
+          owner &&
+          (owner.campaign !== run.campaign ||
+            owner.plan !== run.plan ||
+            owner.share !== run.share ||
+            owner.attempt !== run.attempt ||
+            !jsonEquals(participantIds(owner), participantIds(run)))
+        )
+          throw Error(
+            "Conflicting campaign membership for dispatch participant",
+          );
+      }
+      const selected = named.get(run.run);
+      if (!selected || selected === path) continue;
+      if (kind !== "jsonl") throw Error("Conflicting unfinished run");
+      if (!copies.has(selected)) copies.set(selected, []);
+      copies.get(selected).push(path);
+    }
+  }
+
+  // Only after every parent has passed routing, authenticate duplicates
+  // against the named seal. A copy never fills a missing roster slot.
+  for (const [selected, siblings] of copies) {
+    const { bytes } = readSealedRun(selected);
+    for (const path of siblings)
+      if (!readRunBytes(path).equals(bytes))
+        throw Error("Conflicting run copies");
+  }
 }
 
 /** Reserve existing identities under the host lock, including unfinished
  * dispatches. A header can veto a retry, never establish eligibility. */
 export function* localRunHeaders(directory) {
   for (const [name, id, kind] of localFiles(directory)) {
-    const { run, plan } = inspectHeader(join(directory, name), id);
+    const path = join(directory, name);
+    const { run, plan } = inspectHeader(path, id);
     if (!id && kind !== "jsonl")
       throw Error("Unrecognized unfinished run name");
-    yield { run, plan, kind };
+    yield { path, run, plan, kind };
   }
 }
 

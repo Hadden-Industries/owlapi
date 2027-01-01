@@ -490,9 +490,36 @@ it("checks all private roster parents before reading any selected body", async (
   const unrelated = join(other, "unrelated.jsonl");
   const original = await readFile(paths[0]);
   const damaged = Buffer.concat([original, Buffer.from("torn")]);
-  await writeFile(unrelated, damaged);
+  const { plan, cases, dispatch } = await example({ preview: true });
+  const header = () => {
+    const { run } = blockHeaders(plan, cases, dispatch)[0];
+    return [plan, ...cases, run]
+      .map((row) => JSON.stringify(row) + "\n")
+      .join("");
+  };
+  const partial = join(other, dispatch.roster[0] + ".partial.jsonl");
+  await writeFile(partial, header());
   expect(await participants(split)).toEqual(seals);
+  await unlink(partial);
+  await writeFile(unrelated, header() + "torn");
+  expect(await participants(split)).toEqual(seals);
+  await writeFile(unrelated, damaged);
+  await expect(participants(split)).rejects.toThrow(/Conflicting run copies/);
+  await unlink(unrelated);
+  const unfinished = join(other, basename(paths[0], ".jsonl") + ".opening");
+  const prefix = original
+    .toString()
+    .split("\n")
+    .slice(0, cases.length + 2);
+  await writeFile(unfinished, prefix.join("\n") + "\n");
+  await expect(readBlock(split)).rejects.toThrow(/Conflicting unfinished/);
+  await unlink(unfinished);
   await writeFile(paths[0], damaged);
+  dispatch.roster[1] = basename(paths[0], ".jsonl");
+  await writeFile(unrelated, header());
+  await expect(participants(split)).rejects.toThrow(/Conflicting campaign/);
+  await expect(readBlock(split)).rejects.toThrow(/Conflicting campaign/);
+  await unlink(unrelated);
   for (const [suffix, bytes, reason] of [
     [
       ".jsonl",
