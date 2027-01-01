@@ -664,7 +664,19 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
 jest.unstable_mockModule("node:os", () => ({
   ...os,
   homedir: () => root ?? tmpdir(),
-  tmpdir: () => (fault === "completion-error" ? root : tmpdir()),
+  tmpdir: () =>
+    ["completion-error", "cleanup-error"].includes(fault) ? root : tmpdir(),
+}));
+const job = await import("./comparison-job.mjs");
+jest.unstable_mockModule("./comparison-job.mjs", () => ({
+  ...job,
+  async removeComparisonScratch(path, failure) {
+    await job.removeComparisonScratch(path, failure);
+    if (fault === "cleanup-error" && !failure) {
+      events.push(fault);
+      throw Error("interrupted cleanup");
+    }
+  },
 }));
 const {
   publicLoadSampler,
@@ -1357,13 +1369,18 @@ windows.each(["named", "unnamed", "different-model", "above", "incomplete"])(
   60000,
 );
 
-windows.each(["performance", "legacy"])(
-  "%s reports the private archive when balanced completion is interrupted",
-  async (route) => {
+windows.each([
+  ["performance", "completion"],
+  ["legacy", "completion"],
+  ["performance", "cleanup"],
+  ["legacy", "cleanup"],
+])(
+  "%s reports the private archive on interrupted %s",
+  async (route, stage) => {
     root = await mkdtemp(join(await realpath(tmpdir()), "block-interrupted-"));
     events = [];
     phase = "job";
-    fault = "completion-error";
+    fault = stage + "-error";
     const original = process.exitCode;
     const legacy = route === "legacy";
     const directory = legacy
@@ -1401,8 +1418,8 @@ windows.each(["performance", "legacy"])(
         expect(process.exitCode).toBe(legacy ? 2 : 1);
         expect(stdout).not.toHaveBeenCalled();
         if (legacy)
-          expect(stderr).toHaveBeenCalledWith("interrupted completion\n");
-        else expect(diagnostic).toHaveBeenCalledWith("interrupted completion");
+          expect(stderr).toHaveBeenCalledWith("interrupted " + stage + "\n");
+        else expect(diagnostic).toHaveBeenCalledWith("interrupted " + stage);
         const reports = diagnostic.mock.calls.filter(
           ([name]) => name === "Private block archive:",
         );
@@ -1415,7 +1432,17 @@ windows.each(["performance", "legacy"])(
         process.exitCode = original;
       }
       expect(events.filter((event) => event === fault)).toHaveLength(1);
-      expect(archive).not.toHaveProperty("completion");
+      if (stage === "cleanup") {
+        const bytes = await readFile(join(output, "block-completion.json"));
+        expect(archive.completion).toEqual({
+          directory,
+          receipt: {
+            name: "block-completion.json",
+            byteLength: bytes.length,
+            sha256: sha256(bytes),
+          },
+        });
+      } else expect(archive).not.toHaveProperty("completion");
       const bytes = await readFile(join(output, "block-private.json"));
       expect(archive.output).toBe(output);
       expect(archive.pin).toEqual({

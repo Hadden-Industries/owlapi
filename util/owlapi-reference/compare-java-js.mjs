@@ -4080,6 +4080,17 @@ async function drainIsolated(binding, reply) {
   return { input, attempt, samples, host };
 }
 
+// A failed cleanup cancels a pending return. Preserve only the private
+// verification inputs already obtained, never a reconstructed completion.
+async function cleanupMeasurement(root, failure, archive) {
+  try {
+    await removeComparisonScratch(root, failure);
+  } catch (error) {
+    if (archive) error.blockArchive = archive;
+    throw error;
+  }
+}
+
 /** Isolated measurements are independent even when both engines run. */
 export async function measureProtectedIsolated(
   request,
@@ -4127,7 +4138,7 @@ export async function measureProtectedIsolated(
     let installation = null;
     let subject;
     let root;
-    let failure;
+    let failure, archive;
     try {
       if (coordinate) {
         const { admitSignedSource, installSubject, signedSourceCoordinate } =
@@ -4254,6 +4265,7 @@ export async function measureProtectedIsolated(
         assert.deepEqual(record.plan.comparisonMemory, start.comparisonMemory);
         assert.deepEqual(record.end, pin.end);
       }
+      archive = frozenSnapshot({ output, pin: privatePin, runs: paths });
       return {
         executionId: reply.executionId,
         paths,
@@ -4266,7 +4278,7 @@ export async function measureProtectedIsolated(
       throw error;
     } finally {
       if (root && !(failure instanceof ControllerDrainError))
-        await removeComparisonScratch(root, failure);
+        await cleanupMeasurement(root, failure, archive);
     }
   });
 }
@@ -5075,7 +5087,7 @@ async function measureProtectedBlock(request, environment, output, owner) {
   await mkdir(directory, { recursive: true });
   const root = await mkdtemp(join(await realpath(tmpdir()), "owlapi-block-"));
   let keepScratch = false;
-  let failure;
+  let failure, archive;
   try {
     let scratch = root;
     if (selection.mode === "SOURCE") {
@@ -5217,15 +5229,15 @@ async function measureProtectedBlock(request, environment, output, owner) {
         });
       throw error;
     }
-    keepScratch = false;
-    return {
+    archive = frozenSnapshot({
       ...(completion && { completion }),
       campaign: dispatch.campaign,
       output,
       pin,
       runs: paths,
-      status: "verification-required",
-    };
+    });
+    keepScratch = false;
+    return { ...archive, status: "verification-required" };
   } catch (error) {
     // Keep staging on an uncertain drain or a failed archive. The original
     // sealed runs and private attempt files remain in their own directories.
@@ -5233,7 +5245,7 @@ async function measureProtectedBlock(request, environment, output, owner) {
     keepScratch ||= error instanceof ControllerDrainError;
     throw error;
   } finally {
-    if (!keepScratch) await removeComparisonScratch(root, failure);
+    if (!keepScratch) await cleanupMeasurement(root, failure, archive);
   }
 }
 

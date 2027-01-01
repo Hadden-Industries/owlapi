@@ -15,7 +15,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { tmpdir, totalmem } from "node:os";
+import * as os from "node:os";
 import * as locks from "../../scripts/comparison-host-lock.mjs";
 import * as job from "./comparison-job.mjs";
 import * as workers from "./comparison-performance.mjs";
@@ -25,6 +25,7 @@ import * as runtime from "../performance/runtime-index.mjs";
 import { RuntimeResolutionError } from "../performance/runtime-resolution.mjs";
 import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
 
+const { tmpdir, totalmem } = os;
 let root, fault;
 const calls = [];
 const gate = () => join(root, "lock");
@@ -240,8 +241,19 @@ function native(budgetMiB) {
       }) + "\n",
   );
 }
+jest.unstable_mockModule("node:os", () => ({
+  ...os,
+  homedir: () => root ?? tmpdir(),
+}));
 jest.unstable_mockModule("./comparison-job.mjs", () => ({
   ...job,
+  async removeComparisonScratch(path, failure) {
+    await job.removeComparisonScratch(path, failure);
+    if (fault === "cleanup" && !failure) {
+      calls.push("cleanup");
+      throw Error("interrupted cleanup");
+    }
+  },
   async runWindowsComparisonJob(request, environment, _, block) {
     const { measurementHostPath, outputDirectory } = environment;
     const events = native(environment.memoryBudgetMiB);
@@ -326,6 +338,91 @@ windows("isolated protected owner", () => {
     jest.restoreAllMocks();
     await rm(root, { recursive: true, force: true });
   });
+  test.each(["performance", "legacy"])(
+    "%s preserves the isolated pin on failed cleanup",
+    async (route) => {
+      const { printPerformanceCommand } =
+        await import("../performance/cli.mjs");
+      const output = join(root, "out");
+      const legacy = route === "legacy";
+      const directory = legacy
+        ? join(root, ".owlapi", "runs", "current")
+        : join(root, "runs");
+      const args = [
+        "--envelope",
+        "standard",
+        "--input",
+        "syntax-jsonld",
+        "--scenario",
+        "direct-load",
+        "--load-engine",
+        "js",
+        "--materialize-axioms",
+        "--allocation-profile",
+        "--registry-version",
+        PACKAGE_VERSION,
+        "--output",
+        output,
+        "--cache",
+        join(root, "cache"),
+        "--cold-samples",
+        "2",
+      ];
+      const original = process.exitCode;
+      const stdout = jest.spyOn(process.stdout, "write").mockReturnValue(true);
+      const stderr = jest.spyOn(process.stderr, "write").mockReturnValue(true);
+      const diagnostic = jest
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      fault = "cleanup";
+      let archive;
+      try {
+        process.exitCode = 0;
+        if (legacy)
+          await owner.printComparisonCommand(["run", "--load-only", ...args]);
+        else
+          await printPerformanceCommand(
+            [
+              "measure",
+              "--test",
+              "isolated-load",
+              "--directory",
+              directory,
+              ...args,
+            ],
+            performanceCommand,
+          );
+        expect(process.exitCode).toBe(legacy ? 2 : 1);
+        expect(stdout).not.toHaveBeenCalled();
+        if (legacy)
+          expect(stderr).toHaveBeenCalledWith("interrupted cleanup\n");
+        else expect(diagnostic).toHaveBeenCalledWith("interrupted cleanup");
+        const reports = diagnostic.mock.calls.filter(
+          ([name]) => name === "Private block archive:",
+        );
+        expect(reports).toHaveLength(1);
+        archive = JSON.parse(reports[0][1]);
+      } finally {
+        stdout.mockRestore();
+        stderr.mockRestore();
+        diagnostic.mockRestore();
+        process.exitCode = original;
+      }
+      const pin = sha256(await readFile(join(output, "isolated-private.json")));
+      const { plan } = await json(join(output, "measurement-start.json"));
+      const runs = plan.runs.map((id) => join(directory, id + ".jsonl"));
+      expect(archive).toEqual({ output, pin, runs });
+      await isolated(
+        "verify",
+        "--output",
+        output,
+        "--pin",
+        pin,
+        ...runs.flatMap((file) => ["--run", file]),
+      );
+      expect(calls).toEqual(["install", "js-cold-0", "js-cold-1", "cleanup"]);
+    },
+  );
   const run = (loadEngine, flags = { envelopeName: "standard" }) =>
     owner.measureProtectedIsolated(
       {
