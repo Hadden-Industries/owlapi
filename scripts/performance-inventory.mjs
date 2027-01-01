@@ -498,6 +498,9 @@ function capability(value, definition, seen = new Set()) {
   if (!value || seen.has(value) || seen.size >= 48) return false;
   const check = (child) =>
     capability(child, definition, new Set(seen).add(value));
+  // A type tag cannot reveal even an operand's fixture ID.
+  if (value.type === "UnaryExpression" && value.operator === "typeof")
+    return true;
   if (value.type === "ChainExpression") return check(value.expression);
   if (value.type === "ConditionalExpression")
     return check(value.consequent) && check(value.alternate);
@@ -569,10 +572,29 @@ function fixtureFlow(scopeKey) {
   }
 
   function origins(source, value, definition, seen = new Set()) {
-    if (!value || seen.has(value) || seen.size >= 48) return ["unknown"];
+    // Shared initializers have already contributed all their origins.
+    if (seen.has(value)) return [];
+    if (!value || seen.size >= 48) return ["unknown"];
     seen.add(value);
     const trace = (node) => origins(source, node, definition, seen);
     if (value.type === "Literal") return [];
+    // Lexical choices still pass through the loader and call-flow checks.
+    if (
+      value.type === "ArrowFunctionExpression" ||
+      (value.type === "ThisExpression" &&
+        value.parent.type === "MemberExpression" &&
+        (value.parent.property.type === "PrivateIdentifier" ||
+          value.parent.parent.callee === value.parent))
+    )
+      return ["local"];
+    if (value.type === "ArrayExpression")
+      return ["local", ...value.elements.flatMap(trace)];
+    if (
+      value.type === "NewExpression" &&
+      ["Set", "Map"].includes(value.callee.name) &&
+      !definition(value.callee)
+    )
+      return ["local", ...value.arguments.flatMap(trace)];
     if (value.type === "ChainExpression") return trace(value.expression);
     if (
       value.type === "MemberExpression" &&
@@ -601,6 +623,7 @@ function fixtureFlow(scopeKey) {
       );
     if (value.type !== "Identifier") return ["unknown"];
     const binding = definition(value);
+    if (!binding && value.name === "undefined") return [];
     if (!binding) return [identity(value.name) ? "fixture" : "unknown"];
     const pattern = binding.name.parent;
     if (
@@ -613,7 +636,82 @@ function fixtureFlow(scopeKey) {
         return ["fixture"];
       return [scopeKey(source, binding.node) + ":" + binding.index];
     }
-    if (binding.parent?.kind === "const") return trace(binding.node.init);
+    if (binding.type === "ImportBinding" && property(value.parent) === "length")
+      return ["local"];
+    if (binding.parent?.kind === "const") {
+      const loop = binding.parent.parent;
+      const init = binding.node.init;
+      if (
+        value.parent.type === "MemberExpression" &&
+        ["includes", "has"].includes(property(value.parent)) &&
+        (init?.type === "ArrayExpression" ||
+          (init?.type === "NewExpression" &&
+            ["Set", "Map"].includes(init.callee.name)))
+      ) {
+        // A const binding does not freeze collection contents. A receiver
+        // used for membership cannot also have direct mutations or aliases.
+        // The category resolver shares a set copied from the values
+        // of a map entry with its range and nearest-declaration helpers.
+        const entry =
+          init.callee?.name === "Set" && definition(init.arguments[0]);
+        const copiedValues =
+          entry?.parent?.parent.type === "ForOfStatement" &&
+          entry.node.id.elements?.[1] === entry.name;
+        for (const { identifier } of definition.references(value)) {
+          if (identifier === binding.name) continue;
+          const member = identifier.parent;
+          if (
+            copiedValues &&
+            member.type === "CallExpression" &&
+            member.arguments.includes(identifier)
+          )
+            continue;
+          if (
+            member.type === "MemberExpression" &&
+            member.object === identifier &&
+            member.parent.callee === member &&
+            ["includes", "has"].includes(property(member))
+          )
+            continue;
+          return ["unknown"];
+        }
+      }
+      if (
+        loop.type === "ForOfStatement" &&
+        pattern.type === "ArrayPattern" &&
+        pattern.elements[0] === binding.name &&
+        loop.right.type === "CallExpression" &&
+        property(loop.right.callee) === "entries" &&
+        loop.right.callee.object?.name === "Object" &&
+        !definition(loop.right.callee.object)
+      )
+        return loop.right.arguments.flatMap(trace);
+      return trace(
+        loop.type === "ForOfStatement" ? loop.right : binding.node.init,
+      );
+    }
+    if (binding.parent?.kind === "let" && !binding.node.init) {
+      // Scope references also cover destructuring, updates and loop targets.
+      const writes = definition
+        .references(value)
+        .filter((ref) => ref.isWrite());
+      if (
+        writes.some(
+          ({ identifier }) => identifier.parent.type === "AssignmentExpression",
+        )
+      )
+        return writes.every(({ identifier }) => {
+          const assignment = identifier.parent;
+          return (
+            assignment.type === "AssignmentExpression" &&
+            assignment.left === identifier &&
+            assignment.operator === "=" &&
+            assignment.right.type === "Literal"
+          );
+        })
+          ? ["local"]
+          : ["fixture"];
+    }
     return ["unknown"];
   }
 
@@ -708,7 +806,7 @@ function fixtureBranch(node, ids, xmlGate, evaluate, guarded) {
       property(parent.callee),
     ) &&
     parent.arguments[0] === node &&
-    guarded(parent.callee.object)
+    guarded(parent.callee.object ?? parent.callee)
   );
 }
 
@@ -902,7 +1000,7 @@ function dispatchChecks(rows, complete, scopeKey, callTarget) {
     }
     return true;
   }
-  function loader(source, callee, definition, evaluate) {
+  function dynamicImportTarget(source, callee, definition, evaluate) {
     const member = callee.type === "MemberExpression";
     const entry = definition(member ? callee.object : callee);
     if (entry?.parent?.kind !== "const") return;
@@ -968,7 +1066,7 @@ function dispatchChecks(rows, complete, scopeKey, callTarget) {
       called ??
       (binding?.module
         ? binding.module + "#" + binding.name
-        : loader(source, node.callee, definition, evaluate));
+        : dynamicImportTarget(source, node.callee, definition, evaluate));
     link(caller, target);
     // Only callback positions in the production dispatch contracts are
     // entry edges. Passing an unused helper as data does not invoke it.

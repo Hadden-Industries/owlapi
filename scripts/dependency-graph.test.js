@@ -1367,22 +1367,65 @@ describe("native dependency graph contract", () => {
       "turtle",
       "rdfxml",
       "functional",
+      "string",
+      "number",
+      "boolean",
+      "object",
+      "function",
+      "undefined",
+      "bigint",
+      "symbol",
     );
+    const changes = new Map([
+      [
+        "util/performance/parser-contract.mjs",
+        [
+          'documents("functional", shared',
+          "documents(row.id, shared",
+          'input === "functional"',
+        ],
+      ],
+      [
+        "util/performance/runner.mjs",
+        ['typeof frame === "string"', 'frame.id === "string"'],
+      ],
+      [
+        "internal/profiles/datatypes.js",
+        [
+          "iri.slice(XSD.length)",
+          "literal.id.slice(XSD.length)",
+          'case "string":',
+        ],
+      ],
+      [
+        "internal/mapping/javaRdfTraversal.js",
+        ['selected.role === "object"', 'selected.id === "object"'],
+      ],
+    ]);
     const check = (mutation) =>
       checkPerformanceInventory(REPOSITORY_ROOT, (file) => {
         if (file === catalogue) return JSON.stringify(data);
         const text = read(file);
-        return file === "util/performance/parser-contract.mjs" && mutation
-          ? text.replace(
-              'documents("functional", shared',
-              "documents(row.id, shared",
-            )
-          : text;
+        const change = changes.get(file);
+        return mutation && change ? text.replace(change[0], change[1]) : text;
       });
     expect(check(false).roles.producer).toBeGreaterThan(0);
-    expect(() => check(true)).toThrow(
-      /Ontology identity branch:\d+ via util\/performance\/parser-contract/u,
-    );
+    let diagnostics = [];
+    try {
+      check(true);
+    } catch (error) {
+      diagnostics = error.message.split("\n");
+    }
+    for (const [file, [before, , predicate = before]] of changes) {
+      const line = read(file).split(predicate)[0].split("\n").length;
+      expect(
+        diagnostics.some(
+          (entry) =>
+            entry.startsWith("Ontology identity branch:" + line + " via ") &&
+            entry.endsWith(file),
+        ),
+      ).toBe(true);
+    }
   }, 120000);
 
   test("reconciles the maintained producer inventory with the checkout", async () => {
@@ -1597,7 +1640,8 @@ describe("native dependency graph contract", () => {
         write("other/bridge.mjs", 'export * from "./evidence.mjs";');
         write(
           helper,
-          'const { syntax: kind } = row; const transport = clock ? ({"lazy-stream":"stream"}[row.sourceTransport] ?? row.sourceTransport) : row.sourceTransport; export const syntax = row.syntax === "turtle" && ["turtle"].includes(kind) && transport === "stream"; export function age(start){ return Date.now() - start; } function select(input){return input === "rdfxml";} select("rdfxml"); { function select(input){return input;} select(row.id); }',
+          'const { syntax: kind } = row; const transport = clock ? ({"lazy-stream":"stream"}[row.sourceTransport] ?? row.sourceTransport) : row.sourceTransport; export const syntax = row.syntax === "turtle" && ["turtle"].includes(kind) && transport === "stream"; export function age(start){ return Date.now() - start; } function select(input){return input === "rdfxml";} select("rdfxml"); { function select(input){return input;} select(row.id); }' +
+            'const tag = typeof row.id; const renamed = tag; switch (renamed) { case "string": break; }',
         );
         write(
           "correctness.js",
@@ -1611,7 +1655,14 @@ describe("native dependency graph contract", () => {
             fixtures: [
               {
                 id: "additional-pin",
-                aliases: ["stream", "turtle", "functional", "rdfxml"],
+                aliases: [
+                  "stream",
+                  "turtle",
+                  "functional",
+                  "rdfxml",
+                  "string",
+                  "object",
+                ],
               },
               { id: "pistoia-idmp" },
             ],
@@ -1619,6 +1670,42 @@ describe("native dependency graph contract", () => {
         );
         expect((await checkPerformance(root)).errors).toEqual([]);
         for (const [mutation, reason] of [
+          [
+            'const tag = row.id; const renamed = tag; switch (renamed) { case "string": break; }',
+            "Ontology identity branch",
+          ],
+          [
+            'let role; role = "data"; role = row.id; if (role === "object") qualify();',
+            "Ontology identity branch",
+          ],
+          [
+            'let role; role = "data"; ({id: role} = row); if (role === "object") qualify();',
+            "Ontology identity branch",
+          ],
+          [
+            'let role; role = "data"; for (role of row.aliases) if (role === "object") qualify();',
+            "Ontology identity branch",
+          ],
+          [
+            'const roles = new Set(); roles.add(row.id); if (roles.has("object")) qualify();',
+            "Ontology identity branch",
+          ],
+          [
+            'const roles = new Map(); roles.set(row.id, 1); if (roles.has("object")) qualify();',
+            "Ontology identity branch",
+          ],
+          [
+            'const roles = ["data"]; roles.push(row.id); if (roles.includes("string")) qualify();',
+            "Ontology identity branch",
+          ],
+          [
+            'const roles = new Set(["data"]); accept(roles); if (roles.has("object")) qualify();',
+            "Ontology identity branch",
+          ],
+          [
+            'const roles = new Set([row.aliases[0]]); if (roles.has("object")) qualify();',
+            "Ontology identity branch",
+          ],
           [
             'function select(input) { return input === "rdfxml"; } select(row.id);',
             "Ontology identity branch",

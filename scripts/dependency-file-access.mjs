@@ -79,6 +79,8 @@ function parseAccesses(source, text, linter, observer) {
     const definitions = bindings.get(identifier)?.defs;
     return definitions?.length === 1 ? definitions[0] : undefined;
   };
+  definition.references = (identifier) =>
+    bindings.get(identifier)?.references ?? [];
   const global = (node, name) =>
     node?.type === "Identifier" && node.name === name && !definition(node);
   const metaURL = (node) =>
