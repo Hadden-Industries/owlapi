@@ -169,6 +169,7 @@ import {
   loadPublicApi,
 } from "./comparison-subject.mjs";
 import {
+  balancedTransport,
   comparisonCases,
   documentIdentity,
   literalScenarios,
@@ -5785,6 +5786,14 @@ export async function readProfileReferences(input) {
       const { warm } = samples[key];
       const { warmMedianNanos } = summary[key];
       assert.equal(warm.status, "completed");
+      // The reference is a manager median. Its observed root can differ
+      // from the profile's syntax default even with the same case ID.
+      if (key === "js")
+        assert.equal(
+          warm.sourceTransport,
+          balancedTransport(expected),
+          "Profile manager transport differs from verified reference",
+        );
       assert.ok(Number.isSafeInteger(warm.axioms) && warm.axioms >= 0);
       assert.ok(Number.isFinite(warmMedianNanos) && warmMedianNanos > 0);
       references.push({

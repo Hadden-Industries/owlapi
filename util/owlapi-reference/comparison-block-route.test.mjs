@@ -611,7 +611,10 @@ jest.unstable_mockModule("./comparison-performance.mjs", () => ({
       axioms: 6,
       ...(!java && {
         sourceTransport:
-          request.sourceTransport === "stream" ? "stream" : "string",
+          request.sourceTransport === "stream" ||
+          (!request.sourceTransport && fault === "ok")
+            ? "stream"
+            : "string",
       }),
       ...(sampleId.startsWith("source-") && {
         clock: "source-through-load",
@@ -820,6 +823,47 @@ windows(
     }
   },
 );
+windows(
+  "a verified eager-string RDF/XML manager cannot size a lazy-stream profile",
+  async () => {
+    root = await mkdtemp(join(await realpath(tmpdir()), "block-transport-"));
+    events = [];
+    phase = "job";
+    fault = "ok";
+    try {
+      const { runs, output, pin } = await runBlockCampaign(
+        {
+          action: "run",
+          suite: "paired-corpus",
+          scenario: "direct-load",
+          input: "goodrelations",
+          profile: "normative-v1",
+          parsingMode: "compatible",
+          sourceTransport: "eager-string",
+          measurements: ["performance"],
+        },
+        {
+          campaignDirectory: root,
+          campaignAttempt: "profile",
+          offline: true,
+          envelopeName: "standard",
+          loadClock: "source-through-load",
+          performanceProtocol: { coldSamples: 2, warmups: 0, repetitions: 1 },
+        },
+        join(root, "records"),
+      );
+      const view = await reopenProtectedBlock(runs, output, pin);
+      expect(view.cases[0].verdict.status).toBe("passed");
+      await expect(
+        readProfileReferences({ runs, output, pin }),
+      ).rejects.toThrow("Profile manager transport differs");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  60000,
+);
+
 windows(
   "profile references require the private signed block and retain only compatible manager owners",
   async () => {
