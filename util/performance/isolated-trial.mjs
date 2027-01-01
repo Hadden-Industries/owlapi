@@ -5,10 +5,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import {
-  dispatchComparisonController,
-  withComparisonController,
-} from "../../scripts/comparison-host-lock.mjs";
+import { withComparisonController } from "../../scripts/comparison-host-lock.mjs";
 import { jsonEquals } from "../../scripts/canonical-json.mjs";
 import {
   comparisonIdentity,
@@ -37,7 +34,7 @@ import {
   verifyIsolatedRun,
   verifyPreparedRun,
 } from "./records.mjs";
-import { requireMeasurementHost } from "./runner.mjs";
+import { dispatchMeasurement, requireMeasurementHost } from "./runner.mjs";
 import { verifyInputs } from "./verify-inputs.mjs";
 
 // Retain the wire order used by planDigest. Reject lossy conversions.
@@ -360,31 +357,34 @@ async function isolatedOriginals(input, samples) {
 export async function measureIsolated({
   lockPath,
   dispatch,
+  recovery,
+  settle,
   reopen,
   blockLaunchReceipt,
   retain,
 }) {
   requireMeasurementHost();
-  const { prepared, qos } = await dispatchComparisonController(
-    dispatch,
+  return dispatchMeasurement({
     lockPath,
-    {
-      requireConsumption: true,
+    dispatch,
+    settle,
+    recovery,
+    async finish({ prepared, qos }) {
+      const { input, attempt, samples } = copyJson(await reopen());
+      assert.ok(!Object.hasOwn(input.environment, "qos"));
+      input.environment.qos = qos;
+      await checkHarness(input.method);
+      const { output, start } = input;
+      await checkLaunchReceipts(
+        output,
+        { start, attempt },
+        samples,
+        blockLaunchReceipt,
+      );
+      if (retain) await retain({ input, attempt, samples }, prepared);
+      return publishIsolated(input, samples, prepared);
     },
-  );
-  const { input, attempt, samples } = copyJson(await reopen());
-  assert.ok(!Object.hasOwn(input.environment, "qos"));
-  input.environment.qos = qos;
-  await checkHarness(input.method);
-  const { output, start } = input;
-  await checkLaunchReceipts(
-    output,
-    { start, attempt },
-    samples,
-    blockLaunchReceipt,
-  );
-  if (retain) await retain({ input, attempt, samples }, prepared);
-  return publishIsolated(input, samples, prepared);
+  });
 }
 
 const privateName = "isolated-private.json";

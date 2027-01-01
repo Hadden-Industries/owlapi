@@ -61,6 +61,7 @@ import {
   preserveTrialCases,
   programWorkerIdentity,
   validateAppend,
+  runLimit,
 } from "./records.mjs";
 import {
   correctionLoads,
@@ -582,6 +583,14 @@ async function dispatchJob(
   batchReceipt = false,
 ) {
   const { directory, scratch } = request;
+  const runs =
+    request.batchStage === "witness"
+      ? []
+      : request.batchStage === "memory"
+        ? request.participants.map(({ header }) => header.run.run)
+        : (request.slots ?? [request]).map((slot) => slot.run);
+  const maxRunBytes = request.plan.rules.maxRunBytes;
+  let consumed = false;
   const envelope = await controllerSettings(request);
   if (preserve(request.plan)) {
     for (const preset of request.presets)
@@ -601,6 +610,9 @@ async function dispatchJob(
           ),
         lockPath,
         {
+          onDrained: (used) => {
+            consumed = used;
+          },
           requireConsumption: Boolean(
             request.batchStage ||
             isNativeTrial(request.plan) ||
@@ -628,14 +640,33 @@ async function dispatchJob(
       : result;
   } catch (error) {
     if (error instanceof ControllerDrainError) throw error;
-    if (request.batchStage === "witness") throw error;
-    const runs =
-      request.batchStage === "memory"
-        ? request.participants.map(({ header }) => header.run.run)
-        : (request.slots ?? [request]).map((slot) => slot.run);
-    // Route just the failed append. The recovery owner authenticates the
-    // complete frame, physical prefix and row before changing any bytes.
-    const frame = appendFailureFrame(error) ?? error.cause?.stdout;
+    if (runs.length)
+      await recoverDispatch(
+        error,
+        directory,
+        runs,
+        consumed,
+        maxRunBytes,
+        prompt,
+      );
+    throw error;
+  }
+}
+
+// Route only the failed append under the caller's existing host lock. A
+// successful retry leaves a partial and the original command still fails.
+async function recoverDispatch(
+  error,
+  directory,
+  runs,
+  retry,
+  maxRunBytes,
+  prompt,
+  owner,
+) {
+  if (retry) {
+    const local = appendFailureFrame(error);
+    const frame = local ?? error.cause?.stdout;
     const run =
       runs.find(
         (id) =>
@@ -645,14 +676,71 @@ async function dispatchJob(
     await retryFailedAppend(error, {
       directory,
       run,
-      maxRunBytes: request.plan.rules.maxRunBytes,
-      validate: validateAppend,
+      maxRunBytes,
+      validate: (bytes, id) => validateAppend(bytes, id, owner, Boolean(local)),
       prompt,
     });
-    const partials = runs
-      .map((id) => join(directory, id + ".partial.jsonl"))
-      .filter((path) => existsSync(path));
-    if (partials.length) error.partial = partials.join(", ");
+  }
+  const partials = runs
+    .map((id) => join(directory, id + ".partial.jsonl"))
+    .filter((path) => existsSync(path));
+  if (partials.length) error.partial = partials.join(", ");
+}
+
+/** Snapshot owner identities before launch. Only the drained child may
+ * supply stdout. Owner terminals require a private appender error. */
+export async function dispatchMeasurement({
+  lockPath,
+  dispatch,
+  settle,
+  recovery,
+  finish,
+}) {
+  const owner = structuredClone(recovery);
+  const { directory } = owner;
+  const runs = owner.dispatch?.roster ?? owner.runs;
+  let consumed, result;
+  try {
+    result = await dispatchComparisonController(dispatch, lockPath, {
+      requireConsumption: true,
+      onDrained: (used) => {
+        consumed = used;
+      },
+    });
+  } catch (error) {
+    if (consumed === undefined || error instanceof ControllerDrainError)
+      throw error;
+    try {
+      await settle();
+    } catch (cause) {
+      error.settlementFailure = cause;
+    }
+    await recoverDispatch(
+      error,
+      directory,
+      runs,
+      consumed && !appendFailureFrame(error),
+      runLimit,
+      undefined,
+      owner,
+    );
+    throw error;
+  }
+  let settled = false;
+  try {
+    await settle();
+    settled = true;
+    return await finish(result);
+  } catch (error) {
+    await recoverDispatch(
+      error,
+      directory,
+      runs,
+      settled && consumed && Boolean(appendFailureFrame(error)),
+      runLimit,
+      undefined,
+      owner,
+    );
     throw error;
   }
 }
@@ -1114,8 +1202,8 @@ export function reconcileBlock(request, result) {
 }
 
 /** Internal adapter for the existing comparison owner under its host lock.
- * dispatch runs the original protected comparison worker and seals the native
- * stream. After drain, reopen must independently reconstruct the block
+ * dispatch runs the protected worker. After drain, settle seals the native
+ * stream and reopen must independently reconstruct the block
  * from the original selection, installed subjects, Java, pilot and model
  * receipts. Its ordered native samples are in-memory evidence only. It
  * receives neither the controller result nor any controller pass flags.
@@ -1127,6 +1215,8 @@ export async function measureBlock({
   environment,
   output,
   dispatch,
+  recovery,
+  settle,
   reopen,
 }) {
   requireMeasurementHost();
@@ -1142,35 +1232,42 @@ export async function measureBlock({
   );
   assert.equal(typeof reopen, "function");
   await verifyBlockLaunch(origin);
-  const result = JSON.parse(
-    canonicalJson(
-      await dispatchComparisonController(dispatch, lockPath, {
-        requireConsumption: true,
-      }),
-    ),
-  );
-  const originals = structuredClone(await reopen(structuredClone(origin)));
-  const { expected, headers } = reconcileBlock(originals.block, result);
-  await verifyBlockSources(expected);
-  const { launch, telemetry, reserve } = await inspectBlockHost(expected, {
-    ...origin,
-    binding,
+  return dispatchMeasurement({
+    lockPath,
+    dispatch,
+    settle,
+    recovery,
+    async finish(reply) {
+      const result = JSON.parse(canonicalJson(reply));
+      const originals = structuredClone(await reopen(structuredClone(origin)));
+      const { expected, headers } = reconcileBlock(originals.block, result);
+      await verifyBlockSources(expected);
+      const { launch, telemetry, reserve } = await inspectBlockHost(expected, {
+        ...origin,
+        binding,
+      });
+      const owners = headers.map(({ run }) => run);
+      return commitDrainedRuns(
+        expected.directory,
+        owners,
+        result.handoffs,
+        owners.map(() => ({
+          t: "receipt",
+          drained: true,
+          launch,
+          telemetry,
+          reserve,
+        })),
+        originals.previous,
+        blockReadings(
+          headers,
+          expected.turns,
+          originals.samples,
+          originals.jvm,
+        ),
+      );
+    },
   });
-  const owners = headers.map(({ run }) => run);
-  return commitDrainedRuns(
-    expected.directory,
-    owners,
-    result.handoffs,
-    owners.map(() => ({
-      t: "receipt",
-      drained: true,
-      launch,
-      telemetry,
-      reserve,
-    })),
-    originals.previous,
-    blockReadings(headers, expected.turns, originals.samples, originals.jvm),
-  );
 }
 
 /** Project independent native receipts through the same slot validation

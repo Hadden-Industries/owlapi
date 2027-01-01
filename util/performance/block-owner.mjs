@@ -29,45 +29,44 @@ async function readAttempt(output) {
 export function protectedHandoff(input, output, launch, readHost, reconstruct) {
   const retained = structuredClone(input);
   let dispatched = false;
-  let completed;
+  let completed, reply;
   return {
+    recovery: { directory: retained.directory, dispatch: retained.dispatch },
     async dispatch(grant) {
       assert.ok(!dispatched, "Repeated comparison launch");
       dispatched = true;
-      let reply;
-      try {
-        reply = await launch({ ...structuredClone(retained), grant });
-      } finally {
-        const attempt = await readAttempt(output);
-        const plan = attempt?.protocols?.measurement ?? retained.start;
-        const host = sealMeasurementHost(
-          attempt?.executionId ?? null,
-          plan,
-          await readHost(output),
-          reply ? "exited" : "interrupted",
-        );
-        await publishComparisonJson(output, "measurement-host.json", host);
-        if (reply) {
-          assert.ok(attempt?.executionId);
-          assert.equal(reply.executionId, attempt.executionId);
-          const { toolchain, ...original } = plan;
-          assert.ok(toolchain);
-          assert.ok(
-            jsonEquals(original, retained.start),
-            "Changed comparison launch",
-          );
-          const { binding, pins, samples, manifestSha256 } = reply;
-          completed = structuredClone({
-            attempt,
-            binding,
-            pins,
-            samples,
-            manifestSha256,
-            ...(reply.javaPins && { javaPins: reply.javaPins }),
-          });
-        }
-      }
+      reply = await launch({ ...structuredClone(retained), grant });
       return reply.result;
+    },
+    async settle() {
+      const attempt = await readAttempt(output);
+      const plan = attempt?.protocols?.measurement ?? retained.start;
+      const host = sealMeasurementHost(
+        attempt?.executionId ?? null,
+        plan,
+        await readHost(output),
+        reply ? "exited" : "interrupted",
+      );
+      await publishComparisonJson(output, "measurement-host.json", host);
+      if (reply) {
+        assert.ok(attempt?.executionId);
+        assert.equal(reply.executionId, attempt.executionId);
+        const { toolchain, ...original } = plan;
+        assert.ok(toolchain);
+        assert.ok(
+          jsonEquals(original, retained.start),
+          "Changed comparison launch",
+        );
+        const { binding, pins, samples, manifestSha256 } = reply;
+        completed = structuredClone({
+          attempt,
+          binding,
+          pins,
+          samples,
+          manifestSha256,
+          ...(reply.javaPins && { javaPins: reply.javaPins }),
+        });
+      }
     },
     async reopen() {
       assert.ok(completed, "Missing comparison handoff");

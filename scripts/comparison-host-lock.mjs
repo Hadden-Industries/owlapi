@@ -80,8 +80,17 @@ async function acquireHostLock(path, exclusive) {
 /** Leave scratch untouched when the launcher cannot establish controller exit. */
 export class ControllerDrainError extends Error {}
 
-async function drainController(gate) {
+async function drainController(gate, issued) {
   try {
+    // SQLite can create an empty database when the gate disappears. Its
+    // zero deleted rows cannot establish consumption of the issued grant.
+    const current = lstatSync(gate, { bigint: true });
+    if (
+      !current.isFile() ||
+      current.dev !== issued.dev ||
+      current.ino !== issued.ino
+    )
+      throw Error("Changed comparison controller gate");
     return await revoke(gate);
   } catch (cause) {
     throw new ControllerDrainError("Could not drain comparison controller", {
@@ -95,7 +104,7 @@ async function drainController(gate) {
 export async function dispatchComparisonController(
   dispatch,
   path = hostLock,
-  { requireConsumption = false } = {},
+  { requireConsumption = false, onDrained } = {},
 ) {
   const gate = controllerPath(path);
   const nonce = randomUUID();
@@ -103,12 +112,21 @@ export async function dispatchComparisonController(
     database.exec("DELETE FROM controller");
     database.prepare("INSERT INTO controller VALUES (?)").run(nonce);
   });
-  let result, revoked;
+  const issued = lstatSync(gate, { bigint: true });
+  let result, failure, revoked;
   try {
     result = await dispatch({ gate, nonce });
-  } finally {
-    revoked = await drainController(gate);
+  } catch (error) {
+    failure = { error };
   }
+  try {
+    revoked = await drainController(gate, issued);
+  } catch (error) {
+    if (failure) error.dispatchFailure = failure.error;
+    throw error;
+  }
+  onDrained?.(revoked === 0);
+  if (failure) throw failure.error;
   // An unsuccessful launch retains its original error. Only a successful
   // handoff needs to prove the controller consumed the one-use grant.
   if (requireConsumption && revoked !== 0)

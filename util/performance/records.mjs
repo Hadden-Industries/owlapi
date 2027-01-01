@@ -3586,9 +3586,37 @@ function readRunBytes(path, target) {
 }
 
 /** Reuse the complete schedule, schema and digest checks before repairing any tail. */
-export function validateAppend(bytes, run) {
-  const { session } = parseBytes(bytes, true);
-  if (session.record.run.run !== run) throw Error("Run name mismatch");
+export function validateAppend(bytes, run, owner, local = false) {
+  const { session, end, last } = parseBytes(bytes, true);
+  const { plan, run: header } = session.record;
+  if (header.run !== run) throw Error("Run name mismatch");
+  if (!owner) return;
+  if (owner.dispatch) {
+    assert.ok(blockProtocol(plan), "Wrong comparison append protocol");
+    const { campaign, attempt, follows, predecessor, launch, roster } = header;
+    assert.ok(
+      jsonEquals(
+        { campaign, attempt, follows, predecessor, launch, roster },
+        owner.dispatch,
+      ),
+      "Changed comparison append owner",
+    );
+    assert.ok(
+      local
+        ? last === "receipt" || end?.state === "complete"
+        : ["outcome", "worker", "activity"].includes(last),
+      "Unexpected comparison append",
+    );
+  } else {
+    assert.ok(isolatedProtocol(plan), "Wrong isolated append protocol");
+    assert.equal(header.launch, owner.launch);
+    assert.ok(jsonEquals(plan.isolatedLoad.engines, owner.engines));
+    assert.equal(owner.engines[owner.runs.indexOf(run)], isolatedRole(plan));
+    assert.ok(
+      !local && (last === "worker" || end?.state === "complete"),
+      "Unexpected isolated append",
+    );
+  }
 }
 
 /** Decode only complete LF-delimited lines. Routing and full validation must agree on every header byte. */
@@ -3648,8 +3676,10 @@ function parseBytes(bytes, recover, opening = false, allowFragment = opening) {
   if (opening && (length !== bytes.length || !iterator.next().done))
     throw Error("Unexpected data after opening header");
   if (!recover && length !== bytes.length) throw Error("Incomplete line");
-  let end = null;
+  let end = null,
+    last;
   for (const row of iterator) {
+    last = row.t;
     if (end) throw Error("Unexpected bytes after end");
     if (row.t === "end") end = row;
     else session.accept(row);
@@ -3664,7 +3694,7 @@ function parseBytes(bytes, recover, opening = false, allowFragment = opening) {
     if (expected.sha256 !== end.sha256) throw Error("Invalid run digest");
     prefix -= Buffer.byteLength(line(end));
   } else if (!recover) throw Error("Incomplete run");
-  return { session, prefix: bytes.subarray(0, prefix), end };
+  return { session, prefix: bytes.subarray(0, prefix), end, last };
 }
 
 /** Return a sealed run or reject an invalid file, identifying it for the caller. */

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  dispatchComparisonController,
+  ControllerDrainError,
   withComparisonController,
   withComparisonHostLock,
 } from "../../scripts/comparison-host-lock.mjs";
@@ -14,6 +14,7 @@ import {
   protectedHandoff,
   reopenBlock,
 } from "./block-owner.mjs";
+import { dispatchMeasurement } from "./runner.mjs";
 
 let output;
 beforeEach(async () => {
@@ -37,16 +38,76 @@ const sample = {
 const readSeal = async () =>
   JSON.parse(await readFile(join(output, "measurement-host.json"), "utf8"));
 
-function dispatch(callback) {
-  const lock = join(output, "test.sqlite");
+function dispatch(owner) {
+  const lockPath = join(output, "test.sqlite");
   return withComparisonHostLock(
-    () =>
-      dispatchComparisonController(callback, lock, {
-        requireConsumption: true,
-      }),
-    lock,
+    () => dispatchMeasurement({ lockPath, finish: (value) => value, ...owner }),
+    lockPath,
   );
 }
+
+test.each([false, true])(
+  "failed launch keeps its error through settlement, consumed %s",
+  async (consumed) => {
+    const failure = Error("interrupted", { cause: { stdout: "malformed" } });
+    const secondary = Error("host stream missing");
+    let issued;
+    const finish = jest.fn();
+    const settle = jest.fn(async () => {
+      // A delayed launch would still succeed before drain in the unused case.
+      await expect(withComparisonController(issued, jest.fn())).rejects.toThrow(
+        "Expired controller grant",
+      );
+      throw secondary;
+    });
+    const run = "20261231T000000Z-00000001";
+    const partial = join(output, run + ".partial.jsonl");
+    await writeFile(partial, "unchanged");
+    const launch = dispatch({
+      recovery: { directory: output, runs: [run] },
+      async dispatch(grant) {
+        issued = grant;
+        if (consumed) await withComparisonController(grant, () => {});
+        throw failure;
+      },
+      settle,
+      finish,
+    });
+    await expect(launch).rejects.toBe(failure);
+    expect(failure.settlementFailure).toBe(secondary);
+    expect(failure.partial).toBe(partial);
+    if (consumed) expect(failure.retryFailure.message).toMatch(/JSON/);
+    else expect(failure.retryFailure).toBeUndefined();
+    expect(await readFile(partial, "utf8")).toBe("unchanged");
+    expect(settle).toHaveBeenCalledTimes(1);
+    expect(finish).not.toHaveBeenCalled();
+  },
+);
+
+test.each(["missing", "corrupt"])(
+  "%s gate holds host evidence and retains the launch failure",
+  async (fault) => {
+    const failure = Error("interrupted", { cause: { stdout: "malformed" } });
+    const settle = jest.fn();
+    const finish = jest.fn();
+    const launch = dispatch({
+      recovery: { directory: output, runs: [] },
+      async dispatch(grant) {
+        await withComparisonController(grant, () => {});
+        if (fault === "missing") await rm(grant.gate);
+        else await writeFile(grant.gate, "invalid private sqlite");
+        throw failure;
+      },
+      settle,
+      finish,
+    });
+    await expect(launch).rejects.toBeInstanceOf(ControllerDrainError);
+    await expect(launch).rejects.toMatchObject({ dispatchFailure: failure });
+    expect(settle).not.toHaveBeenCalled();
+    expect(finish).not.toHaveBeenCalled();
+    expect(failure.retryFailure).toBeUndefined();
+  },
+);
 
 test.each([false, true])(
   "reopen retains owner selection, changed reply %s",
@@ -56,7 +117,8 @@ test.each([false, true])(
       request: { action: "run" },
       environment: {},
       start,
-      dispatch: { launch: comparisonIdentity(start) },
+      directory: output,
+      dispatch: { launch: comparisonIdentity(start), roster: [] },
     };
     const reconstruct = jest.fn(() => "reopened");
     const owner = protectedHandoff(
@@ -84,7 +146,7 @@ test.each([false, true])(
       reconstruct,
     );
     input.request.action = "verify";
-    await expect(dispatch(owner.dispatch)).resolves.toEqual({ handoffs: [] });
+    await expect(dispatch(owner)).resolves.toEqual({ handoffs: [] });
     expect(events).toEqual(["Job", "host"]);
     expect((await readSeal()).original.launch).toBe("exited");
     expect(reconstruct).not.toHaveBeenCalled();
@@ -106,7 +168,7 @@ test.each([false, true])(
 
 test("interrupted native launch retains its stream without authorizing reopen", async () => {
   const owner = protectedHandoff(
-    { start },
+    { start, directory: output, dispatch: { roster: [] } },
     output,
     async () => {
       throw Error("memory admission refused");
@@ -114,9 +176,7 @@ test("interrupted native launch retains its stream without authorizing reopen", 
     async () => [{ kind: "admission", status: "refused" }],
     jest.fn(),
   );
-  await expect(dispatch(owner.dispatch)).rejects.toThrow(
-    "memory admission refused",
-  );
+  await expect(dispatch(owner)).rejects.toThrow("memory admission refused");
   expect((await readSeal()).original).toMatchObject({
     executionId: null,
     launch: "interrupted",

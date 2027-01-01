@@ -44,7 +44,11 @@ import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { createAppender, retryFailedAppend } from "./append-recovery.mjs";
+import {
+  appendFailureFrame,
+  createAppender,
+  retryFailedAppend,
+} from "./append-recovery.mjs";
 import { performanceCommand } from "./cli.mjs";
 import { profileObservation } from "./profile-observation.mjs";
 import { verifyResolution } from "./resolution.mjs";
@@ -1945,6 +1949,261 @@ test("block caller requires grant consumption, drains unused grants and preserve
     ).resolves.toBe("complete");
   }, lock);
 });
+
+// Produce the real private appender error without replacing process-wide fs.
+// Restore the same inode, then model how much of the failed write survived.
+function failedLine(path, row, tail = "missing") {
+  const prefix = readFileSync(path);
+  const append = createAppender(path, prefix);
+  const line = JSON.stringify(row) + "\n";
+  let failure;
+  renameSync(path, path + ".held");
+  try {
+    append(line);
+  } catch (error) {
+    failure = error;
+  } finally {
+    renameSync(path + ".held", path);
+  }
+  const stdout = appendFailureFrame(failure);
+  expect(typeof stdout).toBe("string");
+  const fragment =
+    tail === "full" ? line : tail === "torn" ? line.slice(0, 9) : "";
+  if (fragment) writeFileSync(path, fragment, { flag: "a" });
+  return {
+    path,
+    failure,
+    remote: Error("controller failed", { cause: { stdout } }),
+    expected: prefix.toString() + line,
+  };
+}
+
+async function failedBlock(tail) {
+  const { schedule, rows, dispatch } = await comparisonExample();
+  const [first, second] = blockHeaders(schedule, rows, dispatch);
+  const sibling = await createRun(directory, first);
+  const file = await createRun(directory, second);
+  delete dispatch.environment;
+  return {
+    recovery: { directory, dispatch },
+    sibling: sibling.path,
+    ...failedLine(file.path, { ...outcome, case: 2 }, tail),
+  };
+}
+
+async function exerciseDrain({ recovery, path }, error, fault) {
+  const lockPath = join(directory, "private.sqlite");
+  const before = readFileSync(path, "utf8");
+  const secondary = Error("settlement failed");
+  const dispatch = jest.fn(async (grant) => {
+    if (fault === "unused") throw error;
+    await locks.withComparisonController(grant, () => {});
+    if (fault === "drain") {
+      renameSync(grant.gate, grant.gate + ".held");
+      mkdirSync(grant.gate);
+    }
+    if (fault !== "finish") throw error;
+    return "handoff";
+  });
+  const settle = jest.fn(() => {
+    expect(readFileSync(path, "utf8")).toBe(before);
+    if (fault === "dual") throw secondary;
+  });
+  const finish = jest.fn(() => {
+    throw error;
+  });
+  const result = locks.withComparisonHostLock(
+    () =>
+      runner.dispatchMeasurement({
+        lockPath,
+        dispatch,
+        settle,
+        recovery,
+        finish,
+      }),
+    lockPath,
+  );
+  if (fault === "drain")
+    await expect(result).rejects.toMatchObject({ dispatchFailure: error });
+  else await expect(result).rejects.toBe(error);
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  expect(settle).toHaveBeenCalledTimes(fault === "drain" ? 0 : 1);
+  expect(finish).toHaveBeenCalledTimes(fault === "finish" ? 1 : 0);
+  if (fault === "finish") expect(finish).toHaveBeenCalledWith("handoff");
+  if (fault === "dual") expect(error.settlementFailure).toBe(secondary);
+  else expect(error.settlementFailure).toBeUndefined();
+  expect(
+    readdirSync(directory).filter(
+      (name) => name.endsWith(".jsonl") && !name.endsWith(".partial.jsonl"),
+    ),
+  ).toEqual([]);
+}
+
+async function interruptedOnly() {
+  const records = await Promise.all(
+    (await recoverRuns(directory)).map(readRun),
+  );
+  expect(records.map(({ end }) => end.state)).toEqual([
+    "interrupted",
+    "interrupted",
+  ]);
+  return records;
+}
+
+it.each(["missing", "torn", "full"])(
+  "drained append restores only the second block outcome (%s)",
+  async (tail) => {
+    const data = await failedBlock(tail);
+    const sibling = readFileSync(data.sibling, "utf8");
+    await exerciseDrain(
+      data,
+      data.remote,
+      tail === "torn" ? "dual" : undefined,
+    );
+    expect(data.remote.retryFailure).toBeUndefined();
+    expect(data.remote.partial).toBe([data.sibling, data.path].join(", "));
+    expect(readFileSync(data.path, "utf8")).toBe(data.expected);
+    expect(readFileSync(data.sibling, "utf8")).toBe(sibling);
+    const records = await interruptedOnly();
+    expect(records.flatMap(({ outcomes }) => outcomes)).toEqual([
+      { ...outcome, case: 2 },
+    ]);
+  },
+);
+
+it.each([
+  "unused",
+  "drain",
+  "launch",
+  "campaign",
+  "foreign",
+  "tampered",
+  "conflict",
+  "finish",
+  "local",
+])("drained append refuses an untrusted block frame (%s)", async (fault) => {
+  const data = await failedBlock();
+  const {
+    recovery: { dispatch },
+    remote,
+    path,
+  } = data;
+  if (fault === "launch") dispatch.launch = digest("stale");
+  if (fault === "campaign") dispatch.campaign = newRunId();
+  if (fault === "foreign") dispatch.roster[1] = newRunId();
+  if (fault === "tampered")
+    remote.cause.stdout = remote.cause.stdout.replace('"case":2', '"case":9');
+  if (fault === "conflict") writeFileSync(path, "!", { flag: "a" });
+  const before = readFileSync(path, "utf8");
+  const error = fault === "local" ? data.failure : remote;
+  await exerciseDrain(data, error, fault);
+  if (["unused", "drain", "finish", "local"].includes(fault))
+    expect(error.retryFailure).toBeUndefined();
+  else expect(error.retryFailure).toBeDefined();
+  expect(readFileSync(path, "utf8")).toBe(before);
+});
+
+it.each(["worker", "end", "swapped"])(
+  "drained append binds a non-first isolated Java slot (%s)",
+  async (fault) => {
+    const js = await isolatedExample("js", true);
+    const java = await isolatedExample("java", true);
+    const sibling = await createRun(directory, js);
+    const file = await createRun(directory, java);
+    const before = readFileSync(sibling.path, "utf8");
+    const runs = [js.run.run, java.run.run];
+    const recovery = {
+      directory,
+      runs,
+      launch: java.run.launch,
+      engines: ["js", "java"],
+    };
+    const row = (i) =>
+      isolatedWorker(
+        java,
+        2 + i * 2,
+        isolatedOriginal(java, i).sample,
+        [],
+        observedJvm,
+      );
+    let pending = row(0);
+    if (fault === "end") {
+      await file.append(pending);
+      await file.append(row(1));
+      const prefix = readFileSync(file.path);
+      pending = file.prepare().end;
+      writeFileSync(file.path, prefix);
+    }
+    if (fault === "swapped") runs.reverse();
+    const data = failedLine(file.path, pending, "torn");
+    const previous = readFileSync(file.path, "utf8");
+    await exerciseDrain({ ...data, recovery }, data.remote);
+    expect(readFileSync(sibling.path, "utf8")).toBe(before);
+    if (fault === "swapped") {
+      expect(data.remote.retryFailure).toBeDefined();
+      expect(readFileSync(file.path, "utf8")).toBe(previous);
+      return;
+    }
+    expect(data.remote.retryFailure).toBeUndefined();
+    expect(readFileSync(file.path, "utf8")).toBe(data.expected);
+    const records = await interruptedOnly();
+    expect(records.flatMap(({ workers }) => workers)).toEqual(
+      fault === "end" ? [row(0), row(1)] : [row(0)],
+    );
+  },
+);
+
+it.each(["receipt", "end"])(
+  "drained append accepts the owner's private %s only from finish",
+  async (terminal) => {
+    const { request, host, workload } = await blockCallerExample();
+    request.directory = join(directory, "source");
+    const handoffs = await runner.runBlockProtocol(request, host, workload);
+    const owners = blockHeaders(
+      request.plan,
+      request.cases,
+      request.dispatch,
+    ).map(({ run }) => run);
+    const terminals = owners.map(({ launch }) => ({
+      t: "receipt",
+      launch,
+      drained: true,
+      telemetry: digest("telemetry"),
+      reserve: "passed",
+    }));
+    const sources = commitDrainedRuns(
+      request.directory,
+      owners,
+      handoffs,
+      terminals,
+    );
+    const paths = owners.map(({ run }) =>
+      join(directory, run + ".partial.jsonl"),
+    );
+    const bytes = sources.map((source) => readFileSync(source, "utf8"));
+    writeFileSync(paths[0], bytes[0]);
+    const lines = bytes[1].trimEnd().split("\n");
+    const end = JSON.parse(lines.pop());
+    const pending = terminal === "receipt" ? JSON.parse(lines.pop()) : end;
+    writeFileSync(paths[1], lines.join("\n") + "\n");
+    const { dispatch } = request;
+    delete dispatch.environment;
+    const data = {
+      recovery: { directory, dispatch },
+      ...failedLine(paths[1], pending),
+    };
+    const before = readFileSync(data.path, "utf8");
+    await exerciseDrain(data, data.remote);
+    expect(data.remote.retryFailure).toBeDefined();
+    expect(readFileSync(data.path, "utf8")).toBe(before);
+    await exerciseDrain(data, data.failure, "finish");
+    expect(data.failure.retryFailure).toBeUndefined();
+    expect(readFileSync(data.path, "utf8")).toBe(data.expected);
+    expect(readFileSync(paths[0], "utf8")).toBe(bytes[0]);
+    const records = await interruptedOnly();
+    expect(records.map(({ receipt }) => receipt)).toEqual(terminals);
+  },
+);
 
 test("block caller refuses a failed control before treatment and keeps the original outcome", async () => {
   const { request, host, workload, events } = await blockCallerExample();

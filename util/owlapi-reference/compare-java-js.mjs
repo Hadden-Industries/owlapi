@@ -138,6 +138,7 @@ import {
   sourceProtocol,
   measurementRoster,
   verifyMeasurementStart,
+  removeComparisonScratch,
   runWindowsComparisonJob,
 } from "./comparison-job.mjs";
 import { normalizeTransportCapture } from "./comparison-transport.mjs";
@@ -4020,7 +4021,7 @@ export async function measureProtectedIsolated(
     let installation = null;
     let subject;
     let root;
-    let keep = false;
+    let failure;
     try {
       if (coordinate) {
         const { admitSignedSource, installSubject, signedSourceCoordinate } =
@@ -4085,31 +4086,34 @@ export async function measureProtectedIsolated(
       let measurement;
       let privatePin;
       const paths = await measureIsolated({
+        recovery: {
+          directory,
+          runs: start.runs,
+          launch: comparisonIdentity(start),
+          engines: start.isolatedLoad.engines,
+        },
         blockLaunchReceipt,
         async retain(value, prepared) {
           privatePin = await retainIsolated(output, prepared, value);
         },
         async dispatch(grant) {
-          try {
-            reply = await runWindowsComparisonJob(
-              request,
-              options,
-              fileURLToPath(import.meta.url),
-              { kind: "isolated-load/1", grant, binding },
-            );
-            return reply.result;
-          } finally {
-            const attempt = await optionalEvidence(
-              join(output, "attempt.json"),
-            );
-            const seal = sealMeasurementHost(
-              attempt?.executionId ?? null,
-              start,
-              await nativeHostObservations(output),
-              reply ? "exited" : "interrupted",
-            );
-            await publishComparisonJson(output, "measurement-host.json", seal);
-          }
+          reply = await runWindowsComparisonJob(
+            request,
+            options,
+            fileURLToPath(import.meta.url),
+            { kind: "isolated-load/1", grant, binding },
+          );
+          return reply.result;
+        },
+        async settle() {
+          const attempt = await optionalEvidence(join(output, "attempt.json"));
+          const seal = sealMeasurementHost(
+            attempt?.executionId ?? null,
+            start,
+            await nativeHostObservations(output),
+            reply ? "exited" : "interrupted",
+          );
+          await publishComparisonJson(output, "measurement-host.json", seal);
         },
         async reopen() {
           if (subject)
@@ -4142,10 +4146,11 @@ export async function measureProtectedIsolated(
         pin: privatePin,
       };
     } catch (error) {
-      keep = error instanceof ControllerDrainError;
+      failure = error;
       throw error;
     } finally {
-      if (root && !keep) await rm(root, { recursive: true, force: true });
+      if (root && !(failure instanceof ControllerDrainError))
+        await removeComparisonScratch(root, failure);
     }
   });
 }
@@ -4954,6 +4959,7 @@ async function measureProtectedBlock(request, environment, output, owner) {
   await mkdir(directory, { recursive: true });
   const root = await mkdtemp(join(await realpath(tmpdir()), "owlapi-block-"));
   let keepScratch = false;
+  let failure;
   try {
     let scratch = root;
     if (selection.mode === "SOURCE") {
@@ -5092,10 +5098,11 @@ async function measureProtectedBlock(request, environment, output, owner) {
   } catch (error) {
     // Keep staging on an uncertain drain or a failed archive. The original
     // sealed runs and private attempt files remain in their own directories.
+    failure = error;
     keepScratch ||= error instanceof ControllerDrainError;
     throw error;
   } finally {
-    if (!keepScratch) await rm(root, { recursive: true, force: true });
+    if (!keepScratch) await removeComparisonScratch(root, failure);
   }
 }
 
@@ -5726,7 +5733,14 @@ if (
         "--node-heap-comparison",
       ].includes(process.argv[2])
     ) {
-      await runComparisonWorker(process.argv[2], process.argv[3]);
+      const [mode, path] = process.argv.slice(2);
+      if (mode === "--node-heap-comparison")
+        await runComparisonWorker(mode, path);
+      else {
+        const { reportAppendFailure } =
+          await import("../performance/append-recovery.mjs");
+        await runComparisonWorker(mode, path).catch(reportAppendFailure);
+      }
     } else {
       const result = await runComparison(
         ...parseComparisonArguments(process.argv.slice(2)),
@@ -5751,6 +5765,9 @@ if (
     }
   } catch (error) {
     process.stderr.write(error.message + "\n");
+    if (error.retryFailure)
+      console.error("Write retry failed:", error.retryFailure.message);
+    if (error.partial) console.error("Interrupted run:", error.partial);
     process.exitCode = 2;
   }
 }

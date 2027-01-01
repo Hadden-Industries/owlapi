@@ -718,6 +718,16 @@ export function runNodeHeapComparison(request, environment, worker) {
   );
 }
 
+// Cleanup must not replace a failed launch and its private append frame.
+export async function removeComparisonScratch(directory, failure) {
+  try {
+    await rm(directory, { recursive: true, force: true });
+  } catch (error) {
+    if (!failure) throw error;
+    failure.cleanupFailure = error;
+  }
+}
+
 async function comparisonChild(
   request,
   environment,
@@ -726,6 +736,7 @@ async function comparisonChild(
   block,
 ) {
   const directory = await mkdtemp(join(tmpdir(), "owlapi-comparison-job-"));
+  let failure;
   try {
     const path = join(directory, "request.json");
     const payload =
@@ -755,11 +766,12 @@ async function comparisonChild(
     }
   } catch (error) {
     const diagnostic = error.stderr?.trim() || error.message;
-    throw new Error(
+    failure = new Error(
       `Comparison memory job failed: ${diagnostic.slice(0, 4096)}`,
       { cause: error },
     );
+    throw failure;
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    await removeComparisonScratch(directory, failure);
   }
 }
