@@ -45,6 +45,15 @@ export function profileTimeout(req, repetitions) {
   );
 }
 
+export function profileRepetitions(baselineMs, count) {
+  return (
+    count ??
+    (baselineMs === undefined
+      ? 4
+      : Math.min(96, Math.max(4, Math.ceil(800 / baselineMs))))
+  );
+}
+
 export async function profileLoad(
   req,
   folder,
@@ -53,12 +62,8 @@ export async function profileLoad(
   count,
   witnessOutputBytes,
 ) {
-  const warmups = 2,
-    repetitions =
-      count ??
-      (baselineMs === undefined
-        ? 4
-        : Math.min(96, Math.max(4, Math.ceil(800 / baselineMs))));
+  const warmups = 2;
+  const repetitions = profileRepetitions(baselineMs, count);
   assert.ok(
     Number.isInteger(repetitions) && repetitions >= 1 && repetitions <= 96,
     "Expected 1 to 96 profile repetitions",

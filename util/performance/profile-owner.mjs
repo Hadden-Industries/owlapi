@@ -7,16 +7,25 @@ import {
   comparisonIdentity,
   sha256,
 } from "../owlapi-reference/comparison-evidence.mjs";
+import {
+  javaLoadExpected,
+  javaWorkerObservation,
+} from "../owlapi-reference/comparison-java-handoff.mjs";
 import { comparisonNodeHeapFlag } from "../owlapi-reference/comparison-job.mjs";
+import {
+  comparisonLoadSettings,
+  resolveComparisonMemory,
+} from "../owlapi-reference/comparison-envelopes.mjs";
 import { executeComparisonProcess } from "../owlapi-reference/comparison-oracle.mjs";
 import {
   canonicalAsset,
   jsWorker,
   packedProfileSubject,
   sourceIdentity,
-} from "../owlapi-reference/profiling/ontology-loads.mjs";
+} from "../owlapi-reference/profiling/profile-inputs.mjs";
 import {
   profileLoad,
+  profileRepetitions,
   profileTimeout,
 } from "../owlapi-reference/profiling/profile-load-worker.mjs";
 import { assertWitnessBudget } from "../owlapi-reference/profiling/profile-witness.mjs";
@@ -91,6 +100,10 @@ function checkOptions(options) {
   const web = ["webvowl-open", "webvowl-reopen"].includes(method);
   assert.ok(java || web || method === "v8-stages");
   const keys = ["source", "method", "fixture", "cache", "runCount"];
+  if (!web) {
+    keys.push("samples");
+    if (source !== "archive") keys.push("baseline");
+  }
   if (java) {
     assert.equal(source, "java-release");
     keys.push("javaHome", "mavenDirectory");
@@ -124,6 +137,45 @@ function checkOptions(options) {
   }
   for (const key of Object.keys(options))
     assert.ok(keys.includes(key), "Unexpected profile option " + key);
+  if (web) {
+    const reopen = method === "webvowl-reopen";
+    const { compareView = false } = options;
+    assert.equal(typeof compareView, "boolean");
+    assert.ok(source !== "signed-source" || compareView);
+    assert.ok(!reopen || (options.canonical && !compareView));
+    assert.ok(
+      reopen
+        ? options.runCount === 3
+        : options.runCount === 4 || (!compareView && options.runCount === 3),
+    );
+  }
+  if (!web) {
+    if (options.samples !== undefined)
+      assert.ok(
+        Number.isInteger(options.samples) &&
+          options.samples >= 1 &&
+          options.samples <= 96,
+      );
+    if (source !== "archive") {
+      const { baseline } = options;
+      assert.ok(Number.isFinite(baseline?.warmMs) && baseline.warmMs > 0);
+      assert.deepEqual(Object.keys(baseline).sort(), [
+        "axioms",
+        "caseId",
+        "commit",
+        "executionId",
+        "warmMs",
+      ]);
+      assert.ok(Number.isSafeInteger(baseline.axioms) && baseline.axioms >= 0);
+      assert.match(baseline.caseId, /^[a-f0-9]{64}$/u);
+      assert.match(baseline.executionId, /^[a-f0-9]{64}$/u);
+      assert.match(baseline.commit, /^[a-f0-9]{40}$/u);
+    }
+    assert.equal(
+      options.runCount,
+      profileRepetitions(options.baseline?.warmMs, options.samples),
+    );
+  }
 }
 
 // Selection reads only authenticated data. The chooser itself is a JS
@@ -220,7 +272,7 @@ async function select(options, scratch, method, installation) {
         ],
         policy.rules,
       );
-  const { selected, catalogue, environment } = selection;
+  const { selected, catalogue } = selection;
   assert.equal(selected.length, 1);
   const [{ row: load, entry }] = selected;
   assert.ok(!entry.definition.expectedLoadRefusals);
@@ -228,6 +280,25 @@ async function select(options, scratch, method, installation) {
   const [input] = await resolveLoads(selected, catalogue, cache, false);
   await verifyInputs([input]);
   const envelope = await loadEnvelope("standard", [load]);
+  // The host guard is standard. The JFR diagnostic historically set only
+  // -Xmx2048m, leaving initial heap and collector to the verified JDK.
+  const environment = java
+    ? {
+        javaHome: options.javaHome,
+        mavenDirectory: options.mavenDirectory,
+        ...comparisonLoadSettings(
+          await resolveComparisonMemory(
+            {},
+            {
+              memoryBudgetMiB: envelope.windowsJobMiB,
+              nodeHeapMiB: envelope.nodeHeapMiB,
+              javaHeapMiB: 2048,
+            },
+            [load.fixture],
+          ),
+        ),
+      }
+    : undefined;
   const app = web ? await application(options, input, installation) : undefined;
   const identity = java
     ? await javaIdentity(environment, scratch)
@@ -418,10 +489,9 @@ export async function reopenProfile(directory, { run, workers, cases }) {
   if (worker.status !== "completed") return;
   assert.match(run.run, /^\d{8}T\d{6}Z-[0-9a-f]{8}$/u);
   const folder = join(directory, run.run + ".profile");
-  verifyProfileFiles(
-    worker,
-    await originals(folder, cases[0].definition, worker.binding),
-  );
+  const files = await originals(folder, cases[0].definition, worker.binding);
+  verifyProfileFiles(worker, files);
+  return files;
 }
 
 async function prepareApplication(options, app, folder, binding, definition) {
@@ -522,12 +592,15 @@ export async function runProtectedProfile(
     app &&
     (await prepareApplication(options, app, folder, binding, definition));
   async function launch() {
+    let reportBytes;
     if (app) {
       await open();
     } else {
       const req = java
         ? {
             ...nativeRequest(oracle, input, caseId, executionId),
+            javaObservation: true,
+            javaRecording: "load-profile",
             input: definition.load.fixture,
             compareStructure: true,
             compareLoadedDocuments: true,
@@ -552,8 +625,23 @@ export async function runProtectedProfile(
             sourceTransport:
               input.sourceTransport === "lazy-stream" ? "stream" : "string",
           };
+      const observer =
+        java &&
+        javaWorkerObservation(
+          join(folder, "profile-request.json"),
+          javaLoadExpected(
+            { caseId, sampleId: "profile" },
+            executionId,
+            environment.comparisonMemory,
+            oracle.identity.jdk,
+            oracle.javaVmName,
+          ),
+        );
       const worker = java
-        ? oracle.performanceWorker
+        ? async (...args) => ({
+            ...(await oracle.performanceWorker(...args)),
+            onWorkerClose: observer.onWorkerClose,
+          })
         : async (...args) => {
             const command = await jsWorker(...args);
             command.options.env = workerEnvironment();
@@ -563,21 +651,29 @@ export async function runProtectedProfile(
         req,
         folder,
         worker,
-        undefined,
-        definition.runCount,
+        options.baseline?.warmMs,
+        options.samples,
         options.witnessOutputBytes,
       );
-      if (java) assert.equal(report.axioms, expected.witness.axioms);
-      else assert.equal(report.control.sourceTransport, req.sourceTransport);
-      await writeFile(join(folder, "report.json"), JSON.stringify(report), {
+      if (options.baseline) {
+        assert.equal(report.axioms, options.baseline.axioms);
+        report.baseline = options.baseline;
+      }
+      if (java) {
+        assert.equal(report.axioms, expected.witness.axioms);
+        report.comparisonMemory = environment.comparisonMemory;
+        // The direct worker has closed and all JFR windows have ended.
+        // Keep only authenticated, portable settings in the sealed report.
+        report.jvm = await observer.take();
+      } else assert.equal(report.control.sourceTransport, req.sourceTransport);
+      reportBytes = Buffer.from(JSON.stringify(report));
+      await writeFile(join(folder, "report.json"), reportBytes, {
         flag: "wx",
       });
     }
-    return {
-      status: "completed",
-      binding,
-      files: await originals(folder, definition, binding),
-    };
+    const files = await originals(folder, definition, binding);
+    if (java) assert.ok(files.report.equals(reportBytes), "Changed JFR report");
+    return { status: "completed", binding, files };
   }
   return runProfileTrial({ plan, cases, directory, run }, host, {
     admitted: { heap: false, ...app?.admitted },

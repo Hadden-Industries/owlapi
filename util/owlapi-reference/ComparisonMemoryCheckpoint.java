@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Keep the target JVM alive while the parent observes its working set. */
@@ -33,7 +34,22 @@ final class ComparisonMemoryCheckpoint {
     var vm = ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class);
     var runtime = ManagementFactory.getRuntimeMXBean();
     var options = new ArrayList<String>();
-    for (String option : runtime.getInputArguments()) {
+    var arguments = runtime.getInputArguments();
+    // Only the dedicated ontology profiler may prefix the ordinary command
+    // with these exact recorder settings. Never persist either destination.
+    if (request.has("javaRecording")) {
+      List<String> recording = List.of("-Xlog:jfr+startup=off",
+          "-XX:FlightRecorderOptions=stackdepth=128",
+          "-XX:StartFlightRecording=settings=" + requestPath.resolveSibling("load.jfc")
+              + ",filename=" + requestPath.resolveSibling("profile.jfr") + ",dumponexit=true");
+      if (!"load-profile".equals(request.get("javaRecording").textValue())
+          || !"profile".equals(sampleId) || !requestPath.getFileName().toString().equals("profile-request.json")
+          || arguments.size() < recording.size() || !arguments.subList(0, recording.size()).equals(recording)) {
+        throw new IOException("Unexpected JVM recording options");
+      }
+      arguments = arguments.subList(recording.size(), arguments.size());
+    }
+    for (String option : arguments) {
       // Never retain system properties, class paths, crash destinations or unknown arguments.
       if (option.startsWith("-D") || option.startsWith("-XX:ErrorFile=")
           || option.equals("--add-modules=ALL-DEFAULT")) continue;

@@ -1,22 +1,17 @@
 // Keep CPU attribution and actual application opens. Uninstrumented trials belong to the shared corpus report.
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
-import { jsonFormatOptions } from "@hadden-industries/json-quality";
-import { format } from "prettier";
-import {
-  comparisonIdentity,
-  publishComparisonFile,
-  sha256,
-} from "../comparison-evidence.mjs";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { comparisonIdentity, sha256 } from "../comparison-evidence.mjs";
 import {
   defaultReportDirectory,
   readComparisonReport,
   reportShardPath,
 } from "../comparison-report-evidence.mjs";
-const args = process.argv.slice(2);
-if (args[0] === "--packed") await summarizePacked(args[1], args[2]);
-else await summarizeSource(args[0], args[1]);
+// Archive-only adapters for pre-cutover JSON. No collection or publication.
+export async function archivedProfile(input, packed = false) {
+  return packed ? summarizePacked(input) : summarizeSource(input);
+}
 
 async function readProfile(path) {
   const bytes = await readFile(path);
@@ -33,11 +28,7 @@ async function readProfile(path) {
   return { report, digest: sha256(bytes) };
 }
 
-async function summarizePacked(input, output) {
-  if (!input || !output)
-    throw Error(
-      "Usage: node results.mjs --packed <completed profile JSON> <new JSON file>",
-    );
+async function summarizePacked(input) {
   const { report, digest } = await readProfile(input);
   assert.equal(report.mode, "PACKED");
   assert.equal(report.status, "COMPLETE");
@@ -57,19 +48,10 @@ async function summarizePacked(input, output) {
       },
     ]),
   );
-  const path = resolve(output);
-  await publishComparisonFile(
-    dirname(path),
-    basename(path),
-    JSON.stringify({
-      ...report,
-      profileInputSha256: digest,
-      rows,
-    }) + "\n",
-  );
+  return { ...report, profileInputSha256: digest, rows };
 }
 
-function cpuSummary(profile) {
+export function cpuSummary(profile) {
   const { iterations, ...stats } = profile;
   assert.equal(
     Object.values(stats.families).reduce((a, b) => a + b, 0),
@@ -104,9 +86,7 @@ function cpuSummary(profile) {
   };
 }
 
-async function summarizeSource(input, output) {
-  if (!input || !output)
-    throw Error("Usage: node results.mjs <run directory> <new JSON file>");
+async function summarizeSource(input) {
   const read = (name) => readProfile(join(input, name + ".json"));
   const [
     { report: cpu, digest: cpuSha256 },
@@ -278,10 +258,5 @@ async function summarizeSource(input, output) {
     },
     cases,
   };
-  const formatted = await format(
-    JSON.stringify(evidence),
-    await jsonFormatOptions(),
-  );
-  assert.deepEqual(JSON.parse(formatted), evidence);
-  await writeFile(output, formatted, { flag: "wx" });
+  return evidence;
 }

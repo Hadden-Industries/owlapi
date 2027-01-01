@@ -344,12 +344,14 @@ const readers = performanceModules(
   "batch-reader",
   "block-reader",
   "preserve-reader",
+  "profile-reader",
 );
 const measurement = [
   ...performanceModules(
     "plan",
     "campaign-plan",
     "parser-plan",
+    "profile-selection",
     "batch-plan",
     "native-trial",
     "runner",

@@ -1,5 +1,7 @@
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { profileTrace } from "./records.mjs";
+import { validateJavaSettings } from "../owlapi-reference/comparison-java-observation.mjs";
+import { assertComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 
 function requireEvidence(ok) {
   if (!ok) throw Error("Invalid private profile evidence");
@@ -108,9 +110,45 @@ function loadObservation(definition, report, files) {
         report.repetitionPolicy,
       ),
   );
+  if (Object.hasOwn(report, "baseline")) {
+    const { baseline } = report;
+    fields(baseline, ["caseId", "executionId", "warmMs", "axioms", "commit"]);
+    requireEvidence(
+      digest(baseline.caseId) &&
+        digest(baseline.executionId) &&
+        typeof baseline.commit === "string" &&
+        /^[a-f0-9]{40}$/u.test(baseline.commit) &&
+        duration(baseline.warmMs) &&
+        baseline.warmMs > 0 &&
+        baseline.axioms === report.axioms,
+    );
+    shared.push("baseline");
+  }
   checkAttribution(report);
   const { totalSamples, windowsMs, gcPauseMs, iterations, control } = report;
   if (method === "jfr-method-trace") {
+    // Historical standalone traces predate the joined baseline and JVM receipt.
+    // A current baseline cannot be used to replay a trace without that proof.
+    requireEvidence(
+      Object.hasOwn(report, "baseline") ===
+        Object.hasOwn(report, "comparisonMemory"),
+    );
+    if (Object.hasOwn(report, "comparisonMemory")) {
+      const { mode, protocol, limits } = assertComparisonMemory(
+        report.comparisonMemory,
+      );
+      requireEvidence(
+        mode === "diagnostic" &&
+          protocol === "ontology" &&
+          limits.windowsJobMiB === 4096 &&
+          limits.nodeHeapMiB === 2048 &&
+          limits.javaHeapMiB === 2048 &&
+          limits.javaInitialHeapMiB === null &&
+          limits.javaCollector === null,
+      );
+      validateJavaSettings(report.jvm, { javaHeapMiB: limits.javaHeapMiB });
+      shared.push("comparisonMemory", "jvm");
+    }
     fields(report, [...shared, "windowsMs", "gcPauseMs"]);
     requireEvidence(
       Array.isArray(windowsMs) &&
@@ -152,6 +190,7 @@ function loadObservation(definition, report, files) {
       "repetitionPolicy",
       "axioms",
       "control",
+      "baseline",
     ])
       delete expected[key];
     const closure = {

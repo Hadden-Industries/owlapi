@@ -1,7 +1,7 @@
 /** Local performance command. Only the CLI adapter prints output or selects process exit status. */
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { createInterface } from "node:readline";
@@ -56,6 +56,19 @@ const batchOptions = {
 };
 
 const commands = {
+  profile: {
+    directory: scalar,
+    cache: scalar,
+    part: scalar,
+    webvowl: scalar,
+    jdk: scalar,
+    only: scalar,
+    consumer: scalar,
+    samples: scalar,
+    "iceo-witness-output-mib": scalar,
+    prepare: flag,
+    read: repeated,
+  },
   list: { directory: scalar },
   measure: {
     ...selection,
@@ -87,7 +100,7 @@ const commands = {
 /** Preserve package order across mixed coordinate types. */
 function argumentsFor(command, args) {
   if (!Object.hasOwn(commands, command))
-    throw Error("Expected measure or list, schedule or compare");
+    throw Error("Expected measure or list, schedule or compare, or profile");
   const options = commands[command];
   const { tokens, values, positionals } = parseArgs({
     args,
@@ -222,26 +235,77 @@ async function withMeasurementScratch(operation) {
   }
 }
 
-// Internal migration adapter. No public selector until writer cutover.
-export async function measureProfile(options, directory, lockPath) {
+async function readProfile(directory, id) {
+  const record = await localRun(directory, id);
+  const { profileView } = await import("./profile-reader.mjs");
+  return profileView(directory, record);
+}
+
+// The internal single-request adapter and public selector share host admission,
+// recovery and one fresh scratch directory and guarded Job per diagnostic.
+async function withProfiles(directory, lockPath, operation, prompt) {
   if (!isAbsolute(directory)) throw Error("Expected absolute run directory");
   const { measurementMethod } = await import("./plan.mjs");
   const method = await measurementMethod();
   const runner = await import("./runner.mjs");
   runner.requireMeasurementHost();
-  return withComparisonHostLock(async () => {
-    await recoverRuns(directory, (path) =>
-      console.error("Unverified incomplete opening: " + path),
-    );
-    return withMeasurementScratch((scratch) =>
-      runner.measurePreparedProfile(options, method, {
-        scratch,
-        directory,
-        lockPath,
-        prompt: retryPrompt(),
-      }),
-    );
-  }, lockPath);
+  return withRunDirectory(directory, lockPath, () =>
+    operation(method.code, (options) =>
+      withMeasurementScratch((scratch) =>
+        runner.measurePreparedProfile(options, method, {
+          scratch,
+          directory,
+          lockPath,
+          prompt,
+        }),
+      ),
+    ),
+  );
+}
+
+export function measureProfile(options, directory, lockPath) {
+  return withProfiles(directory, lockPath, (_, measure) => measure(options));
+}
+
+// A sequence of independent diagnostics. Never infer a pair from request order.
+async function profileCommand(values, directory, lockPath, prompt) {
+  if (!isAbsolute(directory)) throw Error("Expected absolute run directory");
+  if (values.read) {
+    if (
+      Object.keys(values).some((key) => key !== "directory" && key !== "read")
+    )
+      throw Error("Cannot combine profile reading and measurement");
+    const views = [];
+    for (const id of values.read) views.push(await readProfile(directory, id));
+    return views;
+  }
+  const { profileOptions, profileRequests } =
+    await import("./profile-selection.mjs");
+  const options = profileOptions(values);
+  return withProfiles(
+    directory,
+    lockPath,
+    async (commit, measure) => {
+      const requests = await profileRequests(values, commit, options);
+      const results = [];
+      for (const request of requests) {
+        const path = await measure(request);
+        const id = basename(path, ".jsonl");
+        const { run, sha256, observation } = await readProfile(directory, id);
+        results.push({
+          run,
+          sha256,
+          fixture: request.fixture,
+          source: request.source,
+          method: request.method,
+          profile: request.profile,
+          trace: observation.trace,
+        });
+      }
+      return results;
+    },
+    prompt,
+  );
 }
 
 /** A compatibility invocation selects exactly one existing checkout program. */
@@ -323,6 +387,8 @@ export async function performanceCommand(
       prompt,
     });
   }
+  if (command === "profile")
+    return profileCommand(values, directory, lockPath, prompt);
   if (command === "compare") return savedComparison(parsed, directory);
   if (command === "schedule")
     return runSchedule(

@@ -208,7 +208,6 @@ test("the preload hooks the separately installed public manager and its executed
       closureMaxOutputBytes: witnessOutputBytes,
     });
     const raw = join(directory, "raw-profile.json");
-    const summary = join(directory, "summary.json");
     const files = { "test-input": sha256(text) };
     const report = JSON.stringify({
       mode: "PACKED",
@@ -218,14 +217,8 @@ test("the preload hooks the separately installed public manager and its executed
       rows: { "test-turtle": { engines: { javascript: profile } } },
     });
     await writeFile(raw, report);
-    const summarized = await executeComparisonProcess(process.execPath, [
-      fileURLToPath(new URL("./results.mjs", import.meta.url)),
-      "--packed",
-      raw,
-      summary,
-    ]);
-    assert.equal(summarized.exitCode, 0, summarized.stderr);
-    const parsed = JSON.parse(await readFile(summary, "utf8"));
+    const { archivedProfile } = await import("./results.mjs");
+    const parsed = await archivedProfile(raw, true);
     expect(parsed.profileInputSha256).toBe(sha256(report));
     expect(
       parsed.rows["test-turtle"].engines.javascript.iterations[0],

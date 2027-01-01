@@ -8,18 +8,78 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import {
   comparisonIdentity,
   sha256,
 } from "../owlapi-reference/comparison-evidence.mjs";
-import { readRun, recoverRuns } from "./records.mjs";
+import * as child from "node:child_process";
+import * as tools from "../../scripts/java-toolchain.mjs";
+import * as fixtures from "../owlapi-reference/comparison-fixtures.mjs";
+
+let fault, root, graph, run;
+// Keep the release lock, native request writer, launcher and result verifier.
+// Substitute the external JDK, Maven files and historical Git qualification.
+const jdk = { version: "25", vendor: "fixture", runtime: "25+1" };
+const javaVmName = "OpenJDK 64-Bit Server VM";
+const javaProcess = jest.fn();
+const jfrCases = [
+  "original",
+  "replace-jfr",
+  "unexpected-xms",
+  "stale-execution",
+];
+jest.unstable_mockModule("node:child_process", () => ({
+  ...child,
+  spawn() {
+    throw Error("Unexpected native sampler or Job");
+  },
+  spawnSync() {
+    throw Error("Unexpected native tool");
+  },
+  execFile(file, ...args) {
+    if (jfrCases.includes(fault)) return javaProcess(file, ...args);
+    expect(file).toBe(process.execPath);
+    expect(args[0][1]).toMatch(/webvowl-profile\.mjs$/u);
+    expect(args[1].cwd).toBe(graph.consumerDirectory);
+    return child.execFile(file, ...args);
+  },
+}));
+jest.unstable_mockModule("../../scripts/java-toolchain.mjs", () => ({
+  ...tools,
+  observeSelectedJavaJdk(home) {
+    expect(home).toBe(join(root, "jdk"));
+    return { javaPath: join(home, "bin/java.exe"), identity: jdk, javaVmName };
+  },
+}));
+jest.unstable_mockModule("../owlapi-reference/comparison-fixtures.mjs", () => ({
+  ...fixtures,
+  verifyPinnedFile(path, pin) {
+    if (!path.endsWith(".jar")) return fixtures.verifyPinnedFile(path, pin);
+    expect(path).toBe(join(root, "maven", pin.id));
+    return true;
+  },
+}));
+jest.unstable_mockModule(
+  "../owlapi-reference/validate-released-oracle.mjs",
+  () => ({ validateReleasedOracle: jest.fn() }),
+);
+jest.unstable_mockModule(
+  "../owlapi-reference/run-import-closure-contract.mjs",
+  () => ({
+    compileOntologyReferenceOracles: (_, compiledOracleDirectory) => ({
+      compiledOracleDirectory,
+    }),
+  }),
+);
+const { oracleLockPath, oracleVersion } =
+  await import("../owlapi-reference/comparison-oracle.mjs");
+const { readRun, recoverRuns } = await import("./records.mjs");
 
 // Exercise the lock and one-use grant with a native observation fixture.
 // No real Job, repository checkout, installed dependency or external service.
 const windows = process.platform === "win32" ? test : test.skip;
 const job = await import("../owlapi-reference/comparison-job.mjs");
-let fault, root, graph, run;
 jest.unstable_mockModule("./process-qos.mjs", () => ({
   observeProcessQos: () => "power-throttling-control/state=0/0",
 }));
@@ -102,6 +162,8 @@ jest.unstable_mockModule("../owlapi-reference/comparison-job.mjs", () => ({
     await runInstalledSchedule(request, environment, grant, (result) => {
       prepared = JSON.parse(JSON.stringify(result));
     });
+    if (fault === "replace-jfr")
+      writeFileSync(join(root, run + ".profile", "profile.jfr"), "other");
     if (fault === "substitution")
       writeFileSync(join(root, run + ".profile", "report.json"), "{}");
     if (fault === "binding")
@@ -110,7 +172,7 @@ jest.unstable_mockModule("../owlapi-reference/comparison-job.mjs", () => ({
     return prepared;
   },
 }));
-const { measureProfile } = await import("./cli.mjs");
+const { measureProfile, performanceCommand } = await import("./cli.mjs");
 const { reopenProfile } = await import("./profile-owner.mjs");
 
 function fixture(web) {
@@ -213,6 +275,11 @@ windows(
     });
     await reopenProfile(root, record);
     expect(readFileSync(path, "utf8")).not.toContain("application.json");
+    const read = () =>
+      performanceCommand(["profile", "--directory", root, "--read", run]);
+    expect((await read())[0].observation).toEqual(worker.phases[0]);
+    writeFileSync(join(root, run + ".profile", "report.json.binding"), "{}");
+    await expect(read()).rejects.toThrow("Application receipt mismatch");
   },
 );
 windows.each(["substitution", "binding", "interrupt", "chooser", "guard"])(
@@ -321,6 +388,14 @@ windows(
         source: "signed-source",
         commit: "a".repeat(40),
         runCount: 1,
+        samples: 1,
+        baseline: {
+          caseId: sha256("case"),
+          executionId: sha256("execution"),
+          warmMs: 42,
+          axioms: 1,
+          commit: "a".repeat(40),
+        },
         profile: "normative-v1",
         fixture: "cgmes-range-less",
         cache: join(root, "cache"),
@@ -339,5 +414,328 @@ windows(
         executionId: comparisonIdentity(worker.binding),
       });
     await reopenProfile(root, record);
+    const [view] = await performanceCommand([
+      "profile",
+      "--directory",
+      root,
+      "--read",
+      run,
+    ]);
+    expect(view.observation).toEqual(worker.phases[0]);
+    expect(view.attribution.baseline.warmMs).toBe(42);
+    expect(launches).toHaveLength(2);
+  },
+);
+
+function javaRequest(arg, name) {
+  const folder = join(root, run + ".profile");
+  expect(arg).toBe("@" + join(folder, name + "-java.args"));
+  const args = readFileSync(arg.slice(1), "utf8")
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  const request = join(folder, name + "-request.json");
+  expect(args.slice(-3)).toEqual([
+    "RunOntologyComparisonCase",
+    request,
+    join(folder, name + "-result.pending"),
+  ]);
+  expect(args.filter((arg) => /^-X(?:ms|mx|X:[+-]Use.*GC)/u.test(arg))).toEqual(
+    ["-Xmx2048m"],
+  );
+  const cp = args[args.indexOf("-cp") + 1].split(delimiter);
+  const { orderedExecutionClasspath } = JSON.parse(
+    readFileSync(oracleLockPath),
+  );
+  expect(cp.slice(1)).toEqual(
+    orderedExecutionClasspath.map((id) => join(root, "maven", id)),
+  );
+  return JSON.parse(readFileSync(request));
+}
+
+function nativeReply({ schemaVersion, caseId, executionId }) {
+  const ids = { schemaVersion, caseId, executionId };
+  const documentIRI = "https://owlapi.example.test/comparison/cgmes.rdf";
+  const identity = {
+    ontologyIRI: "urn:owlapi:cgmes:witness",
+    versionIRI: null,
+  };
+  const bytes = Buffer.from(
+    JSON.stringify({
+      ...ids,
+      oracleVersion,
+      networkAttempts: 0,
+      effectiveSettings: {
+        documentIRI,
+        syntax: "rdfxml",
+        format: "RDFXMLDocumentFormat",
+        strict: false,
+        loadAnnotationAxioms: true,
+        missingImports: "THROW_EXCEPTION",
+      },
+      xmlSettings: {
+        "jdk.xml.entityExpansionLimit": null,
+        "jdk.xml.totalEntitySizeLimit": null,
+        "jdk.xml.maxGeneralEntitySizeLimit": null,
+        "jdk.xml.maxParameterEntitySizeLimit": null,
+        "javax.xml.accessExternalDTD": "",
+        "javax.xml.accessExternalSchema": "",
+      },
+      javaLoad: {
+        status: "completed",
+        ontology: {
+          identity,
+          counts: { axioms: 3 },
+          imports: [],
+          closure: [identity],
+        },
+      },
+      nativeMembers: [
+        {
+          ...identity,
+          documentIRI,
+          axioms: 3,
+          directImports: 0,
+          declarations: [],
+          modelSha256: sha256("fixture-model"),
+        },
+      ],
+      importRequests: {},
+      structure: { status: "not-requested" },
+    }),
+  );
+  writeFileSync(join(root, run + ".profile", "native-result.pending"), bytes, {
+    flag: "wx",
+  });
+  return JSON.stringify({
+    ...ids,
+    stage: "native-comparison",
+    byteLength: bytes.length,
+    sha256: sha256(bytes),
+  });
+}
+
+windows.each(jfrCases)(
+  "guarded JFR profile binds native precheck and recording (%s)",
+  async (mode) => {
+    fault = mode;
+    const javaHome = join(root, "jdk");
+    const java = join(javaHome, "bin/java.exe");
+    const recording = Buffer.from([70, 76, 82, 0, 255]);
+    let precheck, captured;
+    javaProcess.mockReset().mockImplementationOnce((file, args, _, reply) => {
+      expect(file).toBe(java);
+      expect(args).toHaveLength(1);
+      precheck = javaRequest(args[0], "native");
+      expect(precheck).toMatchObject({
+        nativeLoadWitness: true,
+        compareStructure: false,
+        sourceTransport: "file-stream",
+        imports: [],
+        document: {
+          documentIRI: "https://owlapi.example.test/comparison/cgmes.rdf",
+          syntax: "rdfxml",
+        },
+      });
+      expect(precheck).not.toHaveProperty("performance");
+      reply(null, nativeReply(precheck), "");
+    });
+    sampler.mockReset().mockImplementation((command, ids, kind, timeout) => {
+      const folder = join(root, run + ".profile");
+      const settings = join(folder, "load.jfc");
+      expect([kind, timeout]).toEqual(["warm", 128000]);
+      expect(command.file).toBe(java);
+      expect(command.options).not.toHaveProperty("timeout");
+      expect(command.args).toEqual([
+        "-Xlog:jfr+startup=off",
+        "-XX:FlightRecorderOptions=stackdepth=128",
+        "-XX:StartFlightRecording=settings=" +
+          settings +
+          ",filename=" +
+          join(folder, "profile.jfr") +
+          ",dumponexit=true",
+        expect.any(String),
+      ]);
+      expect(readFileSync(settings, "utf8")).toContain(
+        "OWLOntologyManagerImpl::loadOntologyFromOntologyDocument",
+      );
+      const request = javaRequest(command.args.at(-1), "profile");
+      expect(request).toMatchObject({
+        caseId: precheck.caseId,
+        executionId: precheck.executionId,
+        document: precheck.document,
+        sourceTransport: "file-stream",
+        compareStructure: true,
+      });
+      expect(request.performance).toEqual({
+        mode: "warm",
+        sampleId: "profile",
+        warmups: 2,
+        repetitions: 2,
+        coldSamples: 3,
+      });
+      captured = ids;
+      expect(request.javaObservation).toBe(true);
+      expect(request.javaRecording).toBe("load-profile");
+      const pid = 1234;
+      const options = ["-Xmx2048m"];
+      if (mode === "unexpected-xms") options.push("-Xms128m");
+      writeFileSync(
+        join(folder, "profile-request.json." + pid + ".jvm.json"),
+        JSON.stringify({
+          ...ids,
+          ...(mode === "stale-execution" && {
+            executionId: sha256("other-run"),
+          }),
+          pid,
+          ...jdk,
+          javaVmName,
+          vmVersion: jdk.runtime,
+          options,
+          maxHeapBytes: 2048 * 1024 ** 2,
+          runtimeMaxBytes: 2048 * 1024 ** 2,
+          initialHeapBytes: 128 * 1024 ** 2,
+          collector: "G1",
+          regionBytes: 1024 ** 2,
+          disableExplicitGC: false,
+          explicitGCInvokesConcurrent: false,
+        }),
+        { flag: "wx" },
+      );
+      command.onWorkerClose(pid);
+      writeFileSync(join(folder, "profile.jfr"), recording, { flag: "wx" });
+      return {
+        status: "completed",
+        networkAttempts: 0,
+        wallNanos: [9000000, 8000000],
+        axioms: 3,
+      };
+    });
+    javaProcess.mockImplementationOnce((file, args, options, reply) => {
+      const folder = join(root, run + ".profile");
+      expect(file).toBe(java);
+      expect(options.cwd).toBe(folder);
+      expect(args).toEqual([
+        "-Xmx256m",
+        expect.stringMatching(/ReadLoadRecording\.java$/u),
+        join(folder, "profile.jfr"),
+        "2",
+        "2",
+      ]);
+      expect(readFileSync(args[2])).toEqual(recording);
+      reply(
+        null,
+        "window\t1250000\nwindow\t2500000\npause\t500000\nfamilies\t4\tload\ntotal\t4\n",
+        "",
+      );
+    });
+    const result = measureProfile(
+      {
+        method: "jfr-method-trace",
+        source: "java-release",
+        samples: 2,
+        baseline: {
+          caseId: sha256("case"),
+          executionId: sha256("execution"),
+          warmMs: 42,
+          axioms: 3,
+          commit: "a".repeat(40),
+        },
+        javaHome,
+        mavenDirectory: join(root, "maven"),
+        runCount: 2,
+        fixture: "cgmes-range-less",
+        cache: join(root, "cache"),
+      },
+      root,
+      join(root, "host.sqlite"),
+    );
+    if (mode !== "original") {
+      await expect(result).rejects.toThrow(
+        mode === "replace-jfr"
+          ? "Private trace mismatch"
+          : "Invalid comparison JVM observation",
+      );
+      expect(readdirSync(root)).toContain(run + ".partial.jsonl");
+      expect(readdirSync(root)).not.toContain(run + ".jsonl");
+      return;
+    }
+    const record = await readRun(await result);
+    expect(javaProcess).toHaveBeenCalledTimes(2);
+    expect(sampler).toHaveBeenCalledTimes(1);
+    const [worker] = record.workers;
+    const [subject] = record.plan.packages;
+    expect(subject).toMatchObject({
+      source: "java-release",
+      jars: 64,
+      lockSha256: sha256(readFileSync(oracleLockPath)),
+      jdkSha256: comparisonIdentity(jdk),
+    });
+    expect(worker.binding).toEqual({
+      run,
+      program: comparisonIdentity(record.cases[0]),
+      subject: comparisonIdentity(subject),
+      orderedIdentity: subject.orderedIdentity,
+      maxHeapMiB: 2048,
+      jdkSha256: subject.jdkSha256,
+    });
+    expect(captured).toEqual({
+      caseId: worker.binding.program,
+      executionId: comparisonIdentity(worker.binding),
+      sampleId: "profile",
+    });
+    expect(record.cases[0].definition).toMatchObject({
+      clock: "jfr-duration",
+      releaseEligible: false,
+    });
+    expect(worker.status).toBe("completed");
+    expect(worker.phases).toMatchObject([
+      {
+        samples: [{ windowMs: 1.25 }, { windowMs: 2.5 }],
+        gcPauseMs: 0.5,
+        totalSamples: 4,
+        axioms: 3,
+        trace: { purpose: "jfr-method-trace" },
+      },
+    ]);
+    const folder = join(root, run + ".profile");
+    expect(readFileSync(join(folder, "profile.jfr"))).toEqual(recording);
+    const report = JSON.parse(readFileSync(join(folder, "report.json")));
+    expect(report).toMatchObject({
+      comparisonMemory: {
+        mode: "diagnostic",
+        envelopeName: null,
+        limits: {
+          javaHeapMiB: 2048,
+          javaInitialHeapMiB: null,
+          javaCollector: null,
+        },
+      },
+      jvm: {
+        collector: "G1",
+        initialHeapBytes: 128 * 1024 ** 2,
+        maxHeapBytes: 2048 * 1024 ** 2,
+      },
+      families: { load: 4 },
+      windowsMs: [1.25, 2.5],
+    });
+    await reopenProfile(root, record);
+    const [view] = await performanceCommand([
+      "profile",
+      "--directory",
+      root,
+      "--read",
+      run,
+    ]);
+    expect(view.attribution.comparisonMemory).toEqual(report.comparisonMemory);
+    expect(view.attribution.jvm).toEqual(report.jvm);
+    expect(JSON.stringify(view)).not.toContain("profile-request.json");
+    expect(view.attribution.jvm).not.toHaveProperty("pid");
+    expect(view.attribution.jvm).not.toHaveProperty("options");
+    report.jvm.initialHeapBytes *= 2;
+    writeFileSync(join(folder, "report.json"), JSON.stringify(report));
+    await expect(
+      performanceCommand(["profile", "--directory", root, "--read", run]),
+    ).rejects.toThrow("Private trace mismatch");
+    expect(javaProcess).toHaveBeenCalledTimes(2);
   },
 );

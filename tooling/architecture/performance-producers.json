@@ -1621,35 +1621,38 @@
       "id": "profile-trial",
       "role": "shared",
       "paths": [
+        "util/performance/cli.mjs",
+        "util/performance/profile-selection.mjs",
+        "util/owlapi-reference/profiling/profile-inputs.mjs",
         "util/performance/profile-owner.mjs",
         "util/performance/profile-trial.mjs",
         "util/performance/profile-observation.mjs"
       ],
-      "callers": "Internal measureProfile via the standard Job and standalone runner before cutover",
+      "callers": "performance profile via the standard Job and standalone runner",
       "subject": "Released Java, installed JS, signed source or locked WebVOWL workspace",
       "operation": "Bind validated profile samples and retained private attachments to one admitted worker",
       "metrics": "JFR windows and pauses in ms, V8 stages and application opens or recovery in ms, CPU microseconds, bytes and counts",
       "output": "Standalone v3 diagnostic worker and private trace receipt",
-      "readers": "Shared run validator and private trace verifier",
+      "readers": "Shared run validator and performance profile --read",
       "replacement": "Common standalone lifecycle and native profile observations",
       "parity": "profile-controller.test.mjs, profile-owner.test.mjs, profile-trial.test.mjs, profile-observation.test.mjs and records.test.mjs check units, provenance, refusal, interruption and sealed trace replay.",
       "retirement": "Keep the shared path while specialist evidence is required."
     },
     {
       "id": "profile-controller",
-      "role": "producer",
+      "role": "delegate",
       "paths": [
         "util/owlapi-reference/profiling/ontology-loads.mjs"
       ],
-      "callers": "Node ontology-loads.mjs with source or --consumer",
-      "subject": "Explicit checkout or prepared package and source-mode Java and WebVOWL inputs",
-      "operation": "Bind offline load or application profile to measured identity",
-      "metrics": "CPU samples, windows ms and bytes",
-      "output": "Profile JSON",
-      "readers": "profiling/results.mjs",
-      "replacement": "Common workload and typed attachments",
-      "parity": "Check source identity, input pins and paired reference model.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "callers": "Legacy Node ontology-loads.mjs invocation",
+      "subject": "Forwarded profile arguments",
+      "operation": "Delegate to performance profile",
+      "metrics": "No clock",
+      "output": "Command exit and output",
+      "readers": "Local maintainers",
+      "replacement": "performance profile",
+      "parity": "installed-hooks.test.js checks witness refusal through the legacy caller.",
+      "retirement": "Remove after caller migration by SLICE-158."
     },
     {
       "id": "profile-worker",
@@ -1657,15 +1660,15 @@
       "paths": [
         "util/owlapi-reference/profiling/profile-load-worker.mjs"
       ],
-      "callers": "ontology-loads and profile-owner via profileLoad",
-      "subject": "Explicit checkout or prepared package or Java",
+      "callers": "profile-owner via profileLoad",
+      "subject": "Signed source, prepared package or released Java",
       "operation": "Use measureComparisonWorker for the warm profile and separate JS control, then reduce native recordings",
       "metrics": "Sample counts and windows ms",
       "output": "Engine profile",
-      "readers": "ontology-loads.mjs and profile-owner.mjs",
+      "readers": "profile-owner.mjs",
       "replacement": "Keep the shared worker boundary and bind private recordings to typed attachments.",
       "parity": "Match warmups, window counts and missing recording refusal.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Retain the shared worker while native profiles are supported."
     },
     {
       "id": "profile-stages",
@@ -1675,7 +1678,7 @@
         "util/owlapi-reference/profiling/profile-witness.mjs"
       ],
       "callers": "profileLoad Node child",
-      "subject": "Explicit checkout or prepared package",
+      "subject": "Signed source or prepared package",
       "operation": "Instrument per-document phases and GC overlap, then hash the final closure with the installed writer under the catalogue allowance",
       "metrics": "performance.now ms and RSS bytes",
       "output": "Stage observations",
@@ -1688,19 +1691,18 @@
       "id": "profile-webvowl",
       "role": "producer",
       "paths": [
-        "util/owlapi-reference/profiling/webvowl-open.mjs",
         "util/owlapi-reference/profiling/webvowl-profile.mjs",
         "util/owlapi-reference/profiling/webvowl-operations.mjs"
       ],
-      "callers": "ontology-loads application child and guarded profile-owner child",
+      "callers": "Guarded profile-owner child",
       "subject": "WebVOWL checkout and selected JS",
       "operation": "Open through canonical VOWL operation and inspect preview",
       "metrics": "performance.now ms and CPU samples",
       "output": "Application profile",
-      "readers": "ontology-loads.mjs and profile-owner.mjs",
+      "readers": "profile-owner.mjs",
       "replacement": "Application workload attachment",
       "parity": "Keep preview and total clocks distinct. Preserve timeout.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Retain the guarded application workload only."
     },
     {
       "id": "profile-v8",
@@ -1738,33 +1740,35 @@
       "id": "profile-summary",
       "role": "shared",
       "paths": [
+        "util/performance/profile-reader.mjs",
         "util/owlapi-reference/profiling/results.mjs"
       ],
-      "callers": "Node results.mjs source or --packed",
-      "subject": "Completed profiles",
-      "operation": "Join original trials and reduce CPU observations",
+      "callers": "performance profile --read",
+      "subject": "Sealed standalone v3 diagnostic and matching originals",
+      "operation": "Recheck the application receipt and native traces, then project the sealed worker and CPU observations",
       "metrics": "Sample counts and ms",
-      "output": "Summary JSON",
+      "output": "Local JSON view",
       "readers": "Profile study maintainers",
       "replacement": "Common calculations and typed projection",
-      "parity": "Reject mismatched profile pins and warmups.",
+      "parity": "profile-controller.test.mjs checks application receipt substitution and stage replay without launching another worker.",
       "retirement": "Keep one owner while referenced. Remove duplicates after parity."
     },
     {
       "id": "profile-archive",
       "role": "historical",
       "paths": [
+        "util/owlapi-reference/profiling/results.mjs",
         "docs/performance/ontology-load-and-webvowl-worker-profiles.json",
         "docs/performance/ontology-load-optimization-studies.md"
       ],
-      "callers": "Study links",
+      "callers": "Study links and archivedProfile for earlier source and packed JSON",
       "subject": "Captured profile data",
       "operation": "Read prior observations",
       "metrics": "Stored samples and ms",
       "output": "Study evidence",
       "readers": "Optimization study readers",
       "replacement": "Read-only versioned replay.",
-      "parity": "Resolve Git revision without a profiling run.",
+      "parity": "installed-hooks.test.js verifies archived packed CPU and stage observations without writing a summary.",
       "retirement": "Remove tracked profile after links point to original Git revision. Fold index into guide."
     },
     {
