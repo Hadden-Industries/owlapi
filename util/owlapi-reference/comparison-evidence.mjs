@@ -47,8 +47,6 @@ const measuredInputs = [
   "docs/performance/java-js-memory-budgets.json",
   "docs/performance/ontology-benchmark-fixtures.json",
   "docs/performance/parser-benchmark-policy.json",
-  "docs/performance/readings/run-1.schema.json",
-  "docs/performance/readings/run-2.schema.json",
   "docs/performance/readings/run-3.schema.json",
   "docs/release/owl-contract-sources.json",
   "docs/release/support-designation.json",

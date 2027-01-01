@@ -19,7 +19,7 @@ import {
 } from "./parser-contract.mjs";
 import { projectRuns, replayProjection } from "./projection.mjs";
 import { comparisonTable } from "./campaign-cli.mjs";
-import { controlsV2, correctionPositions, pairedRounds } from "./pairing.mjs";
+import { correctionPositions, pairedRounds } from "./pairing.mjs";
 import {
   capturePinDrift,
   readValidatedPreserveTrials,
@@ -480,16 +480,17 @@ function replayWorker({ plan, cases, run }, worker) {
 }
 
 it.each(["javascript", "java"])(
-  "rejects JVM settings on earlier standard %s batches",
+  "refuses unmarked standalone %s batches at creation and replay",
   async (engine) => {
-    const { header, receipt } = await batchExample(engine);
+    const { header, receipt } = await standaloneBatchExample(engine);
     replayWorker(header, receipt);
-    await expect(createRun(directory, header)).rejects.toThrow(
-      /Historical grouped plans/,
-    );
-    expect(() =>
-      replayWorker(header, { ...receipt, jvm: observedJvm }),
-    ).toThrow(/worker JVM/);
+    if (engine === "javascript")
+      expect(() =>
+        replayWorker(header, { ...receipt, jvm: observedJvm }),
+      ).toThrow(/worker JVM/);
+    delete header.plan.jvmProof;
+    await expect(createRun(directory, header)).rejects.toThrow(/jvmProof/);
+    expect(() => replayWorker(header, receipt)).toThrow(/jvmProof/);
   },
 );
 
@@ -587,8 +588,6 @@ it("checks each grouped cold launch against its own effective maximum", async ()
 
 it("keeps settings off adverse Java loads and requires them on success", async () => {
   const { schedule, rows, dispatch } = await comparisonExample(true);
-  schedule.envelope = "comparisonJob";
-  schedule.comparisonMemory = diagnosticMemory("ontology");
   const header = blockHeaders(schedule, rows, dispatch)[2];
   const turns = blockDispatch(schedule, rows);
   const { n, slot } = turns.find((turn) => turn.role === "java");
@@ -618,11 +617,9 @@ it("keeps settings off adverse Java loads and requires them on success", async (
 
 it("binds isolated JVM settings to the reopened originals in launch order", async () => {
   const header = await isolatedExample("java");
-  const limited = { ...header.plan, rules: { maxRunBytes: 2 * 4096 } };
+  const limited = { ...header.plan, rules: { maxRunBytes: 2 * (4096 + 256) } };
   expect(isolatedDispatch(limited, header.cases)).toHaveLength(2);
-  header.plan.envelope = "comparisonJob";
-  header.plan.comparisonMemory = diagnosticMemory("isolated");
-  limited.comparisonMemory = header.plan.comparisonMemory;
+  limited.rules.maxRunBytes--;
   expect(() => isolatedDispatch(limited, header.cases)).toThrow(/size limit/);
   const file = await createRun(directory, header);
   const originals = [0, 1].map((i) => ({
@@ -646,6 +643,7 @@ it("enforces named JVM startup heap and collector without requiring proof on a f
   const { resolveComparisonMemory } =
     await import("../owlapi-reference/comparison-envelopes.mjs");
   const header = await isolatedExample("java");
+  header.plan.envelope = "standard";
   header.plan.comparisonMemory = await resolveComparisonMemory(
     { loadOnly: true },
     { envelopeName: "standard" },
@@ -1198,9 +1196,7 @@ describe.each(["javascript", "java"])("%s native API batches", (engine) => {
     };
     const old = structuredClone(header);
     delete old.plan.jvmProof;
-    await expect(createRun(directory, old)).rejects.toThrow(
-      /Historical grouped plans/,
-    );
+    await expect(createRun(directory, old)).rejects.toThrow(/jvmProof/);
     const file = await createRun(directory, header);
     const slots = [...batchMemoryDispatch(header)];
     expect(slots.map(({ slot }) => slot)).toEqual(
@@ -1562,7 +1558,7 @@ test("rejects altered translation shape, sampler and unrequested proofs", async 
   await expect(file.append(receipt)).rejects.toThrow(/clock/);
 });
 
-test("owner completion cannot promote parser or legacy prefixes", async () => {
+test("owner completion cannot promote parser or standalone load prefixes", async () => {
   const { header, receipt } = await parserExample();
   const file = await createRun(directory, header);
   await file.append(receipt);
@@ -1582,12 +1578,12 @@ test("owner completion cannot promote parser or legacy prefixes", async () => {
   const [path] = await recoverRuns(directory);
   expect((await readRun(path)).end.state).toBe("interrupted");
   expect(commit).toThrow(/already exists/);
-  const legacy = await createRun(directory, {
+  const load = await createRun(directory, {
     plan,
     cases,
     run: { ...run, run: newRunId() },
   });
-  expect(() => legacy.handoff()).toThrow(/block prefix/);
+  expect(() => load.handoff()).toThrow(/block prefix/);
 });
 
 test("one parser dispatch survives owner verification and exact replay", async () => {
@@ -2436,15 +2432,13 @@ it.each(["document", "import"])(
   },
 );
 
-it.each([1, 2, 3])(
-  "binds the literal schema bytes for v%i when a fresh process loads its validator",
-  async (version) => {
-    const program = `
+it("binds the literal current schema bytes when a fresh process loads its validator", async () => {
+  const program = `
     import fs from "node:fs";
     import promises from "node:fs/promises";
     import { syncBuiltinESMExports } from "node:module";
     import { mock } from "node:test";
-    const schema = new URL("${new URL(`../../docs/performance/readings/run-${version}.schema.json`, import.meta.url)}");
+    const schema = new URL("${new URL("../../docs/performance/readings/run-3.schema.json", import.meta.url)}");
     const bytes = Buffer.concat([fs.readFileSync(schema), Buffer.from(" ")]);
     for (const [api, method] of [[fs, "readFileSync"], [promises, "readFile"]]) {
       const read = api[method];
@@ -2455,15 +2449,14 @@ it.each([1, 2, 3])(
     const { performanceHarnessIdentity } = await import("${new URL("./plan.mjs", import.meta.url)}");
     process.stdout.write(await performanceHarnessIdentity());
   `;
-    const changed = execFileSync(
-      process.execPath,
-      ["--input-type=module", "-e", program],
-      { windowsHide: true, encoding: "utf8" },
-    );
-    expect(changed).toMatch(/^[a-f0-9]{64}$/u);
-    expect(changed).not.toEqual(await planner.performanceHarnessIdentity());
-  },
-);
+  const changed = execFileSync(
+    process.execPath,
+    ["--input-type=module", "-e", program],
+    { windowsHide: true, encoding: "utf8" },
+  );
+  expect(changed).toMatch(/^[a-f0-9]{64}$/u);
+  expect(changed).not.toEqual(await planner.performanceHarnessIdentity());
+});
 
 it("refuses a deleted worker or a changed roster after loading the method", () => {
   const program = `
@@ -2510,8 +2503,6 @@ it.each([
   ".node-version",
   "benchmark-policy.json",
   "run-3.schema.json",
-  "run-1.schema.json",
-  "run-2.schema.json",
   "npm-semver.mjs",
   "release-artifacts.mjs",
   "assert-workflow-runtime.mjs",
@@ -2934,12 +2925,16 @@ it("retains failed tools alongside their two replacements and counts refusals as
   };
   await expect(writer.append(output)).rejects.toThrow(/load row/);
   const record = await readRun(await writer.seal());
-  expect(record.external).toEqual([]);
+  expect(record).not.toHaveProperty("external");
   expect(record.end).toMatchObject({ planned: 5, recorded: 7 });
 });
 
 it.each([
-  ["schema", (text) => text.replace('"schema":3', '"schema":4'), /schema/],
+  [
+    "schema",
+    (text) => text.replace('"schema":3', '"schema":4'),
+    /Unsupported run version 4.*recorded reader/,
+  ],
   [
     "standalone program schema",
     (text) => text.replace("ontology-load/1", "parser-program/1"),
@@ -3838,88 +3833,20 @@ it("keeps a failed launch without fabricating a worker interval", async () => {
   expect(replay.workers).toEqual([{ ...refused, outside: null }]);
 });
 
-// Closed v1/v2 fixture independent of the current policy and writer.
-function historicalPlan(schema) {
-  const subject = {
-    source: "npm",
-    name: "@hadden-industries/owlapi",
-    version: "0.1.0",
-    archive: digest("archive"),
-    installed: digest("installed"),
-  };
-  return {
-    t: "plan",
-    schema,
-    packages: schema === 1 ? [subject] : [subject, subject],
-    rounds: schema === 1 ? 5 : 2,
-    shares: 1,
-    seed: "123456ab",
-    envelope: "standard",
-    rules: {
-      schemaVersion: 1,
-      releaseSet: [series],
-      rounds: 10,
-      maxRounds: 30,
-      maxRunBytes: 1000000,
-      maxCampaignBytes: 1000000,
-      sweepCut: 1.1,
-      releaseLimit: 1.2,
-    },
-    code: "a".repeat(40),
-    harness: digest("harness"),
-  };
-}
-
 const rowLine = (row) => JSON.stringify(row) + "\n";
 
-// Independent LF opening and digest for historical recovery.
-function historicalOpening({ plan, cases, run }) {
-  const prefix = [plan, ...cases].map(rowLine).join("");
-  const old = { ...run, plan: digest(prefix) };
-  delete old.roster;
-  return { old, bytes: prefix + rowLine(old) };
-}
-
-it("recovers v1 external bytes and rejects an altered payload", async () => {
-  const draft = { plan: historicalPlan(1), cases, run };
-  await expect(createRun(directory, draft)).rejects.toThrow(/read-only/);
-  const { bytes } = historicalOpening(draft);
-  const output = {
-    t: "external",
-    program: "control",
-    base64: "YQ==",
-    sha256: digest("a"),
-  };
-  const path = join(directory, run.run + ".partial.jsonl");
-  const prefix = bytes + fixtureRows.map(rowLine).join("");
-  const damaged = prefix + rowLine({ ...output, base64: "Yg==" });
-  writeFileSync(path, damaged);
-  await expect(recoverRuns(directory)).rejects.toThrow(/external output/);
-  expect(readFileSync(path, "utf8")).toEqual(damaged);
-  writeFileSync(path, prefix + rowLine(output));
-  const [recovered] = await recoverRuns(directory);
-  const saved = await readRun(recovered);
-  expect(saved.external).toEqual([output]);
-  expect(saved.workers).toEqual([1, 2, 3, 4, 5].map(worker));
-  expect(saved.end.state).toBe("interrupted");
-});
-
-function campaignHeader(legacy = false) {
+function campaignHeader() {
   return {
     plan: {
-      ...(legacy
-        ? historicalPlan(2)
-        : {
-            ...plan,
-            mode: "scheduled",
-            rounds: 2,
-            packages: [plan.packages[0], plan.packages[0]],
-          }),
-      methods: legacy ? ["physical", "indexed"] : ["indexed", "physical"],
+      ...plan,
+      mode: "scheduled",
+      rounds: 2,
+      packages: [plan.packages[0], plan.packages[0]],
+      methods: ["indexed", "physical"],
     },
     cases: [
       ...[1, 2].map((n) => ({ ...cases[0], n })),
-      ...(legacy ? controlsV2 : plan.controls).map((row, i) => ({
+      ...plan.controls.map((row, i) => ({
         t: "case",
         ...row,
         n: i + 3,
@@ -3937,24 +3864,25 @@ function campaignHeader(legacy = false) {
 }
 
 it("saved policy cannot increase the scheduled replay ceiling", () => {
-  const { plan: schedule, cases: rows } = campaignHeader(true);
-  schedule.rules = { ...schedule.rules, maxRounds: Number.MAX_SAFE_INTEGER };
+  const { plan: schedule, cases: rows } = campaignHeader();
   schedule.rounds = 30;
   expect(() => planDigest(schedule, rows)).not.toThrow();
+  expect(() =>
+    planDigest(
+      {
+        ...schedule,
+        rules: { ...schedule.rules, maxRounds: Number.MAX_SAFE_INTEGER },
+      },
+      rows,
+    ),
+  ).toThrow(/policy/);
   for (const rounds of [32, Number.MAX_SAFE_INTEGER - 1])
     expect(() => planDigest({ ...schedule, rounds }, rows)).toThrow();
 });
 it("rejects a sealed interrupted campaign with excessive rounds before replay", async () => {
-  const {
-    plan: schedule,
-    cases: rows,
-    run: participant,
-  } = campaignHeader(true);
+  const { plan: schedule, cases: rows, run: participant } = campaignHeader();
   const rounds = 1_000_000_000;
-  const prefix = [
-    { ...schedule, rounds, rules: { ...schedule.rules, maxRounds: rounds } },
-    ...rows,
-  ]
+  const prefix = [{ ...schedule, rounds }, ...rows]
     .map((row) => JSON.stringify(row) + "\n")
     .join("");
   const body = JSON.stringify({ ...participant, plan: digest(prefix) }) + "\n";
@@ -3976,17 +3904,6 @@ it("rejects a sealed interrupted campaign with excessive rounds before replay", 
       "\n",
   );
   await expect(readRun(path)).rejects.toThrow(/even rounds/);
-});
-
-it("recovers a legacy partial without inventing dispatch proof", async () => {
-  const draft = campaignHeader(true);
-  await expect(createRun(directory, draft)).rejects.toThrow(/read-only/);
-  const { old, bytes } = historicalOpening(draft);
-  writeFileSync(join(directory, old.run + ".partial.jsonl"), bytes);
-  const [recovered] = await recoverRuns(directory);
-  const saved = await readRun(recovered);
-  expect(saved.run).toEqual(old);
-  expect(saved.end.state).toBe("interrupted");
 });
 
 it("sizes full campaign headers, global positions and two replacements before partitioning", async () => {
@@ -4542,8 +4459,8 @@ test.each(["parser", "javascript", "java"])(
   },
 );
 
-// Construct historical seals independently, without using a retired writer.
-function historicalProjectionFile(header, member) {
+// Construct seals independently of the current writer.
+function projectionFile(header, member) {
   const { plan, cases } = header;
   const prefix = [plan, ...cases].map(rowLine).join("");
   const body = rowLine({ ...member, plan: digest(prefix) });
@@ -4564,10 +4481,10 @@ function historicalProjectionFile(header, member) {
   return path;
 }
 
-test("historical standalone replay rejects conflicts and private text", () => {
-  const header = { plan: historicalPlan(1), cases, run };
-  const path = historicalProjectionFile(header, run);
-  const other = historicalProjectionFile(header, {
+test("standalone replay rejects conflicts and private text", () => {
+  const header = { plan, cases, run };
+  const path = projectionFile(header, run);
+  const other = projectionFile(header, {
     ...run,
     environment: { ...run.environment, cpu: "/home/private" },
   });
@@ -4577,16 +4494,16 @@ test("historical standalone replay rejects conflicts and private text", () => {
   expect(() => projectRuns([other], clearanceFixture([other]))).toThrow(
     /Private/,
   );
-  const peer = historicalProjectionFile(header, { ...run, run: newRunId() });
+  const peer = projectionFile(header, { ...run, run: newRunId() });
   const paths = [path, peer];
   expect(() => projectRuns(paths, clearanceFixture(paths))).toThrow(
     /standalone/,
   );
 });
 
-function historicalRoster(draft, padding = "") {
+function projectionRoster(draft, padding = "") {
   return draft.run.roster.map((id, i) =>
-    historicalProjectionFile(draft, {
+    projectionFile(draft, {
       ...draft.run,
       run: id,
       package: i || 1,
@@ -4596,12 +4513,12 @@ function historicalRoster(draft, padding = "") {
   );
 }
 
-test("historical v2 remains readable without a roster but projection needs the original controls and roster", async () => {
-  const draft = campaignHeader(true);
+test("scheduled reading and projection require a roster and original controls", async () => {
+  const draft = campaignHeader();
   const roster = draft.run.roster;
   delete draft.run.roster;
   const paths = roster.map((id, i) =>
-    historicalProjectionFile(draft, {
+    projectionFile(draft, {
       ...draft.run,
       run: id,
       package: i || 1,
@@ -4609,19 +4526,19 @@ test("historical v2 remains readable without a roster but projection needs the o
     }),
   );
   for (const path of paths)
-    expect((await readRun(path)).run.roster).toBeUndefined();
+    await expect(readRun(path)).rejects.toThrow(/roster/i);
   expect(() => projectRuns(paths, clearanceFixture(paths))).toThrow(/roster/);
   draft.run.roster = roster;
   draft.cases[2].input = digest("substituted");
-  const changed = historicalRoster(draft);
+  const changed = projectionRoster(draft);
   expect(() => projectRuns(changed, clearanceFixture(changed))).toThrow(
     /control/i,
   );
 });
 
-test("v2 projections split greedily only between participants", () => {
-  const draft = campaignHeader(true);
-  const paths = historicalRoster(draft, "x".repeat(350000));
+test("scheduled projections split greedily only between participants", () => {
+  const draft = campaignHeader();
+  const paths = projectionRoster(draft, "x".repeat(350000));
   const proof = clearanceFixture(paths);
   const parts = checkRoundTrip(paths, proof);
   expect(parts).toHaveLength(2);
@@ -4644,7 +4561,7 @@ test("v2 projections split greedily only between participants", () => {
   for (const bad of [paths.slice(1), [...paths].reverse()])
     expect(() => projectRuns(bad, clearanceFixture(bad))).toThrow(/dispatch/);
   draft.run.attempt = 2;
-  const late = historicalRoster(draft);
+  const late = projectionRoster(draft);
   expect(() => projectRuns(late, clearanceFixture(late))).toThrow(/attempt/);
 });
 
@@ -7455,6 +7372,8 @@ async function comparisonExample(mixed = false) {
     schema: 3,
     mode: "scheduled",
     protocol: "comparison-load/1",
+    envelope: "comparisonJob",
+    comparisonMemory: diagnosticMemory("ontology"),
     engine: mixed ? "mixed" : "javascript",
     packages: mixed ? [subject, header.plan.packages[0]] : [subject],
     performanceProtocol: { coldSamples: 1, warmups: 1, repetitions: 1 },
@@ -7546,6 +7465,7 @@ it("keeps a distinct JS baseline, preserves the ABBA order and binds the source 
     jsTransport: "lazy-stream",
     javaTransport: "file-stream",
   };
+  await selectBlockMemory(schedule, "standard");
   schedule.balanced = balancedLoadPlan({
     kind: "js-js",
     mode: "control",
@@ -7580,6 +7500,20 @@ it("keeps a distinct JS baseline, preserves the ABBA order and binds the source 
   ).toBe(true);
   schedule.sourceTiming.repetitions++;
   expect(() => planDigest(schedule, rows)).toThrow(/protocol/);
+});
+
+it("requires explicit memory selection on block and isolated loads", async () => {
+  const { schedule, rows } = await comparisonExample();
+  const { plan, cases } = await isolatedExample("java");
+  for (const [header, entries] of [
+    [schedule, rows],
+    [plan, cases],
+  ]) {
+    expect(() => planDigest(header, entries)).not.toThrow();
+    delete header.comparisonMemory;
+    header.envelope = "standard";
+    expect(() => planDigest(header, entries)).toThrow(/comparisonMemory/);
+  }
 });
 
 it("refuses stale policy, package role and predecessor changes", async () => {
@@ -7663,6 +7597,28 @@ function signedBlockSubject(subject) {
   };
 }
 
+async function selectBlockMemory(schedule, name) {
+  const { selectComparisonEnvelope } =
+    await import("../owlapi-reference/comparison-envelopes.mjs");
+  const { envelope } = await selectComparisonEnvelope({ envelopeName: name }, [
+    "example",
+  ]);
+  schedule.envelope = name;
+  schedule.comparisonMemory = {
+    protocol: "ontology",
+    mode: "named",
+    envelopeName: name,
+    envelope,
+    requestedMemory: { jobMiB: null, nodeHeapMiB: null, javaHeapMiB: null },
+    limits: {
+      windowsJobMiB: envelope.windowsJobMiB,
+      nodeHeapMiB: envelope.nodeHeapMiB,
+      javaHeapMiB: envelope.javaMaxHeapMiB,
+      javaInitialHeapMiB: envelope.javaInitialHeapMiB,
+      javaCollector: envelope.javaCollector,
+    },
+  };
+}
 it("binds signed comparison sources to the runtime without archive fallback", async () => {
   const { schedule, rows, dispatch } = await comparisonExample();
   const subject = signedBlockSubject(schedule.packages[0]);
@@ -7673,12 +7629,12 @@ it("binds signed comparison sources to the runtime without archive fallback", as
   }
   subject.dependencies = structuredClone([]);
   expect(blockHeaders(schedule, rows, dispatch)).toHaveLength(2);
-  schedule.envelope = "constrainedHost";
+  await selectBlockMemory(schedule, "constrainedHost");
   Object.assign(dispatch.environment, { heapMiB: 384, jobMiB: 1024 });
   expect(blockHeaders(schedule, rows, dispatch)).toHaveLength(2);
-  schedule.envelope = "standard";
+  await selectBlockMemory(schedule, "standard");
   expect(() => blockHeaders(schedule, rows, dispatch)).toThrow(/dispatch/);
-  schedule.envelope = "javaRdfLoad";
+  await selectBlockMemory(schedule, "javaRdfLoad");
   Object.assign(dispatch.environment, { heapMiB: 1408, jobMiB: 2048 });
   expect(blockHeaders(schedule, rows, dispatch)).toHaveLength(2);
   subject.archive = digest("archive");
@@ -7690,7 +7646,7 @@ it("binds signed comparison sources to the runtime without archive fallback", as
 
 it("checks constrainedHost independently for Java, Node and the Job", async () => {
   const { schedule, rows, dispatch } = await comparisonExample(true);
-  schedule.envelope = "constrainedHost";
+  await selectBlockMemory(schedule, "constrainedHost");
   expect(() => planDigest(schedule, rows)).toThrow(/Java heap/);
   schedule.packages[1].maxHeapMiB = 384;
   expect(() => blockHeaders(schedule, rows, dispatch)).toThrow(/dispatch/);
@@ -7700,20 +7656,20 @@ it("checks constrainedHost independently for Java, Node and the Job", async () =
   expect(blockHeaders(schedule, rows, dispatch)).toHaveLength(3);
   schedule.packages[0] = signedBlockSubject(schedule.packages[0]);
   expect(blockHeaders(schedule, rows, dispatch)).toHaveLength(3);
-  schedule.envelope = "standard";
+  await selectBlockMemory(schedule, "standard");
   expect(() => planDigest(schedule, rows)).toThrow(/Java heap/);
 });
 
 it("keeps the Windows javaRdfLoad opt-in separate from ordinary mixed schedules", async () => {
   const { schedule, rows, dispatch } = await comparisonExample();
-  schedule.envelope = "javaRdfLoad";
+  await selectBlockMemory(schedule, "javaRdfLoad");
   expect(() => blockHeaders(schedule, rows, dispatch)).toThrow(/dispatch/);
   Object.assign(dispatch.environment, { heapMiB: 1408, jobMiB: 2048 });
   expect(blockHeaders(schedule, rows, dispatch)).toHaveLength(2);
   Object.assign(dispatch.environment, { platform: "linux", jobMiB: null });
   expect(() => blockHeaders(schedule, rows, dispatch)).toThrow(/dispatch/);
   const mixed = await comparisonExample(true);
-  mixed.schedule.envelope = "javaRdfLoad";
+  await selectBlockMemory(mixed.schedule, "javaRdfLoad");
   expect(() => planDigest(mixed.schedule, mixed.rows)).toThrow(/protocol/);
 });
 
@@ -7904,6 +7860,7 @@ async function isolatedExample(engine, together = false) {
     plan: {
       ...schedule,
       protocol: "isolated-load/1",
+      comparisonMemory: diagnosticMemory("isolated"),
       mode: "standalone",
       engine: js ? "javascript" : "java",
       packages: [subject],
@@ -7987,10 +7944,13 @@ it.each([
     const turns = isolatedDispatch(header.plan, header.cases);
     expect(turns.map((turn) => turn.n)).toEqual(order);
     const file = await createRun(directory, header);
-    const originals = order.map((_, i) => isolatedOriginal(header, i));
+    const originals = order.map((_, i) => ({
+      ...isolatedOriginal(header, i),
+      ...(engine === "java" && { jvm: observedJvm }),
+    }));
     for (const [i, n] of order.entries()) {
-      const { sample, verifiedProfiles } = originals[i];
-      const row = isolatedWorker(header, n, sample, verifiedProfiles);
+      const { sample, verifiedProfiles, jvm } = originals[i];
+      const row = isolatedWorker(header, n, sample, verifiedProfiles, jvm);
       expect(JSON.stringify(row)).not.toMatch(/urn:private|heapprofile/);
       const bad = structuredClone(row);
       bad.observation.isolated.witness.axioms++;

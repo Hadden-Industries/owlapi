@@ -391,14 +391,15 @@ They compare redirect and attempt behavior, document base, compression fixtures,
 Use `--measure performance` for fresh-process working-set and warmed load samples.
 For a phase-isolated observation use `npm run performance -- measure --test isolated-load`.
 Supply `--input ID`, an absolute `--cache` and an absolute new `--output` outside the checkout.
-The optional `--directory` selects the run folder.
+The optional absolute `--directory` selects the exact run folder.
+The default is `~/.owlapi/runs/current`, shared with the [other measurement commands](../performance/README.md#keep-local-evidence).
 For JavaScript select exactly one of `--candidate DIR --offline --private-cache DIR` (absolute retained candidate and seeded npm cache), `--registry-version VERSION` (exact public version), or `--subject-commit COMMIT` (signed source).
 Java alone takes no JavaScript subject.
 The legacy `run --load-only` delegates to the same protected measurement.
 Keep the returned `pin` independently of the private output.
 Use `npm run performance -- verify --test isolated-load --output DIR --pin SHA256` with one `--run FILE` for each absolute sealed path in its returned order.
 This checks the private witnesses and reports observations without granting qualification.
-Use the old `verify --load-only` selection only for previously retained raw receipts.
+Use the [recorded implementation](../../docs/performance/performance-report-maintenance.md#recover-earlier-private-runs) for previously retained raw receipts.
 The default samples both engines in alternating fresh processes and stops each load clock before reading the ontology summary.
 The summary digest covers the ontology and version IRIs, axiom and annotation counts, and direct import declarations.
 Use the separate structural comparison to establish model equivalence.

@@ -113,16 +113,12 @@ function checkText(value) {
   }
 }
 
-// Opaque legacy tool output cannot pass through a text-only privacy check.
 // Specialist originals are separate, digest-bound evidence, never readings.
 function checkProof(records, proof, traces = []) {
   const [{ plan }] = records;
   if (proof.ancestor !== plan.code || proof.harness !== plan.harness)
     throw Error("Unverified harness or ancestry");
-  for (const record of records) {
-    if (record.external.length) throw Error("Uncleared external output");
-    checkText(record);
-  }
+  for (const record of records) checkText(record);
   if (!Array.isArray(traces) || traces.length !== proof.traces.length)
     throw Error("Missing or unexpected traces");
   const byRun = new Map(records.map(({ run }) => [run.run, new Map()]));

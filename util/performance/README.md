@@ -83,9 +83,13 @@ Use `--expect-series` to reject an unexpected total.
 
 ## Keep local evidence
 
-New standalone and scheduled runs use the same [v3 JSONL format](../../docs/performance/readings/run-3.schema.json).
+Standalone and scheduled runs use one [current JSONL contract](../../docs/performance/readings/run-3.schema.json).
 Keep sealed files unchanged with their original samples, units, attempts and supporting evidence.
-Read v1 and v2 under their historical rules.
+The default run folder is `~/.owlapi/runs/current`.
+An explicit absolute `--directory` always selects that exact folder.
+Keep every participant in a campaign together, including the control.
+An unsupported version stops the operation before recovery or measurement.
+For earlier private files, follow [historical recovery](../../docs/performance/performance-report-maintenance.md#recover-earlier-private-runs).
 A matching plan digest alone cannot establish a pair.
 Treat incomplete observations and missing verification as evidence gaps.
 Keep the publication projection private and leave the [frozen report](../../docs/performance/performance-report-maintenance.md) unchanged.
@@ -99,7 +103,7 @@ Leave both lock databases in place.
 Scheduled entries include the campaign ID for `--continue`, share, attempt, control flag, predecessor (`follows`) and one-based `packagePosition`.
 The control copy has position 1 and `control: true`.
 Keep local copies because publication is unverified.
-Use absolute paths for `--directory` (default `~/.owlapi/runs`) and the measurement fixture `--cache` (default `~/.owlapi/cache`).
+Use an absolute path for the measurement fixture `--cache` (default `~/.owlapi/cache`).
 
 Use `npm run performance -- measure --like RUN` with a current standalone JavaScript ontology load ID from `list`.
 Supply the archive again for archive replay, or specify another package version or archive to change the subject.
@@ -158,7 +162,7 @@ If any slot uses an archive, repeat all package options in the original order wi
 Each dispatch records the same ordered list of fresh run IDs in every header, starting with the control copy.
 Replay checks each participant against this list and checks worker order and elapsed time to millisecond precision.
 Scheduled replay accepts at most 30 planned rounds even if the saved policy allows more.
-Files from before the roster was recorded remain readable and recoverable as historical context.
+An earlier file without a dispatch roster cannot establish joint execution.
 Missing or conflicting dispatch proof or reversed or overlapping worker clocks prevent paired estimates and continuation.
 Keep the original files together and use a fresh campaign for any new measurements.
 

@@ -459,7 +459,7 @@
       "readers": "Legacy parity resolver and I/O verifier",
       "replacement": "Read-only versioned replay.",
       "parity": "Pin old digest and forbid launch or update from reader.",
-      "retirement": "Keep only for named replay need. Remove on final reader migration."
+      "retirement": "Remove when the parity resolver and I/O verifier no longer require these frozen inputs."
     },
     {
       "id": "group-controller",
@@ -1118,17 +1118,18 @@
       "role": "shared",
       "paths": [
         "util/performance/campaign-plan.mjs",
-        "util/performance/pairing.mjs"
+        "util/performance/pairing.mjs",
+        "docs/performance/benchmark-policy.json"
       ],
       "callers": "schedule and comparison readers",
       "subject": "Installed npm/archive JS consumers or two isolated signed sources for the preserve-load dry run",
-      "operation": "Plan controls, participants and balanced rounds. Resolve the 16-case correction roster and its two starting orders.",
+      "operation": "Freeze the current policy controls, participants and balanced rounds. Resolve the 16-case correction roster and its two starting orders.",
       "metrics": "Round counts, no clock",
       "output": "Validated plan and round order or pending preserve draft with two reserved trial IDs",
       "readers": "Runner and comparison",
       "replacement": "Versioned policy and common scheduler",
-      "parity": "Change test controls once, reject stale set and replay v2. Match all 320 correction positions and 20 per confirmation against archived order. Validate the trial plan before resolution and require both sealed trials plus private requests for admission.",
-      "retirement": "Keep one owner while referenced. Remove duplicates after parity.",
+      "parity": "Change test controls once, verify the same definitions in writer and reader and reject weakened or stale controls. Match all 320 correction positions and 20 per confirmation against archived order. Validate the trial plan before resolution and require both sealed trials plus private requests for admission.",
+      "retirement": "Retain one current control policy. Recover superseded controls only at the recorded revision.",
       "owns": {
         "plannedLoadWorkers": "util/performance/pairing.mjs"
       }
@@ -1492,15 +1493,15 @@
         "util/performance/append-recovery.mjs",
         "docs/performance/readings/run-3.schema.json"
       ],
-      "callers": "Runner append, CLI recovery and deterministic records.test.mjs checks pending preserve controller integration",
-      "subject": "Standalone v1, scheduled v2 and v3 parser, API, signed-source and installed package preserve protocols",
-      "operation": "Serialize, validate, seal and recover local attempts",
+      "callers": "Standalone and scheduled runners, CLI recovery and protected workload handoffs",
+      "subject": "Current v3 standalone and scheduled loads, parser, API, signed-source and installed package protocols",
+      "operation": "Validate, append, seal and recover current attempts under one self-contained schema and byte budget",
       "metrics": "Raw ns, bytes and sequence numbers, parser and preserve wall ms, heap bytes and consumed counts",
-      "output": "JSONL files",
+      "output": "Private partial and sealed JSONL files",
       "readers": "Saved run readers",
       "replacement": "Single current versioned writer",
       "parity": "Verify size, predecessor, typed phase order, input and subject bindings, sealed preserve trials and pin refusal, 320 ordered loads, refusals and interrupted prefixes without rewriting sealed files.",
-      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration.",
+      "retirement": "Keep one shared writer. Superseded private contracts are retired from active use.",
       "owns": {
         "createRun": "util/performance/records.mjs",
         "commitPreparedRun": "util/performance/records.mjs",
@@ -1511,22 +1512,21 @@
     },
     {
       "id": "record-replay",
-      "role": "historical",
+      "role": "shared",
       "paths": [
         "util/performance/records.mjs",
-        "docs/performance/readings/run-1.schema.json",
-        "docs/performance/readings/run-2.schema.json",
-        "util/performance/pairing.mjs"
+        "util/performance/pairing.mjs",
+        "docs/performance/readings/run-3.schema.json"
       ],
-      "callers": "readRun via list and compare",
-      "subject": "v1 and v2 JSONL",
-      "operation": "Validate original schema and controls",
-      "metrics": "Original ns and bytes",
-      "output": "Validated runs",
-      "readers": "Saved comparisons",
-      "replacement": "Read-only versioned replay.",
-      "parity": "Replay without worker or rewrite. Reject weakened historical controls.",
-      "retirement": "Keep only for named replay need. Remove on final reader migration."
+      "callers": "preflightRuns, readRun, readSealedRun, decodeSealedRun and campaignRuns",
+      "subject": "Current v3 private run headers, sealed bytes and recovery prefixes",
+      "operation": "Require current headers, verify the frozen policy and validate membership, order, digests and complete observations before comparison",
+      "metrics": "Recorded units, scopes and raw samples by protocol",
+      "output": "Validated current records or explicit refusal",
+      "readers": "CLI selection and recovery, comparison and private projection",
+      "replacement": "One current reader. DEC-179 binds private history to the recorded revision and retained observations.",
+      "parity": "Check standalone and paired round trips, control failure, missing members, mixed directories and unsupported inputs without rewriting originals.",
+      "retirement": "No live private v1 or v2 reader. Retain the current reader while current runs depend on it."
     },
     {
       "id": "sealed-projection",
@@ -1541,8 +1541,8 @@
       "output": "Private JSONL parts up to 1 MB, checked against every original file digest",
       "readers": "Private projection replay without eligibility or publication",
       "replacement": "One validated projection for future publication",
-      "parity": "records.test.mjs and projection.test.mjs check round trips, historical controls, interruptions, missing shares, privacy and trace substitution.",
-      "retirement": "Keep one projection for retained formats. Remove a format only after its last reader retires."
+      "parity": "records.test.mjs and projection.test.mjs check round trips, current policy controls, unsupported version refusal, interruptions, missing shares, privacy and trace substitution.",
+      "retirement": "Keep one current projection. Define durable public reader obligations before first publication."
     },
     {
       "id": "comparison-values",
@@ -1951,7 +1951,7 @@
       "readers": "Historical report readers",
       "replacement": "Read-only versioned replay.",
       "parity": "Verify digest and read offline without running workers. Recheck the sealed OntoViBe closure, universal ontology confirmation and CIDO redistribution pin.",
-      "retirement": "Keep only for named replay need. Remove on final reader migration."
+      "retirement": "Keep frozen edition verification through byte-identical live delivery. Remove redundant export paths after the final consumer moves."
     },
     {
       "id": "report-materialize",
@@ -2403,7 +2403,7 @@
       "readers": "Release audit",
       "replacement": "Read-only versioned replay.",
       "parity": "Reject tampering without starting new measurements.",
-      "retirement": "Keep only for named replay need. Remove on final reader migration."
+      "retirement": "Keep while release audit requires signed npm archive authority. Remove when the final release consumer moves."
     },
     {
       "id": "archive-reuse",

@@ -127,28 +127,21 @@ function loadObservation(definition, report, files) {
   checkAttribution(report);
   const { totalSamples, windowsMs, gcPauseMs, iterations, control } = report;
   if (method === "jfr-method-trace") {
-    // Historical standalone traces predate the joined baseline and JVM receipt.
-    // A current baseline cannot be used to replay a trace without that proof.
-    requireEvidence(
-      Object.hasOwn(report, "baseline") ===
-        Object.hasOwn(report, "comparisonMemory"),
+    requireEvidence(Object.hasOwn(report, "baseline"));
+    const { mode, protocol, limits } = assertComparisonMemory(
+      report.comparisonMemory,
     );
-    if (Object.hasOwn(report, "comparisonMemory")) {
-      const { mode, protocol, limits } = assertComparisonMemory(
-        report.comparisonMemory,
-      );
-      requireEvidence(
-        mode === "diagnostic" &&
-          protocol === "ontology" &&
-          limits.windowsJobMiB === 4096 &&
-          limits.nodeHeapMiB === 2048 &&
-          limits.javaHeapMiB === 2048 &&
-          limits.javaInitialHeapMiB === null &&
-          limits.javaCollector === null,
-      );
-      validateJavaSettings(report.jvm, { javaHeapMiB: limits.javaHeapMiB });
-      shared.push("comparisonMemory", "jvm");
-    }
+    requireEvidence(
+      mode === "diagnostic" &&
+        protocol === "ontology" &&
+        limits.windowsJobMiB === 4096 &&
+        limits.nodeHeapMiB === 2048 &&
+        limits.javaHeapMiB === 2048 &&
+        limits.javaInitialHeapMiB === null &&
+        limits.javaCollector === null,
+    );
+    validateJavaSettings(report.jvm, { javaHeapMiB: limits.javaHeapMiB });
+    shared.push("comparisonMemory", "jvm");
     fields(report, [...shared, "windowsMs", "gcPauseMs"]);
     requireEvidence(
       Array.isArray(windowsMs) &&

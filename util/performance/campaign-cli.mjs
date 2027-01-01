@@ -12,6 +12,9 @@ import {
 import { isCurrentLoad } from "./pairing.mjs";
 import {
   newRunId,
+  missingSelection,
+  preflightRuns,
+  requireCurrentPlan,
   planDigest,
   participantIds,
   campaignRuns,
@@ -31,22 +34,33 @@ export const runId = /^\d{8}T\d{6}Z-[a-f0-9]{8}$/u;
 /** Reject path traversal and records renamed to impersonate another local ID. */
 export async function localRun(directory, name) {
   if (!runId.test(name)) throw Error("Expected --like RUN with a local run ID");
-  const record = await readRun(join(directory, name + ".jsonl"));
+  const record = await readRun(join(directory, name + ".jsonl")).catch(
+    (error) => {
+      if (error.cause?.code === "ENOENT")
+        throw missingSelection("No saved run " + name, directory);
+      throw error;
+    },
+  );
   if (record.run.run !== name) throw Error("Run name mismatch: " + name);
   return record;
 }
 
 function campaignRecords(directories, campaign, operands) {
   const records = campaignRuns(directories, campaign, operands);
-  validateCampaign(records, { legacy: true });
+  validateCampaign(records, { allowPreserve: true });
   return records;
 }
 
 /** Read committed evidence directly, even on a host that cannot measure. */
 export async function savedComparison({ values, positionals }, directory) {
   if (values.campaign) {
+    preflightRuns(directory);
     const records = campaignRecords([directory], values.campaign);
-    if (!records.length) throw Error("No saved runs for campaign");
+    if (!records.length)
+      throw missingSelection(
+        "No saved runs for campaign " + values.campaign,
+        directory,
+      );
     if (records[0].plan.protocol === "preserve-load/1") {
       const { readPreserveComparison } = await import("./preserve-reader.mjs");
       return readPreserveComparison({ directory, campaign: values.campaign });
@@ -56,6 +70,10 @@ export async function savedComparison({ values, positionals }, directory) {
   const local = positionals.map((value) => runId.test(value));
   if (local[0] !== local[1])
     throw Error("Expected two local IDs or two file paths");
+  const dirs = new Set(
+    local[0] ? [directory] : positionals.map((path) => dirname(resolve(path))),
+  );
+  for (const dir of dirs) preflightRuns(dir);
   const [left, right] = await Promise.all(
     positionals.map((value) =>
       local[0] ? localRun(directory, value) : readRun(value),
@@ -74,11 +92,6 @@ export async function savedComparison({ values, positionals }, directory) {
   }
   const companions = [];
   if (campaign && campaign === right.run.campaign) {
-    const dirs = new Set(
-      local[0]
-        ? [directory]
-        : positionals.map((path) => dirname(resolve(path))),
-    );
     for (const record of campaignRecords(dirs, campaign, [left, right])) {
       if (record.run.run !== left.run.run && record.run.run !== right.run.run)
         companions.push(record);
@@ -126,11 +139,12 @@ const frozenFields = new Set([
   "series",
 ]);
 
-async function resume(values, directory) {
+async function resume(values, directory, method) {
   let campaign = values.continue,
     prior;
   if (values.plan) {
     const saved = JSON.parse(await readFile(values.plan, "utf8"));
+    requireCurrentPlan(saved?.plan ?? saved, values.plan);
     campaign = saved?.campaign;
     if (
       typeof campaign !== "string" ||
@@ -155,12 +169,22 @@ async function resume(values, directory) {
         if (records.some(({ plan }) => !isCurrentLoad(plan, "scheduled")))
           throw Error("Only current scheduled campaigns can be continued");
         validateCampaign(records, { prior });
+        const plan = prior?.plan ?? records[0]?.plan;
+        if (
+          plan &&
+          (plan.harness !== method.harness || plan.code !== method.code)
+        )
+          throw Error("Saved plan no longer matches the harness or revision");
       },
     );
   const records = campaign ? campaignRecords([directory], campaign) : [];
   if (campaign) {
     prior ??= records[0];
-    if (!prior) throw Error("No saved runs for campaign");
+    if (!prior)
+      throw missingSelection(
+        "No saved runs for campaign " + campaign,
+        directory,
+      );
   } else campaign = newRunId();
   const follows = prior ? prior.run.follows : (values.follows ?? null);
   if (follows !== null && (typeof follows !== "string" || !runId.test(follows)))
@@ -235,9 +259,10 @@ export async function runSchedule(
     // Preserve originals and confirmations always start fresh. Never recover
     // or resume an interrupted attempt on this path.
     const preserve = values.test === "preserve-load";
+    if (preserve || values.follows) preflightRuns(directory);
     const { campaign, prior, records, follows } = preserve
       ? {}
-      : await resume(values, directory);
+      : await resume(values, directory, method);
     const identity = follows ? { campaign, follows } : { campaign };
     const selection = await planCampaign(
       values,

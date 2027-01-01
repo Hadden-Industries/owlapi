@@ -40,10 +40,10 @@
       "$ref": "#/$defs/worker"
     },
     {
-      "$ref": "run-1.schema.json#/$defs/activity"
+      "$ref": "#/$defs/activity"
     },
     {
-      "$ref": "run-1.schema.json#/$defs/end"
+      "$ref": "#/$defs/end"
     },
     {
       "$ref": "#/$defs/preservePlan"
@@ -220,24 +220,10 @@
         "envelope",
         "packages",
         "performanceProtocol",
-        "isolatedLoad"
+        "isolatedLoad",
+        "comparisonMemory"
       ],
-      "additionalProperties": false,
-      "if": {
-        "properties": {
-          "envelope": {
-            "const": "comparisonJob"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "comparisonMemory": true
-        },
-        "required": [
-          "comparisonMemory"
-        ]
-      }
+      "additionalProperties": false
     },
     "isolatedCase": {
       "type": "object",
@@ -569,7 +555,7 @@
       "type": "object",
       "properties": {
         "jvmProof": {
-          "description": "Completed standalone Java loads require direct launch proof. Absent on historical plans.",
+          "description": "Completed standalone Java loads require direct launch proof.",
           "const": 1
         },
         "t": {
@@ -617,7 +603,7 @@
           }
         },
         "rounds": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         }
       },
       "required": [
@@ -634,7 +620,8 @@
         "protocol",
         "engine",
         "packages",
-        "rounds"
+        "rounds",
+        "jvmProof"
       ],
       "additionalProperties": false
     },
@@ -645,7 +632,7 @@
           "const": "case"
         },
         "n": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "fixture": {
           "type": "string",
@@ -653,10 +640,10 @@
           "maxLength": 256
         },
         "input": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "metric": {
-          "$ref": "run-1.schema.json#/$defs/case/properties/metric"
+          "$ref": "#/$defs/loadCase/properties/metric"
         },
         "share": {
           "const": 1
@@ -680,25 +667,25 @@
       "type": "object",
       "properties": {
         "settings": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "requests": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "imports": {
-          "$ref": "run-1.schema.json#/$defs/count"
+          "$ref": "#/$defs/count"
         },
         "identity": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "axioms": {
-          "$ref": "run-1.schema.json#/$defs/count"
+          "$ref": "#/$defs/count"
         },
         "closure": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "members": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         }
       },
       "required": [
@@ -719,13 +706,13 @@
           "const": "outcome"
         },
         "case": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "caseId": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "executionId": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "status": {
           "enum": [
@@ -749,7 +736,7 @@
         },
         "outcome": {
           "description": "Untimed digest of the root and imported public models, including their declarations and per-document model digests.",
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "observation": {
           "$ref": "#/$defs/nativeObservation"
@@ -809,13 +796,13 @@
           "const": "worker"
         },
         "case": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "caseId": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "executionId": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "status": {
           "enum": [
@@ -838,16 +825,16 @@
           ]
         },
         "n": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "round": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "sampleId": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "start": {
-          "$ref": "run-1.schema.json#/$defs/count"
+          "$ref": "#/$defs/count"
         },
         "ms": {
           "type": "number",
@@ -856,7 +843,7 @@
         "peak": {
           "type": "array",
           "items": {
-            "$ref": "run-1.schema.json#/$defs/positive"
+            "$ref": "#/$defs/positive"
           },
           "maxItems": 2
         },
@@ -870,14 +857,14 @@
         "load": {
           "type": "array",
           "items": {
-            "$ref": "run-1.schema.json#/$defs/positive"
+            "$ref": "#/$defs/positive"
           },
           "maxItems": 2
         },
         "manager": {
           "type": "array",
           "items": {
-            "$ref": "run-1.schema.json#/$defs/positive"
+            "$ref": "#/$defs/positive"
           },
           "maxItems": 2
         },
@@ -885,13 +872,13 @@
           "type": "object",
           "properties": {
             "settings": {
-              "$ref": "run-1.schema.json#/$defs/sha"
+              "$ref": "#/$defs/sha"
             },
             "requests": {
-              "$ref": "run-1.schema.json#/$defs/sha"
+              "$ref": "#/$defs/sha"
             },
             "imports": {
-              "$ref": "run-1.schema.json#/$defs/count"
+              "$ref": "#/$defs/count"
             },
             "phase": {
               "enum": [
@@ -917,10 +904,10 @@
           "additionalProperties": false
         },
         "refusalLoad": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "refusalManager": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         }
       },
       "required": [
@@ -965,11 +952,11 @@
           ]
         },
         "jvmProof": {
-          "description": "Standalone grouped siblings require direct launch proof on completed Java workers. Absent on historical standalone plans.",
+          "description": "Standalone grouped siblings require direct launch proof on completed Java workers.",
           "const": 1
         },
         "comparisonSubjectSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "engine": {
           "enum": [
@@ -985,23 +972,7 @@
                 "$ref": "#/$defs/subject"
               },
               {
-                "$ref": "run-1.schema.json#/$defs/package",
-                "type": "object",
-                "properties": {
-                  "source": {
-                    "enum": [
-                      "npm",
-                      "archive"
-                    ]
-                  },
-                  "name": {
-                    "const": "@hadden-industries/owlapi"
-                  },
-                  "dependencies": true
-                },
-                "required": [
-                  "dependencies"
-                ]
+                "$ref": "#/$defs/package"
               },
               {
                 "$ref": "#/$defs/blockJavaRelease"
@@ -1024,13 +995,15 @@
           "const": 1
         },
         "code": {
-          "$ref": "run-1.schema.json#/$defs/plan/properties/code"
+          "type": "string",
+          "pattern": "^[a-f0-9]{40}$",
+          "description": "Repository commit identifying the implementation."
         },
         "harness": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "rules": {
-          "$ref": "run-1.schema.json#/$defs/rules"
+          "$ref": "#/$defs/rules"
         },
         "revision": {
           "const": 1
@@ -1041,25 +1014,25 @@
             "type": "object",
             "properties": {
               "fixture": {
-                "$ref": "run-1.schema.json#/$defs/case/properties/fixture"
+                "$ref": "#/$defs/loadCase/properties/fixture"
               },
               "profile": {
-                "$ref": "run-1.schema.json#/$defs/case/properties/profile"
+                "$ref": "#/$defs/loadCase/properties/profile"
               },
               "parsingMode": {
-                "$ref": "run-1.schema.json#/$defs/case/properties/parsingMode"
+                "$ref": "#/$defs/loadCase/properties/parsingMode"
               },
               "input": {
-                "$ref": "run-1.schema.json#/$defs/case/properties/input"
+                "$ref": "#/$defs/loadCase/properties/input"
               },
               "sourceTransport": {
-                "$ref": "run-1.schema.json#/$defs/case/properties/sourceTransport"
+                "$ref": "#/$defs/loadCase/properties/sourceTransport"
               },
               "loaderOptions": {
-                "$ref": "run-1.schema.json#/$defs/case/properties/loaderOptions"
+                "$ref": "#/$defs/loadCase/properties/loaderOptions"
               },
               "metric": {
-                "$ref": "run-1.schema.json#/$defs/case/properties/metric"
+                "$ref": "#/$defs/loadCase/properties/metric"
               }
             },
             "required": [
@@ -1118,23 +1091,31 @@
               "api-batch/1",
               "api-memory/1"
             ]
-          }
+          },
+          "jvmProof": false
         }
       },
       "else": {
         "if": {
           "properties": {
-            "envelope": {
-              "const": "comparisonJob"
+            "protocol": {
+              "enum": [
+                "api-batch/1",
+                "api-memory/1"
+              ]
             }
           }
         },
         "then": {
           "properties": {
-            "protocol": {
-              "const": "parser-program/1"
+            "jvmProof": true,
+            "envelope": {
+              "const": "standard"
             }
-          }
+          },
+          "required": [
+            "jvmProof"
+          ]
         },
         "properties": {
           "envelope": {
@@ -1142,6 +1123,26 @@
               "standard",
               "comparisonJob"
             ]
+          },
+          "comparisonSubjectSha256": false
+        },
+        "else": {
+          "properties": {
+            "jvmProof": false
+          },
+          "if": {
+            "properties": {
+              "envelope": {
+                "const": "comparisonJob"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "protocol": {
+                "const": "parser-program/1"
+              }
+            }
           }
         }
       }
@@ -1159,13 +1160,13 @@
           "const": false
         },
         "head": {
-          "$ref": "run-1.schema.json#/$defs/plan/properties/code"
+          "$ref": "#/$defs/plan/properties/code"
         },
         "contentSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "packageLockSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "workers": {
           "type": "array",
@@ -1178,7 +1179,7 @@
                 "pattern": "^util/benchmark-owlapi-[a-z0-9-]+\\.mjs$"
               },
               "caseId": {
-                "$ref": "run-1.schema.json#/$defs/sha"
+                "$ref": "#/$defs/sha"
               }
             },
             "required": [
@@ -1194,10 +1195,10 @@
           "type": "object",
           "properties": {
             "budgetMiB": {
-              "$ref": "run-1.schema.json#/$defs/positive"
+              "$ref": "#/$defs/positive"
             },
             "nodeHeapMiB": {
-              "$ref": "run-1.schema.json#/$defs/positive"
+              "$ref": "#/$defs/positive"
             }
           },
           "required": [
@@ -1298,10 +1299,10 @@
           "const": 5
         },
         "supportSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "workerSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "flags": {
           "type": "array",
@@ -1335,10 +1336,10 @@
           "const": "run"
         },
         "run": {
-          "$ref": "run-1.schema.json#/$defs/id"
+          "$ref": "#/$defs/id"
         },
         "plan": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "campaign": {
           "const": null
@@ -1359,7 +1360,7 @@
           "const": 1
         },
         "subject": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "environment": {
           "$ref": "#/$defs/environment"
@@ -1457,7 +1458,7 @@
               "const": 1
             },
             "start": {
-              "$ref": "run-1.schema.json#/$defs/positive",
+              "$ref": "#/$defs/positive",
               "description": "UTC milliseconds at launch."
             },
             "ms": {
@@ -1490,7 +1491,14 @@
                     "$ref": "#/$defs/batchPhase"
                   },
                   {
-                    "$ref": "#/$defs/profilePhase"
+                    "$ref": "#/$defs/profilePhase",
+                    "type": "object",
+                    "properties": {
+                      "trace": true
+                    },
+                    "required": [
+                      "trace"
+                    ]
                   }
                 ]
               },
@@ -1547,7 +1555,7 @@
               "const": 1
             },
             "start": {
-              "$ref": "run-1.schema.json#/$defs/positive",
+              "$ref": "#/$defs/positive",
               "description": "UTC milliseconds at launch."
             },
             "ms": {
@@ -1657,7 +1665,7 @@
               ]
             },
             "start": {
-              "$ref": "run-1.schema.json#/$defs/positive",
+              "$ref": "#/$defs/positive",
               "description": "UTC milliseconds at launch."
             },
             "ms": {
@@ -1688,20 +1696,20 @@
       "type": "object",
       "properties": {
         "run": {
-          "$ref": "run-1.schema.json#/$defs/id"
+          "$ref": "#/$defs/id"
         },
         "subject": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "program": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "node": {
           "type": "string",
           "pattern": "^v[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}$"
         },
         "packageLockSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "gc": {
           "type": "boolean"
@@ -1761,7 +1769,7 @@
       "type": "object",
       "properties": {
         "consumed": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "wallMs": {
           "type": "number",
@@ -1769,10 +1777,10 @@
           "maximum": 2147483647
         },
         "peakHeapBytes": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "peakHeapDeltaBytes": {
-          "$ref": "run-1.schema.json#/$defs/count"
+          "$ref": "#/$defs/count"
         },
         "retainedHeapDeltaBytes": {
           "type": "integer",
@@ -1780,7 +1788,7 @@
           "maximum": 9007199254740991
         },
         "outputQuads": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "operationMs": {
           "$ref": "#/$defs/sample/properties/wallMs"
@@ -1812,16 +1820,16 @@
           "const": "5.5.1.2024-09-07T21:41:32Z"
         },
         "lockSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "orderedIdentity": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "jars": {
           "const": 64
         },
         "jdkSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "maxHeapMiB": {
           "$ref": "#/$defs/standardHeapMiB"
@@ -1878,19 +1886,19 @@
                 "pattern": "^[a-zA-Z0-9._-]+$"
               },
               "bytes": {
-                "$ref": "run-1.schema.json#/$defs/positive"
+                "$ref": "#/$defs/positive"
               },
               "sha256": {
-                "$ref": "run-1.schema.json#/$defs/sha"
+                "$ref": "#/$defs/sha"
               },
               "count": {
-                "$ref": "run-1.schema.json#/$defs/positive"
+                "$ref": "#/$defs/positive"
               },
               "depth": {
-                "$ref": "run-1.schema.json#/$defs/positive"
+                "$ref": "#/$defs/positive"
               },
               "listItems": {
-                "$ref": "run-1.schema.json#/$defs/positive"
+                "$ref": "#/$defs/positive"
               }
             },
             "required": [
@@ -1928,16 +1936,16 @@
             "type": "object",
             "properties": {
               "axioms": {
-                "$ref": "run-1.schema.json#/$defs/positive"
+                "$ref": "#/$defs/positive"
               },
               "listItems": {
-                "$ref": "run-1.schema.json#/$defs/positive"
+                "$ref": "#/$defs/positive"
               },
               "expressionDepth": {
-                "$ref": "run-1.schema.json#/$defs/positive"
+                "$ref": "#/$defs/positive"
               },
               "quads": {
-                "$ref": "run-1.schema.json#/$defs/positive"
+                "$ref": "#/$defs/positive"
               }
             },
             "minProperties": 1,
@@ -2008,19 +2016,19 @@
           "maxItems": 4096
         },
         "syntaxCount": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "importClosureCount": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "warmupCount": {
-          "$ref": "run-1.schema.json#/$defs/count"
+          "$ref": "#/$defs/count"
         },
         "runCount": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "fixtureSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "timeoutMs": {
           "const": 120000
@@ -2055,13 +2063,13 @@
       "type": "object",
       "properties": {
         "run": {
-          "$ref": "run-1.schema.json#/$defs/id"
+          "$ref": "#/$defs/id"
         },
         "subject": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "program": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "node": {
           "$ref": "#/$defs/subject/properties/node"
@@ -2070,10 +2078,10 @@
           "type": "boolean"
         },
         "nodeHeapMiB": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "installed": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         }
       },
       "required": [
@@ -2091,22 +2099,22 @@
       "type": "object",
       "properties": {
         "run": {
-          "$ref": "run-1.schema.json#/$defs/id"
+          "$ref": "#/$defs/id"
         },
         "subject": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "program": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "jdkSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "maxHeapMiB": {
           "$ref": "#/$defs/optionalHeapMiB"
         },
         "orderedIdentity": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         }
       },
       "required": [
@@ -2127,13 +2135,13 @@
           "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,127}$"
         },
         "verificationCount": {
-          "$ref": "run-1.schema.json#/$defs/count"
+          "$ref": "#/$defs/count"
         },
         "firstUseWallMs": {
           "$ref": "#/$defs/sample/properties/wallMs"
         },
         "warmupCount": {
-          "$ref": "run-1.schema.json#/$defs/count"
+          "$ref": "#/$defs/count"
         },
         "measurements": {
           "type": "array",
@@ -2182,7 +2190,7 @@
           "$ref": "#/$defs/sample/properties/wallMs"
         },
         "retainedHeapDeltaBytes": {
-          "$ref": "run-1.schema.json#/$defs/count"
+          "$ref": "#/$defs/count"
         }
       },
       "required": [
@@ -2212,7 +2220,7 @@
             "maxQuads": {
               "oneOf": [
                 {
-                  "$ref": "run-1.schema.json#/$defs/positive"
+                  "$ref": "#/$defs/positive"
                 },
                 {
                   "const": "unlimited"
@@ -2227,7 +2235,7 @@
           "additionalProperties": false
         },
         "expectedConsumption": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         }
       },
       "required": [
@@ -2245,19 +2253,19 @@
           "const": "signed-source"
         },
         "commit": {
-          "$ref": "run-1.schema.json#/$defs/plan/properties/code"
+          "$ref": "#/$defs/plan/properties/code"
         },
         "tree": {
-          "$ref": "run-1.schema.json#/$defs/plan/properties/code"
+          "$ref": "#/$defs/plan/properties/code"
         },
         "sourceSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "name": {
           "const": "@hadden-industries/owlapi"
         },
         "version": {
-          "$ref": "run-1.schema.json#/$defs/text"
+          "$ref": "#/$defs/text"
         },
         "sourceNode": {
           "type": "string",
@@ -2268,10 +2276,10 @@
           "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
         },
         "packageLockSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "developmentPinsSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "patches": {
           "type": "array",
@@ -2297,7 +2305,7 @@
           "maxItems": 0
         },
         "installed": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         }
       },
       "required": [
@@ -2365,13 +2373,13 @@
           "const": 1
         },
         "seed": {
-          "$ref": "run-1.schema.json#/$defs/plan/properties/seed"
+          "$ref": "#/$defs/loadPlan/properties/seed"
         },
         "envelope": {
           "const": "standard"
         },
         "rules": {
-          "$ref": "run-1.schema.json#/$defs/rules"
+          "$ref": "#/$defs/rules"
         },
         "revision": {
           "const": 1
@@ -2380,10 +2388,10 @@
           "$ref": "#/$defs/plan/properties/controls"
         },
         "code": {
-          "$ref": "run-1.schema.json#/$defs/plan/properties/code"
+          "$ref": "#/$defs/plan/properties/code"
         },
         "harness": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "treatment": {
           "type": "object",
@@ -2408,7 +2416,7 @@
               "const": 1
             },
             "admission": {
-              "$ref": "run-1.schema.json#/$defs/sha"
+              "$ref": "#/$defs/sha"
             }
           },
           "required": [
@@ -2440,7 +2448,7 @@
               "type": "object",
               "properties": {
                 "campaign": {
-                  "$ref": "run-1.schema.json#/$defs/id"
+                  "$ref": "#/$defs/id"
                 },
                 "share": {
                   "const": 1
@@ -2449,12 +2457,12 @@
                   "const": 1
                 },
                 "plan": {
-                  "$ref": "run-1.schema.json#/$defs/sha"
+                  "$ref": "#/$defs/sha"
                 },
                 "runs": {
                   "type": "array",
                   "items": {
-                    "$ref": "run-1.schema.json#/$defs/sha"
+                    "$ref": "#/$defs/sha"
                   },
                   "minItems": 3,
                   "maxItems": 3,
@@ -2482,7 +2490,7 @@
         "trialRuns": {
           "type": "array",
           "items": {
-            "$ref": "run-1.schema.json#/$defs/id"
+            "$ref": "#/$defs/id"
           },
           "minItems": 2,
           "maxItems": 2,
@@ -2560,7 +2568,7 @@
               "maximum": 16
             },
             "fixture": {
-              "$ref": "run-1.schema.json#/$defs/text"
+              "$ref": "#/$defs/text"
             },
             "metric": {
               "const": "preserve-load"
@@ -2572,16 +2580,16 @@
               "const": false
             },
             "input": {
-              "$ref": "run-1.schema.json#/$defs/case/properties/input"
+              "$ref": "#/$defs/loadCase/properties/input"
             },
             "profile": {
-              "$ref": "run-1.schema.json#/$defs/case/properties/profile"
+              "$ref": "#/$defs/loadCase/properties/profile"
             },
             "parsingMode": {
-              "$ref": "run-1.schema.json#/$defs/case/properties/parsingMode"
+              "$ref": "#/$defs/loadCase/properties/parsingMode"
             },
             "loaderOptions": {
-              "$ref": "run-1.schema.json#/$defs/case/properties/loaderOptions"
+              "$ref": "#/$defs/loadCase/properties/loaderOptions"
             },
             "sourceTransport": {
               "const": "in-memory-string"
@@ -2602,12 +2610,12 @@
           "additionalProperties": false
         },
         {
-          "$ref": "run-1.schema.json#/$defs/case"
+          "$ref": "#/$defs/loadCase"
         }
       ]
     },
     "preserveRun": {
-      "$ref": "run-2.schema.json#/$defs/run",
+      "$ref": "#/$defs/scheduledLoadRun",
       "type": "object",
       "properties": {
         "roster": {
@@ -2620,18 +2628,15 @@
         "share": {
           "const": 1
         }
-      },
-      "required": [
-        "roster"
-      ]
+      }
     },
     "preserveOutcome": {
-      "$ref": "run-1.schema.json#/$defs/outcome"
+      "$ref": "#/$defs/loadOutcome"
     },
     "preserveWorker": {
       "oneOf": [
         {
-          "$ref": "run-1.schema.json#/$defs/worker"
+          "$ref": "#/$defs/loadWorker"
         },
         {
           "$ref": "#/$defs/treatmentWorker"
@@ -2682,16 +2687,16 @@
           "type": "object",
           "properties": {
             "input": {
-              "$ref": "run-1.schema.json#/$defs/case/properties/input"
+              "$ref": "#/$defs/loadCase/properties/input"
             },
             "profile": {
-              "$ref": "run-1.schema.json#/$defs/case/properties/profile"
+              "$ref": "#/$defs/loadCase/properties/profile"
             },
             "parsingMode": {
-              "$ref": "run-1.schema.json#/$defs/case/properties/parsingMode"
+              "$ref": "#/$defs/loadCase/properties/parsingMode"
             },
             "loaderOptions": {
-              "$ref": "run-1.schema.json#/$defs/case/properties/loaderOptions"
+              "$ref": "#/$defs/loadCase/properties/loaderOptions"
             },
             "sourceTransport": {
               "const": "in-memory-string"
@@ -2707,10 +2712,10 @@
           "additionalProperties": false
         },
         "acquisition": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "model": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "members": {
           "type": "array",
@@ -2745,10 +2750,10 @@
                 ]
               },
               "axioms": {
-                "$ref": "run-1.schema.json#/$defs/count"
+                "$ref": "#/$defs/count"
               },
               "annotations": {
-                "$ref": "run-1.schema.json#/$defs/count"
+                "$ref": "#/$defs/count"
               }
             },
             "required": [
@@ -2764,7 +2769,7 @@
           "maxItems": 2
         },
         "settings": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         }
       },
       "required": [
@@ -2783,7 +2788,7 @@
           "const": "worker"
         },
         "n": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "case": {
           "type": "integer",
@@ -2800,7 +2805,7 @@
           "pattern": "^[1-9][0-9]?$"
         },
         "executionId": {
-          "$ref": "run-1.schema.json#/$defs/id"
+          "$ref": "#/$defs/id"
         },
         "sampleId": {
           "type": "string",
@@ -2832,7 +2837,7 @@
           ]
         },
         "start": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "ms": {
           "$ref": "#/$defs/worker/oneOf/0/properties/ms"
@@ -2883,7 +2888,7 @@
     "trialRun": {
       "allOf": [
         {
-          "$ref": "run-1.schema.json#/$defs/run"
+          "$ref": "#/$defs/standaloneLoadRun"
         },
         {
           "type": "object",
@@ -2919,13 +2924,13 @@
           "maximum": 16
         },
         "input": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "expected": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "challenged": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "reason": {
           "const": "digest"
@@ -3245,7 +3250,7 @@
           ]
         },
         "pilot": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "comparisonMemory": {
           "$ref": "#/$defs/comparisonMemory",
@@ -3273,24 +3278,10 @@
         "seed",
         "envelope",
         "packages",
-        "performanceProtocol"
+        "performanceProtocol",
+        "comparisonMemory"
       ],
-      "additionalProperties": false,
-      "if": {
-        "properties": {
-          "envelope": {
-            "const": "comparisonJob"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "comparisonMemory": true
-        },
-        "required": [
-          "comparisonMemory"
-        ]
-      }
+      "additionalProperties": false
     },
     "blockCase": {
       "type": "object",
@@ -3304,7 +3295,7 @@
           "maximum": 9007199254740991
         },
         "caseId": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "definition": {
           "type": "object",
@@ -3339,7 +3330,7 @@
                   "maxLength": 2048
                 },
                 "sha256": {
-                  "$ref": "run-1.schema.json#/$defs/sha"
+                  "$ref": "#/$defs/sha"
                 },
                 "byteLength": {
                   "type": "integer",
@@ -3377,7 +3368,7 @@
                     "maxLength": 2048
                   },
                   "sha256": {
-                    "$ref": "run-1.schema.json#/$defs/sha"
+                    "$ref": "#/$defs/sha"
                   },
                   "byteLength": {
                     "type": "integer",
@@ -3438,7 +3429,7 @@
               "type": "object",
               "properties": {
                 "sha256": {
-                  "$ref": "run-1.schema.json#/$defs/sha"
+                  "$ref": "#/$defs/sha"
                 },
                 "rules": {
                   "type": "integer",
@@ -3634,7 +3625,7 @@
                       "maximum": 9007199254740991
                     },
                     "sha256": {
-                      "$ref": "run-1.schema.json#/$defs/sha"
+                      "$ref": "#/$defs/sha"
                     }
                   },
                   "required": [
@@ -3684,16 +3675,16 @@
           "additionalProperties": false
         },
         "executionId": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "semantic": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "admission": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "javaOwner": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         }
       },
       "required": [
@@ -3711,39 +3702,39 @@
       "type": "object",
       "properties": {
         "t": {
-          "$ref": "run-1.schema.json#/$defs/run/properties/t"
+          "$ref": "#/$defs/standaloneLoadRun/properties/t"
         },
         "run": {
-          "$ref": "run-1.schema.json#/$defs/run/properties/run"
+          "$ref": "#/$defs/standaloneLoadRun/properties/run"
         },
         "plan": {
-          "$ref": "run-1.schema.json#/$defs/run/properties/plan"
+          "$ref": "#/$defs/standaloneLoadRun/properties/plan"
         },
         "share": {
-          "$ref": "run-1.schema.json#/$defs/run/properties/share"
+          "$ref": "#/$defs/standaloneLoadRun/properties/share"
         },
         "attempt": {
-          "$ref": "run-1.schema.json#/$defs/run/properties/attempt"
+          "$ref": "#/$defs/standaloneLoadRun/properties/attempt"
         },
         "control": {
-          "$ref": "run-1.schema.json#/$defs/run/properties/control"
+          "$ref": "#/$defs/standaloneLoadRun/properties/control"
         },
         "follows": {
-          "$ref": "run-1.schema.json#/$defs/run/properties/follows"
+          "$ref": "#/$defs/standaloneLoadRun/properties/follows"
         },
         "environment": {
-          "$ref": "run-1.schema.json#/$defs/run/properties/environment"
+          "$ref": "#/$defs/standaloneLoadRun/properties/environment"
         },
         "package": {
-          "$ref": "run-1.schema.json#/$defs/run/properties/package"
+          "$ref": "#/$defs/standaloneLoadRun/properties/package"
         },
         "campaign": {
-          "$ref": "run-1.schema.json#/$defs/id"
+          "$ref": "#/$defs/id"
         },
         "roster": {
           "type": "array",
           "items": {
-            "$ref": "run-1.schema.json#/$defs/id"
+            "$ref": "#/$defs/id"
           },
           "minItems": 2,
           "maxItems": 4,
@@ -3759,7 +3750,7 @@
           "minItems": 3
         },
         "launch": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "predecessor": {
           "oneOf": [
@@ -3769,7 +3760,7 @@
             {
               "type": "array",
               "items": {
-                "$ref": "run-1.schema.json#/$defs/sha"
+                "$ref": "#/$defs/sha"
               },
               "minItems": 2,
               "maxItems": 4,
@@ -3830,7 +3821,7 @@
           ]
         },
         "series": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "observation": {
           "type": "object",
@@ -3896,10 +3887,10 @@
               "type": "object",
               "properties": {
                 "caseId": {
-                  "$ref": "run-1.schema.json#/$defs/sha"
+                  "$ref": "#/$defs/sha"
                 },
                 "executionId": {
-                  "$ref": "run-1.schema.json#/$defs/sha"
+                  "$ref": "#/$defs/sha"
                 },
                 "sampleId": {
                   "type": "string",
@@ -3993,7 +3984,7 @@
                   "maxItems": 2
                 },
                 "categoryHash": {
-                  "$ref": "run-1.schema.json#/$defs/sha"
+                  "$ref": "#/$defs/sha"
                 },
                 "wallNanos": {
                   "type": "array",
@@ -4056,7 +4047,7 @@
                           "maxLength": 2048
                         },
                         "categoryHash": {
-                          "$ref": "run-1.schema.json#/$defs/sha"
+                          "$ref": "#/$defs/sha"
                         },
                         "parserFailures": {
                           "type": "array",
@@ -4213,10 +4204,10 @@
           "const": "receipt"
         },
         "launch": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "telemetry": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "reserve": {
           "enum": [
@@ -4271,7 +4262,7 @@
               "$ref": "#/$defs/environment/properties/arch"
             },
             "coldSamples": {
-              "$ref": "run-1.schema.json#/$defs/positive"
+              "$ref": "#/$defs/positive"
             },
             "attemptId": {
               "type": "string",
@@ -4281,7 +4272,7 @@
               "const": true
             },
             "executionId": {
-              "$ref": "run-1.schema.json#/$defs/sha"
+              "$ref": "#/$defs/sha"
             }
           },
           "required": [
@@ -4297,10 +4288,10 @@
           "additionalProperties": false
         },
         "batchSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "witnessSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "javaVersion": {
           "type": "string",
@@ -4356,13 +4347,13 @@
               "const": "worker"
             },
             "n": {
-              "$ref": "run-1.schema.json#/$defs/positive"
+              "$ref": "#/$defs/positive"
             },
             "case": {
               "const": 1
             },
             "round": {
-              "$ref": "run-1.schema.json#/$defs/positive"
+              "$ref": "#/$defs/positive"
             },
             "slot": {
               "type": "integer",
@@ -4383,7 +4374,7 @@
               "$ref": "#/$defs/batchPhase/properties/id"
             },
             "start": {
-              "$ref": "run-1.schema.json#/$defs/positive"
+              "$ref": "#/$defs/positive"
             },
             "ms": {
               "$ref": "#/$defs/worker/oneOf/0/properties/ms"
@@ -4417,17 +4408,17 @@
                   "$ref": "#/$defs/batchPhase/properties/id"
                 },
                 "caseId": {
-                  "$ref": "run-1.schema.json#/$defs/sha"
+                  "$ref": "#/$defs/sha"
                 },
                 "executionId": {
-                  "$ref": "run-1.schema.json#/$defs/sha"
+                  "$ref": "#/$defs/sha"
                 },
                 "sampleId": {
                   "type": "string",
                   "pattern": "^(java|normative-v1|java-owlapi-5\\.5\\.1)-cold-[0-9]{1,16}$"
                 },
                 "verificationCount": {
-                  "$ref": "run-1.schema.json#/$defs/count"
+                  "$ref": "#/$defs/count"
                 },
                 "checkpoints": {
                   "$ref": "#/$defs/blockWorker/properties/observation/properties/sample/properties/checkpoints"
@@ -4485,13 +4476,13 @@
               "const": "worker"
             },
             "n": {
-              "$ref": "run-1.schema.json#/$defs/positive"
+              "$ref": "#/$defs/positive"
             },
             "case": {
               "const": 1
             },
             "round": {
-              "$ref": "run-1.schema.json#/$defs/positive"
+              "$ref": "#/$defs/positive"
             },
             "slot": {
               "type": "integer",
@@ -4512,7 +4503,7 @@
               "$ref": "#/$defs/batchPhase/properties/id"
             },
             "start": {
-              "$ref": "run-1.schema.json#/$defs/positive"
+              "$ref": "#/$defs/positive"
             },
             "ms": {
               "$ref": "#/$defs/worker/oneOf/0/properties/ms"
@@ -4599,12 +4590,12 @@
           ]
         },
         "producerSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "load": {
           "oneOf": [
             {
-              "$ref": "run-1.schema.json#/$defs/case",
+              "$ref": "#/$defs/loadCase",
               "type": "object",
               "properties": {
                 "fixture": {
@@ -4643,7 +4634,7 @@
           "type": "boolean"
         },
         "applicationSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "operation": {
           "enum": [
@@ -4694,10 +4685,10 @@
               "type": "object",
               "properties": {
                 "user": {
-                  "$ref": "run-1.schema.json#/$defs/count"
+                  "$ref": "#/$defs/count"
                 },
                 "system": {
-                  "$ref": "run-1.schema.json#/$defs/count"
+                  "$ref": "#/$defs/count"
                 }
               },
               "required": [
@@ -4707,7 +4698,7 @@
               "additionalProperties": false
             },
             "rssBytesAtLoadEnd": {
-              "$ref": "run-1.schema.json#/$defs/positive"
+              "$ref": "#/$defs/positive"
             },
             "rootTransport": {
               "enum": [
@@ -4748,7 +4739,7 @@
               "maximum": 900000
             },
             "occurrences": {
-              "$ref": "run-1.schema.json#/$defs/count"
+              "$ref": "#/$defs/count"
             },
             "previewMs": {
               "type": "number",
@@ -4756,7 +4747,7 @@
               "maximum": 900000
             },
             "viewSha256": {
-              "$ref": "run-1.schema.json#/$defs/sha"
+              "$ref": "#/$defs/sha"
             }
           },
           "required": [
@@ -4803,13 +4794,13 @@
           "const": "private-worker-trace"
         },
         "bytes": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "sha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "bindingSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         }
       },
       "required": [
@@ -4838,7 +4829,7 @@
           "$ref": "#/$defs/profileTrace"
         },
         "totalSamples": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "gcPauseMs": {
           "type": "number",
@@ -4846,25 +4837,25 @@
           "maximum": 900000
         },
         "closureSetSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "controlSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "viewSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "serializedEntryBytes": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "axioms": {
-          "$ref": "run-1.schema.json#/$defs/count"
+          "$ref": "#/$defs/count"
         },
         "operation": {
           "$ref": "#/$defs/profileDefinition/properties/operation"
         },
         "inputBytes": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         }
       },
       "required": [
@@ -4884,16 +4875,16 @@
           "const": "@hadden-industries/owlapi"
         },
         "version": {
-          "$ref": "run-1.schema.json#/$defs/text"
+          "$ref": "#/$defs/text"
         },
         "installed": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "lockSha256": {
-          "$ref": "run-1.schema.json#/$defs/sha"
+          "$ref": "#/$defs/sha"
         },
         "integrity": {
-          "$ref": "run-1.schema.json#/$defs/package/properties/dependencies/items/properties/integrity"
+          "$ref": "#/$defs/package/properties/dependencies/items/properties/integrity"
         }
       },
       "required": [
@@ -4950,19 +4941,32 @@
           }
         },
         "rounds": {
-          "$ref": "run-1.schema.json#/$defs/plan/properties/rounds"
+          "$ref": "#/$defs/positive",
+          "description": "Requested rounds per case before tool replacements."
         },
         "shares": {
-          "$ref": "run-1.schema.json#/$defs/plan/properties/shares"
+          "$ref": "#/$defs/positive",
+          "description": "Number of schedules planned across hosts."
         },
         "seed": {
-          "$ref": "run-1.schema.json#/$defs/plan/properties/seed"
+          "type": "string",
+          "pattern": "^[a-f0-9]{8}$",
+          "description": "Random seed fixing the schedule before execution."
         },
         "envelope": {
-          "$ref": "run-1.schema.json#/$defs/plan/properties/envelope"
+          "$ref": "#/$defs/text",
+          "description": "Selected resource budget name."
         },
         "methods": {
-          "$ref": "run-2.schema.json#/$defs/plan/properties/methods"
+          "type": "array",
+          "items": {
+            "enum": [
+              "indexed",
+              "physical"
+            ]
+          },
+          "minItems": 2,
+          "description": "Only for timing-method qualification. One method per package in roster order. The control repeats the first method."
         }
       },
       "required": [
@@ -4993,10 +4997,19 @@
       "then": {
         "properties": {
           "packages": {
-            "$ref": "run-2.schema.json#/$defs/plan/properties/packages"
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/package"
+            },
+            "minItems": 2,
+            "description": "One-based roster. The separate control repeats the first package."
           },
           "rounds": {
-            "$ref": "run-2.schema.json#/$defs/plan/properties/rounds"
+            "type": "integer",
+            "minimum": 2,
+            "multipleOf": 2,
+            "maximum": 9007199254740991,
+            "description": "Planned rounds per case, excluding up to two replacements for losses anywhere in the group."
           }
         }
       },
@@ -5014,12 +5027,108 @@
       }
     },
     "loadCase": {
-      "$ref": "run-1.schema.json#/$defs/case"
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "case",
+          "description": "Identifies the case row in a mixed stream."
+        },
+        "n": {
+          "$ref": "#/$defs/positive",
+          "description": "Case identifier for references across runs."
+        },
+        "fixture": {
+          "$ref": "#/$defs/text",
+          "description": "Catalogue document selected independently of its bytes."
+        },
+        "profile": {
+          "$ref": "#/$defs/text",
+          "description": "Loading profile selected for this input."
+        },
+        "parsingMode": {
+          "$ref": "#/$defs/text",
+          "description": "Requested parser behaviour within the profile."
+        },
+        "metric": {
+          "enum": [
+            "process.peak-working-set",
+            "ontology.load",
+            "both"
+          ],
+          "description": "Requested measurements, including ones never obtained."
+        },
+        "input": {
+          "$ref": "#/$defs/sha",
+          "description": "SHA-256 of the canonical pinned root and import identities, including mapped aliases, required document IRIs, declared ontology and version pins and required closure."
+        },
+        "share": {
+          "$ref": "#/$defs/positive",
+          "description": "Assigned schedule in the frozen plan."
+        },
+        "control": {
+          "type": "boolean",
+          "description": "Whether the case also participates in the control run."
+        },
+        "sourceTransport": {
+          "enum": [
+            "eager-string",
+            "lazy-stream"
+          ],
+          "description": "Concrete acquisition method selected for the root and every mapped import."
+        },
+        "loaderOptions": {
+          "type": "object",
+          "description": "Explicit loader overrides selected independently of installed package defaults.",
+          "properties": {
+            "remoteImports": {
+              "type": "boolean",
+              "description": "Whether the offline mapper may resolve remote IRIs."
+            },
+            "remoteJsonLdContexts": {
+              "type": "boolean",
+              "description": "Override for fetching JSON-LD contexts."
+            },
+            "missingImportHandling": {
+              "enum": [
+                "throw",
+                "diagnostic"
+              ],
+              "description": "Requested response to unresolved imports."
+            },
+            "maxInputBytes": {
+              "$ref": "#/$defs/positive",
+              "description": "Requested upper bound on document input bytes."
+            },
+            "maxExpandedXmlBytes": {
+              "$ref": "#/$defs/positive",
+              "description": "Requested upper bound on expanded XML bytes."
+            }
+          },
+          "required": [
+            "remoteImports",
+            "missingImportHandling"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "t",
+        "n",
+        "fixture",
+        "profile",
+        "parsingMode",
+        "metric",
+        "input",
+        "share",
+        "sourceTransport",
+        "loaderOptions"
+      ],
+      "additionalProperties": false
     },
     "loadRun": {
       "oneOf": [
         {
-          "$ref": "run-1.schema.json#/$defs/run",
+          "$ref": "#/$defs/standaloneLoadRun",
           "type": "object",
           "properties": {
             "campaign": {
@@ -5043,22 +5152,459 @@
           }
         },
         {
-          "$ref": "run-2.schema.json#/$defs/run",
-          "type": "object",
-          "properties": {
-            "roster": true
-          },
-          "required": [
-            "roster"
-          ]
+          "$ref": "#/$defs/scheduledLoadRun"
         }
       ]
     },
     "loadOutcome": {
-      "$ref": "run-1.schema.json#/$defs/outcome"
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "t": {
+              "const": "outcome",
+              "description": "Identifies the outcome row in a mixed stream."
+            },
+            "case": {
+              "$ref": "#/$defs/positive",
+              "description": "Planned case tested before measurement."
+            },
+            "outcome": {
+              "$ref": "#/$defs/sha",
+              "description": "SHA-256 binding the public load model and RDF metadata to a matching graph replay with per-document diagnostics and retained source structure."
+            },
+            "status": {
+              "const": "loaded",
+              "description": "Successful public model verification."
+            },
+            "axioms": {
+              "$ref": "#/$defs/count",
+              "description": "Observed axiom count for checking timed loads."
+            },
+            "imports": {
+              "$ref": "#/$defs/count",
+              "description": "Observed import count for checking timed loads."
+            },
+            "module": {
+              "$ref": "#/$defs/module"
+            },
+            "settings": {
+              "$ref": "#/$defs/sha",
+              "description": "SHA-256 of effective profile, parsing mode, limits including the Java XML expansion count when applicable, selected options and ordered root and import transports. Unlimited limits use the string unlimited."
+            },
+            "importCounts": {
+              "$ref": "#/$defs/sha",
+              "description": "SHA-256 binding each imported ontology and version IRI to its own axiom count, plus root identity, import declarations, observed mappings and completed document reads, independent of closure order."
+            }
+          },
+          "required": [
+            "t",
+            "case",
+            "outcome",
+            "status",
+            "axioms",
+            "imports",
+            "module",
+            "settings",
+            "importCounts"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "t": {
+              "const": "outcome",
+              "description": "Identifies the outcome row in a mixed stream."
+            },
+            "case": {
+              "$ref": "#/$defs/positive",
+              "description": "Planned case tested before measurement."
+            },
+            "outcome": {
+              "$ref": "#/$defs/sha",
+              "description": "SHA-256 of the public model with per-document diagnostic classifications, or of a failure with typed RDF statement identity where available."
+            },
+            "status": {
+              "enum": [
+                "refused",
+                "crashed",
+                "timeout",
+                "unsupported",
+                "mismatch",
+                "lost"
+              ],
+              "description": "Precheck failure class determining whether measurement is possible."
+            },
+            "exitAfterOperation": {
+              "enum": [
+                "crashed",
+                "timeout"
+              ],
+              "description": "Additional process failure after an unsuccessful public load or graph replay and before its verdict."
+            },
+            "settingsPending": {
+              "const": true,
+              "description": "The process ended before reporting verification. The operation alone cannot distinguish this from an exit after verification but before the verdict."
+            },
+            "exitAfterVerdict": {
+              "enum": [
+                "crashed",
+                "timeout"
+              ],
+              "description": "Additional process failure after an unsuccessful verdict and before the QoS reply. Preserves the verdict and prevents replacement."
+            },
+            "exitAfterReply": {
+              "enum": [
+                "crashed",
+                "timeout"
+              ],
+              "description": "Additional process failure after the final QoS reply for an already unsuccessful precheck."
+            },
+            "reason": {
+              "enum": [
+                "acquisition",
+                "missing-public-load",
+                "missing-graph-load",
+                "settings",
+                "launch"
+              ],
+              "description": "The input was unavailable, the selected public or graph load method was not callable, settings failed verification or the precheck process could not start. For launch loss the outcome hashes only the status and reason."
+            },
+            "failedSettings": {
+              "$ref": "#/$defs/failedSettings"
+            },
+            "phase": {
+              "enum": [
+                "public-load",
+                "source-construction",
+                "root-acquisition",
+                "import-acquisition"
+              ],
+              "description": "Stage at which the unsuccessful precheck load ended."
+            },
+            "replayFailed": {
+              "const": true,
+              "description": "Graph replay stopped before a complete graph observation. The sole observation and the model bound into the failure digest belong to the verified public load."
+            },
+            "module": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/module"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Loaded apibinding entry or null when public imports did not complete."
+            },
+            "observations": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 2,
+              "description": "Observed settings and counts if the untimed load completed but failed verification. For a graph mismatch, public and graph observations appear in load order.",
+              "items": {
+                "$ref": "#/$defs/observation"
+              }
+            },
+            "qosIssue": {
+              "enum": [
+                "missing",
+                "changed"
+              ],
+              "description": "Worker QoS observation failed or differed from the controller. A package failure takes precedence."
+            }
+          },
+          "required": [
+            "t",
+            "case",
+            "outcome",
+            "status",
+            "module"
+          ],
+          "additionalProperties": false
+        }
+      ]
     },
     "loadWorker": {
-      "$ref": "run-1.schema.json#/$defs/worker"
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "t": {
+              "const": "worker",
+              "description": "Identifies the worker row in a mixed stream."
+            },
+            "n": {
+              "$ref": "#/$defs/positive",
+              "description": "Global execution slot, including intervening packages."
+            },
+            "case": {
+              "$ref": "#/$defs/positive",
+              "description": "Planned case actually run."
+            },
+            "round": {
+              "$ref": "#/$defs/positive",
+              "description": "One-based round, including replacement attempts."
+            },
+            "start": {
+              "$ref": "#/$defs/count",
+              "description": "Observed worker start in Unix epoch milliseconds."
+            },
+            "ms": {
+              "type": "number",
+              "description": "Elapsed process duration in milliseconds, including setup.",
+              "exclusiveMinimum": 0
+            },
+            "status": {
+              "const": "loaded",
+              "description": "Successful worker producing original readings."
+            },
+            "peak": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/positive"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "OS peak working set in bytes before and after the first load."
+            },
+            "load": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/positive"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "Source-through-load elapsed nanoseconds for first load and reload."
+            },
+            "manager": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/positive"
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "description": "Manager call nanoseconds for first load and reload."
+            }
+          },
+          "required": [
+            "t",
+            "n",
+            "case",
+            "round",
+            "start",
+            "ms",
+            "status",
+            "peak"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "t": {
+              "const": "worker",
+              "description": "Identifies the worker row in a mixed stream."
+            },
+            "n": {
+              "$ref": "#/$defs/positive",
+              "description": "Global execution slot, including intervening packages."
+            },
+            "case": {
+              "$ref": "#/$defs/positive",
+              "description": "Planned case attempted."
+            },
+            "round": {
+              "$ref": "#/$defs/positive",
+              "description": "One-based round, including replacement attempts."
+            },
+            "start": {
+              "$ref": "#/$defs/count",
+              "description": "Start of the launch attempt in Unix epoch milliseconds."
+            },
+            "ms": {
+              "type": "number",
+              "description": "Elapsed attempt duration in milliseconds, including setup.",
+              "exclusiveMinimum": 0
+            },
+            "status": {
+              "enum": [
+                "refused",
+                "unsupported",
+                "crashed",
+                "timeout",
+                "lost",
+                "mismatch"
+              ],
+              "description": "Failure class distinguishing tool loss from package results."
+            },
+            "bindingObserved": {
+              "type": "boolean",
+              "description": "Whether this worker confirmed importing the resolved module before an early process failure or preparation refusal. False gives no import credit for resolution alone. Omitted when the operation already establishes binding."
+            },
+            "exitAfterOperation": {
+              "enum": [
+                "crashed",
+                "timeout"
+              ],
+              "description": "Process failure after an unsuccessful operation report and before its verdict. Excludes controller stops for invalid OS observations and prevents replacement."
+            },
+            "settingsPending": {
+              "const": true,
+              "description": "Both peaks arrived but the process ended before reporting failed settings. A single peak already establishes that verification could not start."
+            },
+            "exitAfterVerdict": {
+              "enum": [
+                "crashed",
+                "timeout"
+              ],
+              "description": "Additional process failure after an unsuccessful verdict and before the QoS reply. Preserves the verdict and prevents replacement."
+            },
+            "exitAfterReply": {
+              "enum": [
+                "crashed",
+                "timeout"
+              ],
+              "description": "Additional process failure after the final QoS reply for an already unsuccessful operation. Preserves typed refusals and prevents replacement."
+            },
+            "reason": {
+              "enum": [
+                "sampler",
+                "launch",
+                "acquisition",
+                "process",
+                "counts",
+                "manager-profile",
+                "missing-public-load",
+                "public-load",
+                "deadline",
+                "settings",
+                "qos",
+                "prepare"
+              ],
+              "description": "Observed failure source for this excluded or unsuccessful round. Launch means the process never started. A manager profile mismatch or missing public load method precedes the affected load and its clocks."
+            },
+            "coldMismatch": {
+              "enum": [
+                "counts",
+                "settings"
+              ],
+              "description": "First difference between verified cold work and the precheck on an excluded reload."
+            },
+            "observations": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 2,
+              "description": "Verified loads in order on mismatches and excluded reloads. Matching workers inherit their case outcome.",
+              "items": {
+                "$ref": "#/$defs/observation"
+              }
+            },
+            "qosIssue": {
+              "enum": [
+                "missing",
+                "changed"
+              ],
+              "description": "Worker QoS observation failed or differed from the controller. A package failure takes precedence."
+            },
+            "peak": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/positive"
+              },
+              "minItems": 1,
+              "maxItems": 2,
+              "description": "Observed prefix only. OS peak working set in bytes before and after the first load."
+            },
+            "load": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/positive"
+              },
+              "minItems": 1,
+              "maxItems": 2,
+              "description": "Observed prefix only. Source-through-load elapsed nanoseconds for first load and reload."
+            },
+            "manager": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/positive"
+              },
+              "minItems": 1,
+              "maxItems": 2,
+              "description": "Observed prefix only. Manager call nanoseconds for first load and reload."
+            },
+            "outcome": {
+              "$ref": "#/$defs/sha",
+              "description": "Digest of the worker failure classification, typed diagnostics and nested causes without private messages."
+            },
+            "trialFailure": {
+              "$ref": "#/$defs/sha",
+              "description": "Independent measured trial verification failure including any blocked network attempt. It cannot be inferred from counts and effective settings. For this failure, outcome hashes the canonical object containing trialFailure and observations in load order."
+            },
+            "attempt": {
+              "enum": [
+                1,
+                2
+              ],
+              "description": "One-based load that failed, distinguishing cold refusal from reload refusal."
+            },
+            "phase": {
+              "enum": [
+                "public-load",
+                "source-construction",
+                "root-acquisition",
+                "import-acquisition"
+              ],
+              "description": "Stage at which the unsuccessful load ended."
+            },
+            "failedSettings": {
+              "$ref": "#/$defs/failedSettings"
+            },
+            "refusalLoad": {
+              "$ref": "#/$defs/positive",
+              "description": "Source-through-failure nanoseconds for the unsuccessful attempt only."
+            },
+            "refusalManager": {
+              "$ref": "#/$defs/positive",
+              "description": "Manager call nanoseconds for the unsuccessful attempt, if the call began."
+            }
+          },
+          "required": [
+            "t",
+            "n",
+            "case",
+            "round",
+            "start",
+            "ms",
+            "status",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "dependentRequired": {
+            "load": [
+              "manager"
+            ],
+            "manager": [
+              "load"
+            ],
+            "phase": [
+              "attempt",
+              "outcome"
+            ],
+            "attempt": [
+              "phase"
+            ],
+            "refusalLoad": [
+              "phase"
+            ],
+            "refusalManager": [
+              "refusalLoad"
+            ]
+          }
+        }
+      ]
     },
     "standardHeapMiB": {
       "const": 2048
@@ -5066,7 +5612,7 @@
     "optionalHeapMiB": {
       "anyOf": [
         {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         {
           "type": "null"
@@ -5131,19 +5677,19 @@
                   ]
                 },
                 "budgetSha256": {
-                  "$ref": "run-1.schema.json#/$defs/sha"
+                  "$ref": "#/$defs/sha"
                 },
                 "windowsJobMiB": {
-                  "$ref": "run-1.schema.json#/$defs/positive"
+                  "$ref": "#/$defs/positive"
                 },
                 "nodeHeapMiB": {
-                  "$ref": "run-1.schema.json#/$defs/positive"
+                  "$ref": "#/$defs/positive"
                 },
                 "javaInitialHeapMiB": {
-                  "$ref": "run-1.schema.json#/$defs/positive"
+                  "$ref": "#/$defs/positive"
                 },
                 "javaMaxHeapMiB": {
-                  "$ref": "run-1.schema.json#/$defs/positive"
+                  "$ref": "#/$defs/positive"
                 },
                 "javaCollector": {
                   "const": "G1"
@@ -5152,7 +5698,7 @@
                   "const": "performance"
                 },
                 "windowsReserveMiB": {
-                  "$ref": "run-1.schema.json#/$defs/positive"
+                  "$ref": "#/$defs/positive"
                 },
                 "role": {
                   "type": "string",
@@ -5180,10 +5726,10 @@
           "type": "object",
           "properties": {
             "windowsJobMiB": {
-              "$ref": "run-1.schema.json#/$defs/positive"
+              "$ref": "#/$defs/positive"
             },
             "nodeHeapMiB": {
-              "$ref": "run-1.schema.json#/$defs/positive"
+              "$ref": "#/$defs/positive"
             },
             "javaHeapMiB": {
               "$ref": "#/$defs/optionalHeapMiB"
@@ -5222,10 +5768,10 @@
       "type": "object",
       "properties": {
         "maxHeapBytes": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "initialHeapBytes": {
-          "$ref": "run-1.schema.json#/$defs/positive"
+          "$ref": "#/$defs/positive"
         },
         "collector": {
           "enum": [
@@ -5252,6 +5798,557 @@
         "regionBytes",
         "disableExplicitGC",
         "explicitGCInvokesConcurrent"
+      ],
+      "additionalProperties": false
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "positive": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "sha": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$"
+    },
+    "link": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "package": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "enum": [
+            "npm",
+            "archive"
+          ]
+        },
+        "name": {
+          "const": "@hadden-industries/owlapi"
+        },
+        "version": {
+          "$ref": "#/$defs/text",
+          "description": "Requested release, independent of byte identity."
+        },
+        "archive": {
+          "$ref": "#/$defs/sha",
+          "description": "SHA-256 of original archive before installation."
+        },
+        "installed": {
+          "$ref": "#/$defs/sha",
+          "description": "SHA-256 of the installed tree used for execution."
+        },
+        "dependencies": {
+          "description": "Sorted npm occurrences including skipped optional packages.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slots": {
+                "description": "Installation names from consumer to occurrence, with scoped names kept whole.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/text"
+                }
+              },
+              "name": {
+                "description": "Actual registry name only when the installation name is an alias.",
+                "$ref": "#/$defs/text"
+              },
+              "version": {
+                "description": "Exact registry version selected for this occurrence.",
+                "$ref": "#/$defs/text"
+              },
+              "integrity": {
+                "description": "SHA-512 SRI of the original registry archive.",
+                "type": "string",
+                "pattern": "^sha512-[A-Za-z0-9+/]{85}[AQgw]==$"
+              }
+            },
+            "required": [
+              "slots",
+              "version",
+              "integrity"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "source",
+        "name",
+        "version",
+        "archive",
+        "installed",
+        "dependencies"
+      ],
+      "additionalProperties": false
+    },
+    "series": {
+      "type": "object",
+      "properties": {
+        "fixture": {
+          "$ref": "#/$defs/text",
+          "description": "Catalogue document selected independently of its bytes."
+        },
+        "profile": {
+          "$ref": "#/$defs/text",
+          "description": "Loading profile selected for this input."
+        },
+        "parsingMode": {
+          "$ref": "#/$defs/text",
+          "description": "Requested parser behaviour within the profile."
+        }
+      },
+      "required": [
+        "fixture",
+        "profile",
+        "parsingMode"
+      ],
+      "additionalProperties": false
+    },
+    "rules": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1,
+          "description": "Policy interpretation frozen independently of the records format."
+        },
+        "releaseSet": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/series"
+          },
+          "minItems": 1,
+          "description": "Required release cases, including those outside the selection."
+        },
+        "rounds": {
+          "$ref": "#/$defs/positive",
+          "description": "Default sample count independent of requested rounds."
+        },
+        "maxRounds": {
+          "$ref": "#/$defs/positive",
+          "description": "Policy ceiling on planned rounds per case."
+        },
+        "maxRunBytes": {
+          "$ref": "#/$defs/positive",
+          "description": "Byte ceiling for one sealed run.",
+          "maximum": 1000000,
+          "type": "integer"
+        },
+        "maxCampaignBytes": {
+          "$ref": "#/$defs/positive",
+          "description": "Publication file limit in bytes.",
+          "maximum": 1000000,
+          "type": "integer"
+        },
+        "sweepCut": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Ratio threshold for sweep selection."
+        },
+        "releaseLimit": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Ratio threshold for release decisions."
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "releaseSet",
+        "rounds",
+        "maxRounds",
+        "maxRunBytes",
+        "maxCampaignBytes",
+        "sweepCut",
+        "releaseLimit"
+      ],
+      "additionalProperties": false
+    },
+    "loadEnvironment": {
+      "type": "object",
+      "properties": {
+        "platform": {
+          "$ref": "#/$defs/text",
+          "description": "Observed operating system.",
+          "enum": [
+            "linux",
+            "win32"
+          ]
+        },
+        "release": {
+          "$ref": "#/$defs/text",
+          "description": "Operating system version at execution."
+        },
+        "arch": {
+          "$ref": "#/$defs/text",
+          "description": "Process architecture on that system."
+        },
+        "cpu": {
+          "$ref": "#/$defs/text",
+          "description": "Processor model without host identity."
+        },
+        "runtime": {
+          "$ref": "#/$defs/text",
+          "description": "Node version actually invoked."
+        },
+        "heapMiB": {
+          "$ref": "#/$defs/positive",
+          "description": "Effective heap ceiling in MiB."
+        },
+        "jobMiB": {
+          "description": "Effective Windows Job ceiling in MiB, null on Linux."
+        },
+        "affinity": {
+          "$ref": "#/$defs/text",
+          "description": "Processor affinity at execution."
+        },
+        "power": {
+          "$ref": "#/$defs/text",
+          "description": "Active power policy."
+        },
+        "qos": {
+          "$ref": "#/$defs/text",
+          "description": "Observed process quality of service."
+        },
+        "clock": {
+          "const": "source-through-load",
+          "description": "Outer timing boundary needed to interpret nanoseconds."
+        },
+        "sampler": {
+          "const": "peak-working-set",
+          "description": "Operating system memory counter used."
+        },
+        "compileCache": {
+          "const": false,
+          "description": "Attests that a shared compile cache could not supply work."
+        },
+        "resolvedModule": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/module"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Expected package-relative apibinding resolution, null if unavailable. Resolution alone does not establish loading."
+        }
+      },
+      "required": [
+        "platform",
+        "release",
+        "arch",
+        "cpu",
+        "runtime",
+        "heapMiB",
+        "jobMiB",
+        "affinity",
+        "power",
+        "qos",
+        "clock",
+        "sampler",
+        "resolvedModule",
+        "compileCache"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "platform": {
+            "const": "win32"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "jobMiB": {
+            "$ref": "#/$defs/positive"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "jobMiB": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    "standaloneLoadRun": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "run",
+          "description": "Identifies the run row in a mixed stream."
+        },
+        "run": {
+          "$ref": "#/$defs/id",
+          "description": "UTC start and random suffix identifying this execution."
+        },
+        "campaign": {
+          "$ref": "#/$defs/link",
+          "description": "Coordinated schedule identity, null for standalone runs."
+        },
+        "follows": {
+          "$ref": "#/$defs/link",
+          "description": "Earlier campaign repeated or checked, null for an original."
+        },
+        "share": {
+          "$ref": "#/$defs/positive",
+          "description": "Schedule executed on this host."
+        },
+        "attempt": {
+          "$ref": "#/$defs/positive",
+          "description": "One-based try for this share, including interrupted tries."
+        },
+        "control": {
+          "type": "boolean",
+          "description": "Distinguishes self-comparison from an ordinary measurement."
+        },
+        "plan": {
+          "$ref": "#/$defs/sha",
+          "description": "SHA-256 of UTF-8 plan and case lines including each LF, binding this run to the selection."
+        },
+        "package": {
+          "$ref": "#/$defs/positive",
+          "description": "One-based roster position actually measured."
+        },
+        "environment": {
+          "$ref": "#/$defs/loadEnvironment",
+          "description": "Effective host and process settings for this execution."
+        }
+      },
+      "required": [
+        "t",
+        "run",
+        "campaign",
+        "follows",
+        "share",
+        "attempt",
+        "control",
+        "plan",
+        "package",
+        "environment"
+      ],
+      "additionalProperties": false
+    },
+    "end": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "end",
+          "description": "Identifies the end row in a mixed stream."
+        },
+        "state": {
+          "enum": [
+            "complete",
+            "interrupted"
+          ],
+          "description": "Coordinator completion or interruption before commit."
+        },
+        "planned": {
+          "$ref": "#/$defs/count",
+          "description": "Declared worker count before losses for independent completeness checks."
+        },
+        "recorded": {
+          "$ref": "#/$defs/count",
+          "description": "Declared worker count including failed and lost attempts to detect omissions."
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha",
+          "description": "SHA-256 of the UTF-8 run and body lines followed by compact JSON end metadata in t, state, planned, recorded order, each including LF. Excludes this checksum and stays unchanged on publication."
+        }
+      },
+      "required": [
+        "t",
+        "state",
+        "planned",
+        "recorded",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "failedSettings": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/sha"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Effective settings digest for an unsuccessful load, independent of completed observations. Null indicates unreadable settings. Required after verification, including when a later verdict or reply is interrupted."
+    },
+    "activity": {
+      "description": "Follows its flushed worker immediately unless interrupted during sampling. A completed run requires one per worker.",
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "activity",
+          "description": "Identifies the separate host observation."
+        },
+        "n": {
+          "$ref": "#/$defs/positive",
+          "description": "Execution slot identifying the measured interval."
+        },
+        "outside": {
+          "$ref": "#/$defs/outside"
+        }
+      },
+      "required": [
+        "t",
+        "n",
+        "outside"
+      ],
+      "additionalProperties": false
+    },
+    "outside": {
+      "description": "Mean and peak outside CPU use (100 per fully occupied core), then sampling coverage (0 to 100 percent). Null when unavailable.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            }
+          ],
+          "minItems": 3,
+          "maxItems": 3
+        }
+      ]
+    },
+    "module": {
+      "type": "string",
+      "pattern": "^(?!\\.{1,2}(?:/|$))(?!.*\\/\\.{1,2}(?:/|$))[^/:\\\\\\x00]+(?:/[^/:\\\\\\x00]+)*$",
+      "description": "Loaded entry point as a POSIX path relative to the installed package."
+    },
+    "observation": {
+      "type": "object",
+      "properties": {
+        "settings": {
+          "$ref": "#/$defs/sha",
+          "description": "SHA-256 of effective profile, parsing mode, limits including the Java XML expansion count when applicable, selected options and ordered root and import transports. Unlimited limits use the string unlimited."
+        },
+        "importCounts": {
+          "$ref": "#/$defs/sha",
+          "description": "SHA-256 binding each imported ontology and version IRI to its own axiom count, plus root identity, import declarations, observed mappings and completed document reads, independent of closure order."
+        },
+        "axioms": {
+          "$ref": "#/$defs/count",
+          "description": "Observed axiom count for checking timed loads."
+        },
+        "imports": {
+          "$ref": "#/$defs/count",
+          "description": "Observed import count for checking timed loads."
+        }
+      },
+      "required": [
+        "settings",
+        "importCounts",
+        "axioms",
+        "imports"
+      ],
+      "additionalProperties": false
+    },
+    "scheduledLoadRun": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "$ref": "#/$defs/standaloneLoadRun/properties/t"
+        },
+        "run": {
+          "$ref": "#/$defs/standaloneLoadRun/properties/run"
+        },
+        "campaign": {
+          "$ref": "#/$defs/id"
+        },
+        "roster": {
+          "type": "array",
+          "minItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "Run IDs in dispatch order, control first and then one per package."
+        },
+        "follows": {
+          "$ref": "#/$defs/standaloneLoadRun/properties/follows"
+        },
+        "share": {
+          "$ref": "#/$defs/standaloneLoadRun/properties/share"
+        },
+        "attempt": {
+          "$ref": "#/$defs/standaloneLoadRun/properties/attempt"
+        },
+        "control": {
+          "type": "boolean",
+          "description": "True only for the separate copy of package one, which records just the dedicated control cases. Ordinary runs record all assigned ordinary cases, and package one also records the controls."
+        },
+        "plan": {
+          "$ref": "#/$defs/standaloneLoadRun/properties/plan"
+        },
+        "package": {
+          "$ref": "#/$defs/standaloneLoadRun/properties/package"
+        },
+        "environment": {
+          "$ref": "#/$defs/standaloneLoadRun/properties/environment"
+        },
+        "assignment": {
+          "type": "array",
+          "minItems": 3,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/positive"
+          },
+          "description": "All case numbers selected for this share and attempt, identical across participants. The first attempt selects the entire share. Each retry selects at least one ordinary case and both controls."
+        }
+      },
+      "required": [
+        "t",
+        "run",
+        "campaign",
+        "roster",
+        "follows",
+        "share",
+        "attempt",
+        "control",
+        "plan",
+        "package",
+        "environment",
+        "assignment"
       ],
       "additionalProperties": false
     }

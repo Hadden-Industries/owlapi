@@ -113,7 +113,7 @@ async function writeShare(directory, plan, cases, createRun) {
   return Promise.all(files.map((file) => file.seal()));
 }
 
-// Independent wire encoding for synthetic negatives and historical examples.
+// Independent wire encoding for synthetic negatives.
 // Never modify a sealed file. Both hashes cover the changed fields.
 // Compact LF rows and end metadata define the two hashes.
 async function variant(directory, path, change) {
@@ -241,31 +241,13 @@ async function witness(directory) {
     await assert.rejects(fixture.readRun(bad), reason);
   }
 
-  // Encode the historical opening independently of controlsV2. The original
-  // literal pin above fixes both control definitions, including every option.
-  const archive = await scratch();
-  const historical = [];
-  for (const file of files) {
-    const path = await variant(archive, file, (header, rows) => {
-      for (const key of ["mode", "protocol", "engine", "revision", "controls"])
-        delete header[key];
-      header.schema = 2;
-      Object.assign(rows[1], policy.controls[0]);
-      Object.assign(rows[2], policy.controls[1]);
-    });
-    const saved = await fixture.readRun(path);
-    assert.deepEqual(saved, await current.readRun(path));
-    historical.push(saved);
-  }
-  checkControl(historical, "preserve");
-  // Even when presented directly to the pure comparison, v2 cannot earn
-  // credit for a changed mode, input, or loader option.
+  // A direct comparison must still reject a substitution after admission.
   for (const replacement of [
-    changed.controls[0],
+    policy.controls[0],
     { input: sha },
     { loaderOptions: { ...policy.controls[0].loaderOptions, extra: true } },
   ]) {
-    const altered = structuredClone(historical);
+    const altered = structuredClone(records);
     for (const record of altered) Object.assign(record.cases[1], replacement);
     const [{ control }] = compareCampaign(altered);
     assert.equal(control.status, "unavailable");
@@ -286,7 +268,7 @@ if (import.meta.main && process.argv[2] === "--witness") {
     await rm(directory, { recursive: true, force: true });
   }
 } else {
-  test("a changed control follows its approval through v3 and leaves v2 frozen", () => {
+  test("a changed control follows its approval through writing, reading and comparison", () => {
     const output = execFileSync(
       process.execPath,
       [fileURLToPath(import.meta.url), "--witness"],

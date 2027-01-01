@@ -4509,7 +4509,7 @@ export async function measureProtectedIsolated(
   request,
   environment,
   coordinate,
-  directory = join(homedir(), ".owlapi", "runs"),
+  directory,
 ) {
   const snapshot = structuredClone({
     request,
@@ -4538,13 +4538,16 @@ export async function measureProtectedIsolated(
     repository,
     settings.outputDirectory,
   );
+  const { newRunId, readRun, defaultRunDirectory, preflightRuns } =
+    await import("../performance/records.mjs");
+  if (directory === undefined) directory = defaultRunDirectory(homedir());
   assert.ok(isAbsolute(directory));
   const { measurementMethod } = await import("../performance/plan.mjs");
-  const { newRunId, readRun } = await import("../performance/records.mjs");
   const { measureIsolated, retainIsolated } =
     await import("../performance/isolated-trial.mjs");
   const method = await measurementMethod();
   return withComparisonHostLock(async () => {
+    preflightRuns(directory);
     let installation = null;
     let subject;
     let root;
@@ -5468,7 +5471,7 @@ async function runComparisonBlock(
   request,
   environment,
   requireCampaign,
-  directory = join(homedir(), ".owlapi", "runs"),
+  directory,
 ) {
   if (usesJavaRdfLoad(request, environment))
     ({ request, environment } = snapshotCampaign(request, environment));
@@ -5477,6 +5480,8 @@ async function runComparisonBlock(
     Boolean(measuresCampaign(request, environment)),
     requireCampaign,
   );
+  const { defaultRunDirectory } = await import("../performance/records.mjs");
+  if (directory === undefined) directory = defaultRunDirectory(homedir());
   assert.ok(isAbsolute(directory), "Expected absolute run directory");
   if (
     !requireCampaign &&
@@ -5755,6 +5760,8 @@ async function runMeasuredCampaign(request, environment, owner) {
   const early = environment.expectedMeasurement;
   const measurement = { ...early, launchId: randomUUID() };
   return withComparisonHostLock(async () => {
+    const { preflightRuns } = await import("../performance/records.mjs");
+    preflightRuns(owner.directory);
     await mkdir(dirname(output), { recursive: true });
     await mkdir(output);
     await publishComparisonJson(output, "measurement-start.json", {

@@ -2,7 +2,7 @@ import { median } from "../owlapi-reference/comparison-statistics.mjs";
 import { pairedEstimate } from "./calculations.mjs";
 import {
   clockIssue,
-  isLoadPlan,
+  isCurrentLoad,
   isScheduled,
   matchesControls,
   methodForRun,
@@ -69,7 +69,7 @@ function rosterIssue(records) {
  * Only descriptive replay can represent an unverified dispatch as context. */
 export function validateCampaign(
   records,
-  { prior = records[0], contextual = false, legacy = false } = {},
+  { prior = records[0], contextual = false, allowPreserve = false } = {},
 ) {
   if (!prior) return [];
   checkFollows(prior.run, records);
@@ -82,15 +82,22 @@ export function validateCampaign(
     if (ids.has(run.run) && ids.get(run.run) !== key)
       throw Error("Conflicting run ID in campaign");
     ids.set(run.run, key);
+    const preserve =
+      allowPreserve &&
+      plan.schema === 3 &&
+      plan.protocol === "preserve-load/1" &&
+      plan.mode === "scheduled" &&
+      plan.engine === "javascript";
     if (
       plan.schema !== prior.plan.schema ||
-      (!isLoadPlan(plan) && plan.protocol !== "preserve-load/1") ||
-      (!isScheduled(plan) && !legacy) ||
+      plan.protocol !== prior.plan.protocol ||
+      (!isScheduled(plan) && !preserve) ||
       run.campaign !== prior.run.campaign ||
       run.plan !== prior.run.plan
     )
       throw Error("Expected one frozen campaign");
-    if (!isScheduled(plan)) continue;
+    // The authenticated preserve reader owns its treatment and control slots.
+    if (preserve) continue;
     if (!groups.has(key)) groups.set(key, { files: [], roster: new Map() });
     const { files, roster } = groups.get(key);
     const slot = position(record);
@@ -108,7 +115,7 @@ export function validateCampaign(
       (!contextual || groups.size > 1)
     )
       throw Error(group.issue);
-    if (group.issue === "missing dispatch roster" && !contextual && !legacy)
+    if (group.issue === "missing dispatch roster" && !contextual)
       throw Error(group.issue);
   }
   return [...groups.values()];
@@ -500,12 +507,12 @@ function pairedReport(
     results,
   };
 }
-const ordinary = ({ cases, run }) =>
+const ordinary = ({ cases, run, plan }) =>
   cases.filter(
     (row) =>
       !row.control &&
       row.share === run.share &&
-      (!run.assignment || run.assignment.includes(row.n)),
+      (!isScheduled(plan) || run.assignment.includes(row.n)),
   );
 function separate(a, b) {
   const remaining = ordinary(b);
@@ -536,7 +543,7 @@ function separate(a, b) {
 export function compareRuns(left, right, companions = []) {
   if ([left, right].some(({ plan }) => plan.protocol === "preserve-load/1"))
     throw Error("Preserve requires authenticated campaign replay");
-  if (!isLoadPlan(left.plan) || !isLoadPlan(right.plan))
+  if (!isCurrentLoad(left.plan) || !isCurrentLoad(right.plan))
     throw Error("Expected ontology load records for comparison");
   if (left.run.control || right.run.control) throw Error("Select regular runs");
   if (!left.run.campaign || left.run.campaign !== right.run.campaign)
@@ -547,9 +554,9 @@ export function compareRuns(left, right, companions = []) {
       right,
       ...companions.filter((r) => r.run.campaign === left.run.campaign),
     ],
-    { contextual: true, legacy: true },
+    { contextual: true },
   );
-  if (!groups.length || !matching(left, right)) return separate(left, right);
+  if (!matching(left, right)) return separate(left, right);
   // The left operand opens the first group.
   const state = replay(groups[0]);
   const rows = state.rows.filter((row) => !row.control);

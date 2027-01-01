@@ -11,7 +11,13 @@ import {
 } from "../../scripts/comparison-host-lock.mjs";
 import { parserContract } from "./parser-contract.mjs";
 import { isScheduled } from "./pairing.mjs";
-import { planDigest, readRun, recoverRuns } from "./records.mjs";
+import {
+  defaultRunDirectory,
+  preflightRuns,
+  planDigest,
+  readRun,
+  recoverRuns,
+} from "./records.mjs";
 import {
   runId,
   localRun,
@@ -172,7 +178,7 @@ function runDirectory(values) {
     if (values[name] && !isAbsolute(values[name]))
       throw Error("--" + name + " must be absolute");
   }
-  return values.directory ?? join(home, "runs");
+  return values.directory ?? defaultRunDirectory(homedir());
 }
 
 /** List validated local runs, oldest first. A checkout or remote-tracking ref
@@ -275,6 +281,7 @@ async function profileCommand(values, directory, lockPath, prompt) {
       Object.keys(values).some((key) => key !== "directory" && key !== "read")
     )
       throw Error("Cannot combine profile reading and measurement");
+    preflightRuns(directory);
     const views = [];
     for (const id of values.read) views.push(await readProfile(directory, id));
     return views;
@@ -374,7 +381,12 @@ export async function performanceCommand(
   const prompt = retryPrompt(interactive);
   const parsed = argumentsFor(command, args);
   const { values } = parsed;
-  const directory = runDirectory(values);
+  const pathComparison =
+    command === "compare" &&
+    parsed.positionals.length === 2 &&
+    !runId.test(parsed.positionals[0]);
+  const directory =
+    pathComparison && !values.directory ? undefined : runDirectory(values);
   if (Object.keys(suiteOptions).some((key) => Object.hasOwn(values, key))) {
     const { request, environment, javascript } = await suiteSelection(
       values,
@@ -400,7 +412,8 @@ export async function performanceCommand(
     );
   const { measurementMethod, planMeasurement } = await import("./plan.mjs");
   const method = command === "measure" ? await measurementMethod() : undefined;
-  return withRunDirectory(directory, lockPath, async () => {
+  return withRunDirectory(directory, lockPath, execute, values.like);
+  async function execute(saved) {
     if (command === "list") return listRuns(directory);
     if (values.source === "java-release" && values.test === "ontology.load") {
       const { "dry-run": dryRun, ...options } = values;
@@ -472,9 +485,6 @@ export async function performanceCommand(
         return parserDiagnostic(path, digest);
       });
     }
-    const saved = values.like
-      ? await localRun(directory, values.like)
-      : undefined;
     const selection = await planMeasurement(values, saved, method);
     const runner = values["dry-run"] ? undefined : await import("./runner.mjs");
     runner?.requireMeasurementHost();
@@ -504,15 +514,23 @@ export async function performanceCommand(
         prompt,
       });
     });
-  });
+  }
 }
 
-function withRunDirectory(directory, lockPath, operation) {
+function withRunDirectory(directory, lockPath, operation, like) {
   return withComparisonHostLock(async () => {
-    await recoverRuns(directory, (path) =>
-      console.error("Unverified incomplete opening: " + path),
+    const saved =
+      like && runId.test(like) ? await localRun(directory, like) : undefined;
+    await recoverRuns(
+      directory,
+      (path) => console.error("Unverified incomplete opening: " + path),
+      undefined,
+      () => {
+        if (like && !saved)
+          throw Error("Expected --like RUN with a local run ID");
+      },
     );
-    return operation();
+    return operation(saved);
   }, lockPath);
 }
 

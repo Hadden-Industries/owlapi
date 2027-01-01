@@ -1,3 +1,4 @@
+import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -159,6 +160,27 @@ async function example(java = true, source = "webvowl-installed") {
   const report = java
     ? {
         ...historical.profile.java,
+        // Synthetic launch evidence. H1 supplies only the independent numeric oracle.
+        baseline: {
+          caseId: "c".repeat(64),
+          executionId: "e".repeat(64),
+          commit: "a".repeat(40),
+          warmMs: 65,
+          axioms: 3704,
+        },
+        comparisonMemory: await resolveComparisonMemory(
+          {},
+          { memoryBudgetMiB: 4096, nodeHeapMiB: 2048, javaHeapMiB: 2048 },
+          ["goodrelations"],
+        ),
+        jvm: {
+          maxHeapBytes: 2048 * 1024 ** 2,
+          initialHeapBytes: 128 * 1024 ** 2,
+          collector: "G1",
+          regionBytes: 1024 ** 2,
+          disableExplicitGC: false,
+          explicitGCInvokesConcurrent: false,
+        },
         timeoutMs: 120000,
         repetitionPolicy: "historical-baseline",
       }

@@ -711,6 +711,119 @@ describe("native dependency graph contract", () => {
     );
   });
 
+  test("rejects retired run dependencies and dispatch across renamed helpers", () => {
+    const reader = "tools/renamed.mjs";
+    const helper = "shared/helper.mjs";
+    const schema = "docs/performance/readings/run-3.schema.json";
+    const table = JSON.parse(
+      readFileSync(new URL("../" + producerTable, import.meta.url), "utf8"),
+    );
+    const row = table.rows.find(({ id }) => id === "record-replay");
+    expect(row.role).toBe("shared");
+    table.rows = [{ ...row, paths: [reader, schema] }];
+    const tree = new Map([
+      [producerTable, JSON.stringify(table)],
+      ["package.json", "{}"],
+      [reader, 'export * from "../shared/helper.mjs";'],
+      [
+        helper,
+        [
+          'if (plan.schema !== 3) throw Error("Unsupported run version");',
+          'if (plan.schema === 2) throw Error("Recover the original revision");',
+          'const ok = pin.schema === 1 && plan.scenarioVersion === 2 && profile === "normative-v1";',
+        ].join("\n"),
+      ],
+      [
+        "tools/refusal.test.js",
+        "const witness = {schema: 2}; if (plan.schema === 2) reject(witness);",
+      ],
+      [
+        schema,
+        '{"$ref":"#/$defs/plan","$defs":{"plan":{"properties":{"t":{"const":"plan"},"schema":{"const":3}}}}}',
+      ],
+    ]);
+    const check = () =>
+      checkProducerInventory(
+        new Set(tree.keys()),
+        [...tree.keys()].filter((file) => /\.[cm]?js$/u.test(file)),
+        (file) => tree.get(file),
+        (file) => tree.has(file),
+      );
+    expect(check).not.toThrow();
+    for (const [file, text, reason] of [
+      ["shared/run-1.schema.json", "{}", "Retired run schema file"],
+      [
+        schema,
+        '{"$ref":"run-2.schema.json#/$defs/run"}',
+        "Retired run schema reference",
+      ],
+      [
+        "shared/moved.schema.json",
+        '{"properties":{"t":{"const":"plan"},"schema":{"const":1}}}',
+        "Retired run plan definition",
+      ],
+      [
+        reader,
+        'import "../run-2.schema.json";',
+        "Retired run schema dependency",
+      ],
+      [
+        helper,
+        "const old = 1; await import(`./run-${old}.schema.json`);",
+        "Retired run schema dependency",
+      ],
+      [
+        helper,
+        'const url = new URL("../run-2.schema.json", import.meta.url);',
+        "Retired run schema dependency",
+      ],
+      [helper, "if (plan?.schema === 2) returnOld();", "Retired run selector"],
+      [
+        helper,
+        "const {schema: s} = plan; switch(s) {case 1: parse(row)}",
+        "Retired run selector",
+      ],
+      [
+        helper,
+        'const id = row["schema"]; const read = 2 === id ? old : current;',
+        "Retired run selector",
+      ],
+      [
+        helper,
+        "const ok = [1, 2].includes(run.plan.schema);",
+        "Retired run selector",
+      ],
+      [
+        helper,
+        "const run = plan.schema === 3 ? decode(row) : readOther(row);",
+        "Run schema dispatch",
+      ],
+      [
+        helper,
+        "const check = validators[plan.schema - 1];",
+        "Run schema dispatch",
+      ],
+      [
+        helper,
+        "export function validControlsV2(rows) { return true; }",
+        "Retired run controls",
+      ],
+      [
+        "tools/refusal.test.js",
+        "const controlsV2 = [];",
+        "Retired run controls",
+      ],
+    ]) {
+      const original = tree.get(file);
+      if (file.endsWith(".test.js"))
+        tree.set(reader, 'import "./refusal.test.js";');
+      tree.set(file, text);
+      expect(check).toThrow(reason + ": " + file);
+      if (original === undefined) tree.delete(file);
+      else tree.set(file, original);
+    }
+  });
+
   test("reconciles the maintained producer inventory with the checkout", async () => {
     const { inventory, errors } = await checkPerformance();
     expect(errors).toEqual([]);

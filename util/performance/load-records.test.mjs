@@ -1,10 +1,16 @@
 /** Synthetic load records only. No installation or worker is needed. */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordedLoadLimits } from "../owlapi-reference/comparison-envelopes.mjs";
 import { benchmarkPolicy, loadEnvelope } from "./plan.mjs";
-import { isLoadPlan, isScheduled, validCampaignControls } from "./pairing.mjs";
+import { isScheduled, validCampaignControls } from "./pairing.mjs";
 import {
   campaignRunBytes,
   createRun,
@@ -226,28 +232,28 @@ test("scheduled dispatch and standalone membership cannot be exchanged", async (
 });
 
 test.each([1, 2])(
-  "v%i prefixes remain recoverable but cannot be created",
+  "unsupported version %i cannot be opened, created or recovered",
   async (schema) => {
-    const header = await example(schema === 2);
-    const { plan, cases, run } = header;
-    for (const key of ["mode", "protocol", "engine", "revision", "controls"])
-      delete plan[key];
-    plan.schema = schema;
-    Object.assign(run.environment, { heapMiB: 4096, jobMiB: 8192 });
-    if (schema === 2) delete run.roster;
-    expect(isLoadPlan(plan)).toBe(true);
-    await expect(createRun(directory, header)).rejects.toThrow(/read-only/);
-    run.plan = planDigest(plan, cases);
-    const path = join(directory, run.run + ".partial.jsonl");
-    // Compact historical LF prefix with a torn body row.
-    writeFileSync(
-      path,
-      [plan, ...cases, run].map((row) => JSON.stringify(row) + "\n").join("") +
-        "{",
+    const plan = { t: "plan", schema };
+    const refusal = new RegExp(
+      "Unsupported run version " + schema + ".*recorded reader",
     );
-    const [sealed] = await recoverRuns(directory);
-    const saved = await readRun(sealed);
-    expect(saved.plan).toEqual(plan);
-    expect(saved.end.state).toBe("interrupted");
+    await expect(
+      createRun(directory, { plan, cases: [], run: { run: id(1) } }),
+    ).rejects.toThrow(refusal);
+    expect(readdirSync(directory)).toEqual([]);
+    const path = join(directory, id(1) + ".partial.jsonl");
+    const bytes = '{"t":"plan","schema":' + schema + "}\n{";
+    writeFileSync(path, bytes);
+    await expect(recoverRuns(directory)).rejects.toThrow(refusal);
+    expect(readFileSync(path, "utf8")).toBe(bytes);
+    const sealed = join(directory, id(2) + ".jsonl");
+    writeFileSync(sealed, bytes);
+    await expect(readRun(sealed)).rejects.toThrow(refusal);
+    expect(readFileSync(sealed, "utf8")).toBe(bytes);
+    expect(readdirSync(directory).sort()).toEqual([
+      id(1) + ".partial.jsonl",
+      id(2) + ".jsonl",
+    ]);
   },
 );

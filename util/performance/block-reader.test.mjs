@@ -1,5 +1,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import {
+  completeJvm,
+  javaVmName,
+  jdk,
+} from "../../test/comparison-jvm-fixture.mjs";
+import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
+import {
   blockLaunchReceipt,
   readLegacyBlockView,
   replayTimedCase,
@@ -65,6 +71,12 @@ async function example({
     shares: 1,
     seed: "123456ab",
     envelope: "standard",
+    comparisonMemory: await resolveComparisonMemory(
+      {},
+      { envelopeName: "standard" },
+      [],
+    ),
+    transport: "auto",
     code: "a".repeat(40),
     harness: digest("harness"),
     ...(await benchmarkPolicy()),
@@ -76,7 +88,7 @@ async function example({
       lockSha256: digest("lock"),
       orderedIdentity: digest("ordered"),
       jars: 64,
-      jdkSha256: digest("jdk"),
+      jdkSha256: digest(jdk),
       maxHeapMiB: 2048,
     });
     plan.sourceTiming = {
@@ -144,6 +156,9 @@ async function example({
   }
   const turns = blockDispatch(plan, cases);
   const start = {
+    comparisonMemory: plan.comparisonMemory,
+    envelope: plan.comparisonMemory.envelope,
+    requestedMemory: { jobMiB: 4096, nodeHeapMiB: 2048, javaHeapMiB: 2048 },
     roster: turns.map(({ slot: { caseId, sampleId } }) => ({
       caseId,
       sampleId,
@@ -205,6 +220,7 @@ async function example({
       kind: "sample",
       status: "completed",
       networkAttempts: 0,
+      ...(js && { sourceTransport: "stream" }),
       axioms: 6,
       workerWindow: { startedAtMs, finishedAtMs: startedAtMs + 50 },
       checkpoints: (slot.mode === "cold" ? ["before", "after"] : []).map(
@@ -247,7 +263,11 @@ async function example({
         JSON.stringify(blockLaunchReceipt(sample)),
       );
     }
-    await files[i].append(blockWorker(headers[i], n, sample, 0, turns));
+    const jvm =
+      !js && sample.status === "completed"
+        ? await javaReceipt(sample, n, retained)
+        : undefined;
+    await files[i].append(blockWorker(headers[i], n, sample, 0, turns, jvm));
   }
   let n = turns.length;
   for (const group of pairedRounds(plan, cases, 1, controls))
@@ -286,8 +306,6 @@ it("keeps an automatic balanced selection distinct from a requested name", async
     balanced: true,
     preview: true,
   });
-  const { resolveComparisonMemory } =
-    await import("../owlapi-reference/comparison-envelopes.mjs");
   plan.comparisonMemory = await resolveComparisonMemory(
     {},
     { balancedKind: "js-js" },
@@ -485,6 +503,42 @@ it("reconstructs the exact balanced sequence independently of the manager series
   ]);
 });
 
+async function javaReceipt({ caseId, executionId, sampleId }, pid, retained) {
+  const where = join(directory, caseId);
+  await mkdir(where, { recursive: true });
+  const file = join(where, sampleId + "-request.json");
+  const identity = { caseId, executionId, sampleId };
+  const request = JSON.stringify({
+    caseId,
+    executionId,
+    javaObservation: true,
+    performance: { sampleId },
+  });
+  await writeFile(file, request);
+  const jvm = await completeJvm(
+    file,
+    identity,
+    (value) => expect(value).toBe(pid),
+    pid,
+    2048,
+    512,
+  );
+  if (retained) {
+    const pin = {
+      ...identity,
+      pid,
+      sha256: sha256(await readFile(file + "." + pid + ".jvm.json")),
+    };
+    const saved = { pin, requestSha256: sha256(request) };
+    await writeFile(
+      join(where, sampleId + "-jvm-pin.json"),
+      JSON.stringify(saved),
+    );
+    retained.javaEvidence.pins.push(saved);
+  }
+  return jvm;
+}
+
 // Build private evidence independently of the scheduled records. Exercise
 // both parser configurations with a single native series on both clocks.
 async function privateEvidence(retained, plan, cases, start) {
@@ -497,6 +551,10 @@ async function privateEvidence(retained, plan, cases, start) {
       lockSha256: sha256(await readFile(oracleLockPath)),
     },
     protocols: {
+      envelope: start.envelope,
+      windowsJobMemoryMiB: 4096,
+      nodeHeapMiB: 2048,
+      javaHeapMiB: 2048,
       worker: 4,
       performance: plan.performanceProtocol,
       ...(plan.engine === "mixed"
@@ -522,6 +580,9 @@ async function privateEvidence(retained, plan, cases, start) {
     sourceTiming: plan.sourceTiming,
   };
   Object.assign(retained, {
+    ...(plan.engine === "mixed" && {
+      javaEvidence: { jdk, javaVmName, pins: [] },
+    }),
     output: directory,
     start,
     attempt,
@@ -637,7 +698,7 @@ async function privateEvidence(retained, plan, cases, start) {
   }
 }
 
-it("uses the historical JS-only view without inventing Java readings", async () => {
+it("replays the JS-only block without inventing Java readings", async () => {
   const retained = {};
   const paths = await example({ retained });
   const result = await readLegacyBlockView(paths, retained);
@@ -695,6 +756,19 @@ it("replays native receipts without lending a matching model to its peer", async
   );
   await expect(readLegacyBlockView(paths, retained)).rejects.toThrow(
     "Invalid private block receipt",
+  );
+});
+
+it("rejects a changed private JVM request despite intact public observations", async () => {
+  const retained = {};
+  const paths = await example({ mixed: true, retained });
+  const [{ pin }] = retained.javaEvidence.pins;
+  await writeFile(
+    join(directory, pin.caseId, pin.sampleId + "-request.json"),
+    "{}",
+  );
+  await expect(readLegacyBlockView(paths, retained)).rejects.toThrow(
+    "Changed JVM request",
   );
 });
 

@@ -40,6 +40,24 @@ npm run report:java-js -- export --output .release/portable-comparison
 Open `.release/portable-comparison/index.html` and keep its adjacent `evidence/` folder for the local case links.
 The separate `materialize` command reconstructs source-backed statements for one ontology in a JSON file.
 
+## Recover earlier private runs
+
+The [performance command](../../util/performance/README.md#keep-local-evidence) uses `~/.owlapi/runs/current` by default.
+The original files directly under `~/.owlapi/runs` stay in place.
+Use an absolute `--directory` to select an existing current collection elsewhere.
+If a selected directory mixes formats or contains an ambiguous partial, preserve every file and investigate the reported path before continuing.
+Never move a single participant out of a campaign to make it appear complete.
+
+For a retired private format, use the [recorded revision and original dependencies](../plans/2026-12-24-performance-measurement-lifecycle-implementation-plan.md#dec-179--leave-old-evidence-where-it-is).
+Find the producing commit in the plan row's `code` field or in the original custody record.
+Verify that commit and its lockfile, the schema, the file digest and all companion records before relying on a saved result.
+Prefer the original verified read receipt.
+If a new read is necessary, inspect the pinned reader and use only a private copy of the complete evidence with the matching tools.
+Do not run an archived program automatically or apply recovery to the originals.
+Git can restore committed code and data.
+A fresh measurement cannot restore an unpublished observation.
+Keep the original control result, exclusions and comparability limits.
+
 ## Recover original observations
 
 The [selection](comparison-report-selection.json) identifies the full Git edition in `baseCommit`.

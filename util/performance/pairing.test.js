@@ -4,7 +4,6 @@ import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs"
 import { correctionCases } from "./campaign-plan.mjs";
 import {
   balancedLoadPlan,
-  controlsV2,
   correctionLoads,
   matchesControls,
   pairedRounds,
@@ -152,7 +151,13 @@ test("a new attempt restarts unfinished cases with their original rotations", ()
 });
 
 test("control sets require distinct, complete definitions and exact options", () => {
-  const [a, b] = controlsV2;
+  const { controls } = JSON.parse(
+    readFileSync(
+      new URL("../../docs/performance/benchmark-policy.json", import.meta.url),
+    ),
+  );
+  const [a, b] = controls;
+  assert.ok(matchesControls([b, a], controls));
   const { input, ...partial } = a;
   assert.ok(input);
   for (const invalid of [
@@ -164,8 +169,8 @@ test("control sets require distinct, complete definitions and exact options", ()
     [{ ...a, loaderOptions: {} }, b],
     [{ ...a, loaderOptions: { ...a.loaderOptions, extra: false } }, b],
   ]) {
-    assert.equal(matchesControls(invalid, controlsV2), false);
-    assert.equal(matchesControls(controlsV2, invalid), false);
+    assert.equal(matchesControls(invalid, controls), false);
+    assert.equal(matchesControls(controls, invalid), false);
   }
 });
 

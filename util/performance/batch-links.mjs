@@ -25,13 +25,14 @@ import { readBatchSuite } from "./batch-reader.mjs";
 import { assertGroupedRequest } from "./batch-suite.mjs";
 import { runId } from "./campaign-cli.mjs";
 import {
+  defaultRunDirectory,
+  preflightRuns,
   readRun,
   verifyBatchMemoryLinks,
   verifyBatchSubject,
 } from "./records.mjs";
 
 const name = "api-batch-links.json";
-const directory = join(homedir(), ".owlapi", "runs");
 const generator = new URL(
   "../generate-owlapi-benchmark-fixtures.cjs",
   import.meta.url,
@@ -55,7 +56,11 @@ export async function runLinkedComparison(
   const { comparisonCampaignPaths } =
     await import("../owlapi-reference/comparison-campaign.mjs");
   const { output } = comparisonCampaignPaths(options, repository);
-  const view = await runComparisonBatch(request, options, directory);
+  const view = await runComparisonBatch(
+    request,
+    options,
+    defaultRunDirectory(homedir()),
+  );
   if (view.mode === "live")
     assert.ok(view.javaVmName?.trim(), "Missing admitted Java VM");
   const { cases, ...binding } = view;
@@ -136,6 +141,8 @@ export async function verifyLinkedComparison(
     memoryOptions,
   },
 ) {
+  const directory = defaultRunDirectory(homedir());
+  preflightRuns(directory);
   assert.equal(mode, header.mode);
   assert.deepEqual(subject, header.subject);
   assert.equal(fixtureSha256, header.fixtureSha256);
@@ -232,6 +239,8 @@ export async function verifyLinkedComparison(
 }
 
 export async function reopenLinkedComparison(header, witness, javaSuite) {
+  const directory = defaultRunDirectory(homedir());
+  preflightRuns(directory);
   const {
     schema,
     viewSha256,

@@ -1,3 +1,4 @@
+import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 import { readFileSync } from "node:fs";
 import { profileObservation } from "./profile-observation.mjs";
 import { verifyProfileTrace } from "./records.mjs";
@@ -19,6 +20,27 @@ const load = { warmupCount: 2, timeoutMs: 120000 };
 const java = { ...load, method: "jfr-method-trace", runCount: 17 };
 const jfr = {
   ...historical.profile.java,
+  // Synthetic launch evidence. H1 supplies only the independent numeric oracle.
+  baseline: {
+    caseId: "c".repeat(64),
+    executionId: "e".repeat(64),
+    commit: "a".repeat(40),
+    warmMs: 65,
+    axioms: 3704,
+  },
+  comparisonMemory: await resolveComparisonMemory(
+    {},
+    { memoryBudgetMiB: 4096, nodeHeapMiB: 2048, javaHeapMiB: 2048 },
+    ["goodrelations"],
+  ),
+  jvm: {
+    maxHeapBytes: 2048 * 1024 ** 2,
+    initialHeapBytes: 128 * 1024 ** 2,
+    collector: "G1",
+    regionBytes: 1024 ** 2,
+    disableExplicitGC: false,
+    explicitGCInvokesConcurrent: false,
+  },
   timeoutMs: load.timeoutMs,
   repetitionPolicy: "historical-baseline",
 };
@@ -46,6 +68,15 @@ test("JFR windows remain ordered milliseconds with one aggregate pause", () => {
       profileObservation(java, binding, encode({ ...jfr, ...change })),
     ).toThrow("Invalid private profile evidence");
 });
+
+test.each(["baseline", "comparisonMemory", "jvm"])(
+  "a JFR report without %s cannot establish a current observation",
+  (key) => {
+    const report = { ...jfr };
+    delete report[key];
+    expect(() => profileObservation(java, binding, encode(report))).toThrow();
+  },
+);
 
 const application = {
   operation: "open-owl-model",

@@ -1,32 +1,3 @@
-/** Frozen v2 replay contract. A changed control obligation needs a new version. */
-export const controlsV2 = Object.freeze([
-  Object.freeze({
-    fixture: "goodrelations",
-    profile: "normative-v1",
-    parsingMode: "preserve",
-    input: "454f088ea25f0a6bd89f0a462cee2d91e623efe533a4c703adc1e286f31e792b",
-    sourceTransport: "lazy-stream",
-    loaderOptions: Object.freeze({
-      remoteImports: false,
-      missingImportHandling: "diagnostic",
-    }),
-    metric: "both",
-  }),
-  Object.freeze({
-    fixture: "universal-ontology/extended",
-    profile: "normative-v1",
-    parsingMode: "compatible",
-    input: "11653d5d4ef530ad53d8732186364f32681ca779f52e4614d5ca903cc0dee92a",
-    sourceTransport: "lazy-stream",
-    loaderOptions: Object.freeze({
-      remoteImports: true,
-      remoteJsonLdContexts: false,
-      missingImportHandling: "throw",
-    }),
-    metric: "both",
-  }),
-]);
-
 // Compare JSON fields across realms without depending on serialization order.
 function matchesFields(row, fields) {
   return Object.entries(fields).every(
@@ -86,39 +57,24 @@ export function matchesControls(rows, definitions) {
   return true;
 }
 
-export function validControlsV2(controls) {
-  return matchesControls(controls, controlsV2);
-}
-
 /** Classify validated headers by protocol. Matching digests never imply pairing. */
-export function isLoadPlan(plan) {
-  return (
-    plan?.schema === 1 ||
-    plan?.schema === 2 ||
-    (plan?.schema === 3 &&
-      plan.protocol === "ontology-load/1" &&
-      plan.engine === "javascript" &&
-      ["standalone", "scheduled"].includes(plan.mode))
-  );
-}
-
 export function isCurrentLoad(plan, mode) {
   return (
     plan?.schema === 3 &&
-    isLoadPlan(plan) &&
+    plan.protocol === "ontology-load/1" &&
+    plan.engine === "javascript" &&
+    ["standalone", "scheduled"].includes(plan.mode) &&
     (mode === undefined || plan.mode === mode)
   );
 }
 
 export function isScheduled(plan) {
-  return plan?.schema === 2 || isCurrentLoad(plan, "scheduled");
+  return isCurrentLoad(plan, "scheduled");
 }
 
 // The records boundary admits the entire policy before using its definitions.
 export function validCampaignControls(plan, rows) {
-  return plan?.schema === 2
-    ? validControlsV2(rows)
-    : isCurrentLoad(plan, "scheduled") && matchesControls(rows, plan.controls);
+  return isScheduled(plan) && matchesControls(rows, plan.controls);
 }
 
 export function same(left, right) {

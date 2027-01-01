@@ -105,6 +105,7 @@ function verifyPerformanceWitnesses(report) {
     [
       "binds npm dispatch, lazy loads and the release-only corpus reader",
       "binds transitive measured helpers without admitting unrelated or historical callers",
+      "rejects retired run dependencies and dispatch across renamed helpers",
       "reconciles the maintained producer inventory with the checkout",
       "distinguishes timed work, launch chains and mixed roles from semantic checks",
       "traces independent decisions through a registered delegate and its helpers",

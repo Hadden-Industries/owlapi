@@ -7,12 +7,19 @@ import {
   compareCampaign,
   completedCases,
   describeIndependent,
+  validateCampaign,
 } from "./comparison.mjs";
 
 const id = (number, attempt, slot, utc = "20251009T085320Z") =>
   utc +
   "-" +
   (number * 65536 + attempt * 4096 + slot).toString(16).padStart(8, "0");
+
+const { revision, controls } = JSON.parse(
+  readFileSync(
+    new URL("../../docs/performance/benchmark-policy.json", import.meta.url),
+  ),
+);
 
 // A miniature controller transcript with independently chosen observations.
 function share({
@@ -26,7 +33,12 @@ function share({
   attempt = 1,
 } = {}) {
   const plan = {
-    schema: 2,
+    schema: 3,
+    mode: "scheduled",
+    protocol: "ontology-load/1",
+    engine: "javascript",
+    revision,
+    controls: structuredClone(controls),
     seed: "00000000",
     rounds,
     packages: Array.from({ length: count }, () => ({ installed: "a" })),
@@ -80,6 +92,7 @@ function share({
       run: roster[p],
       roster,
       campaign: "same",
+      follows: null,
       plan: "digest",
       share: number,
       attempt,
@@ -130,6 +143,55 @@ function share({
   }
   return files;
 }
+// Only the ordinary case is measured, with its own local worker numbering.
+function standalone(slot, cold) {
+  const file = share()[slot];
+  const { plan, run } = file;
+  plan.mode = "standalone";
+  plan.packages = [plan.packages[slot - 1]];
+  run.campaign = null;
+  run.package = 1;
+  delete run.assignment;
+  delete run.roster;
+  file.cases = file.cases.filter((row) => !row.control);
+  file.outcomes = file.outcomes.filter((row) => row.case === 1);
+  file.workers = file.workers
+    .filter((row) => row.case === 1)
+    .map((row, i) => ({ ...row, n: i + 1, load: [cold, 100] }));
+  return file;
+}
+
+test.each([{ schema: 1 }, { schema: 2 }, { mode: undefined }])(
+  "an unsupported peer %j is refused before reading samples",
+  (override) => {
+    const a = share()[1];
+    const b = {
+      plan: { ...a.plan, ...override },
+      run: { run: "peer", follows: null },
+      get workers() {
+        throw Error("read samples");
+      },
+    };
+    expect(() => compareRuns(a, b)).toThrow(/ontology load/);
+    expect(() => compareCampaign([b])).toThrow(/frozen campaign/);
+    expect(() => validateCampaign([b], { allowPreserve: true })).toThrow(
+      /frozen campaign/,
+    );
+  },
+);
+
+test("preserve admission is restricted to its own scheduled reader", () => {
+  const files = share();
+  files[0].plan.protocol = "preserve-load/1";
+  expect(validateCampaign(files, { allowPreserve: true })).toEqual([]);
+  expect(() => compareCampaign(files)).toThrow(/frozen campaign/);
+  expect(() => compareRuns(files[1], files[2])).toThrow(/authenticated/);
+  files[0].plan.mode = "trial";
+  expect(() => validateCampaign(files, { allowPreserve: true })).toThrow(
+    /frozen campaign/,
+  );
+});
+
 test("a control checks six series and a swap reverses the estimate, not the workers", () => {
   const [control, a, b] = share();
   const snapshot = structuredClone([control, a, b]);
@@ -375,11 +437,14 @@ test("matching attempt labels cannot map conflicting plans by case number", () =
   b.cases[0].fixture = "another fixture";
   expect(() => compareRuns(a, b, [control])).toThrow(/frozen campaign/);
 });
-test("legacy schedules lack dispatch proof even with identical worker positions", () => {
+test("identical worker positions cannot supply a missing roster", () => {
   const files = share();
   for (const { run } of files) delete run.roster;
   expect(compareCampaign(files)[0].results[0].estimate).toBeNull();
   expect(() => completedCases(files)).toThrow(/missing dispatch roster/);
+  expect(() => validateCampaign(files, { allowPreserve: true })).toThrow(
+    /missing dispatch roster/,
+  );
 });
 test("the browser reader needs no host services", async () => {
   const context = createContext();
@@ -643,14 +708,10 @@ test("independent selection reports both unmatched cases", () => {
 test.each(["standalone", "ordinary", "qualification"])(
   "separate %s observations use the actual method of each arm",
   (kind) => {
-    const [, a] = share();
+    const a = kind === "standalone" ? standalone(1, 100) : share()[1];
     const [, indexed, physical] = share({ attempt: 2 });
     indexed.plan.methods = ["indexed", "physical"];
     if (kind === "qualification") a.plan.methods = ["indexed", "physical"];
-    if (kind === "standalone") {
-      a.plan.schema = 1;
-      a.run.campaign = null;
-    }
     expect(compareRuns(a, indexed).results[0]).toMatchObject({
       methods: ["indexed", "indexed"],
       eligibility: "context-only",
@@ -678,7 +739,7 @@ test.each([
   "extra option",
   "missing option",
   "changed option",
-])("a %s control cannot qualify a v2 schedule", (change) => {
+])("a %s control cannot qualify a current schedule", (change) => {
   const files = share();
   const [, first, second] = files[0].cases;
   if (change === "missing") files[0].run.assignment.pop();
@@ -972,18 +1033,8 @@ test("standalone Wine shows only descriptive medians; incompatible clocks and mi
   expect(wine.percentDelta).toBeCloseTo(26.5, 1);
   expect(wine.eligibility).toBe("context-only");
   expect(wine.estimate).toBeNull();
-  const [, a, b] = share();
-  for (const [file, value] of [
-    [a, 71180000],
-    [b, 90020000],
-  ]) {
-    file.plan.schema = 1;
-    file.run.campaign = null;
-    file.run.package = 1;
-    file.workers.forEach((w) => {
-      w.load[0] = value;
-    });
-  }
+  const a = standalone(1, 71180000);
+  const b = standalone(2, 90020000);
   const [cold] = compareRuns(a, b).results;
   expect(cold.eligibility).toBe("context-only");
   expect(cold.percentDelta).toBeCloseTo(26.5, 1);

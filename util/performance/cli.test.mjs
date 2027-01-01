@@ -587,7 +587,7 @@ test.each(["matching", "malformed"])(
         assert.equal(row.publication, "unverified");
         assert.equal(row.sha256, (await readRun(local)).end.sha256);
         await writeFile(local, "broken");
-        await assert.rejects(list(), /Incomplete line/);
+        await assert.rejects(list(), /Incomplete header/);
       });
     } finally {
       jest.unstable_unmockModule("./records.mjs");

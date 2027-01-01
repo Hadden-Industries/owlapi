@@ -766,7 +766,7 @@ test.each(["archive", "npm"])(
     let changeJob = false;
     const profiles = ["java-owlapi-5.5.1", "normative-v1"];
     const lockPath = join(scratch, "suite.sqlite");
-    const directory = join(scratch, ".owlapi", "runs");
+    const directory = join(scratch, ".owlapi", "runs", "current");
     jest.unstable_mockModule("node:os", () => ({
       ...jest.requireActual("node:os"),
       homedir: () => scratch,

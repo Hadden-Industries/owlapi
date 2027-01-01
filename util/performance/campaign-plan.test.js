@@ -1,7 +1,7 @@
 import { jest } from "@jest/globals";
 import { readFileSync } from "node:fs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
-import { matchesControls, validControlsV2 } from "./pairing.mjs";
+import { matchesControls } from "./pairing.mjs";
 import { inputDigest } from "./input-identity.mjs";
 
 // Exercise the real policy, catalogue, input pins and run sizing without fetching documents.
@@ -105,7 +105,7 @@ test("only the independently pinned complete policy is admitted", () => {
   }
 });
 
-test("a test revision selects its own order while v2 retains its set", async () => {
+test("a test revision selects its own order before policy admission", async () => {
   const reversed = [...controls].reverse();
   benchmarkPolicy.mockResolvedValueOnce({
     revision: 2,
@@ -120,7 +120,7 @@ test("a test revision selects its own order while v2 retains its set", async () 
   const rows = cases.filter((row) => row.control);
   expect(rows).toMatchObject(reversed);
   expect(matchesControls(rows, reversed)).toBe(true);
-  expect(validControlsV2(rows)).toBe(true);
+  expect(matchesControls(rows, controls)).toBe(true);
 });
 
 test("a different control needs an independently admitted policy revision", async () => {
@@ -138,8 +138,6 @@ test("a different control needs an independently admitted policy revision", asyn
   const revised = [replacement, controls[1]];
   expect(matchesControls(rows, revised)).toBe(true);
   expect(matchesControls(rows, controls)).toBe(false);
-  expect(validControlsV2(rows)).toBe(false);
-  expect(validControlsV2(controls)).toBe(true);
   benchmarkPolicy.mockResolvedValueOnce({
     revision: source.revision,
     rules: policy,

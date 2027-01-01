@@ -90,8 +90,6 @@ test.each(["parser-program/1", "api-batch/1", "ontology-load/1"])(
       run: { campaign: null, run: "one", plan: "same" },
     };
     expect(() => compareRuns(record, record)).toThrow(/ontology load/);
-    expect(() => validateCampaign([record], { legacy: true })).toThrow(
-      /frozen campaign/,
-    );
+    expect(() => validateCampaign([record])).toThrow(/frozen campaign/);
   },
 );

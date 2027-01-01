@@ -1152,6 +1152,127 @@ function commandBoundary(scripts, rows, delegates, complete) {
   return { observe, releaseOnly, verify };
 }
 
+// Private runs belong to their recorded revisions. Inspect dependencies even
+// when the retired file is absent or the importing helper has moved.
+const retiredSchema = /(?:^|[/\\])run-[12]\.schema\.json(?:[?#]|$)/iu;
+
+function checkRunSchemas(files, read, regularFile) {
+  function inspect(file, node) {
+    if (!node || typeof node !== "object") return;
+    if (retiredSchema.test(node.$ref) || retiredSchema.test(node.$id))
+      throw Error("Retired run schema reference: " + file);
+    const fields = node.properties;
+    if (
+      (fields?.t?.const === "plan" ||
+        fields?.t?.$ref?.endsWith("/plan/properties/t")) &&
+      [1, 2].includes(fields.schema?.const)
+    )
+      throw Error("Retired run plan definition: " + file);
+    for (const child of Object.values(node)) inspect(file, child);
+  }
+  for (const file of files) {
+    if (
+      !(
+        file.endsWith(".schema.json") ||
+        (file.startsWith("docs/performance/readings/") &&
+          file.endsWith(".json"))
+      ) ||
+      !regularFile(file)
+    )
+      continue;
+    if (retiredSchema.test(file))
+      throw Error("Retired run schema file: " + file);
+    inspect(file, JSON.parse(read(file)));
+  }
+}
+
+function runCompatibility(node, evaluate, definition) {
+  // Follow local aliases, including destructured headers. A release pin's
+  // schema, a scenarioVersion or a protocol suffix is not a run selector.
+  function selector(value, seen = new Set()) {
+    if (value?.type === "ChainExpression") value = value.expression;
+    if (value?.type === "MemberExpression")
+      return (
+        property(value) === "schema" &&
+        /^(?:plan|run|header|record|row)$/iu.test(property(value.object))
+      );
+    if (value?.type !== "Identifier" || seen.has(value)) return false;
+    seen.add(value);
+    const binding = definition(value)?.node;
+    if (binding?.id?.type === "ObjectPattern")
+      return (
+        /^(?:plan|run|header|record|row)$/iu.test(property(binding.init)) &&
+        binding.id.properties.some(
+          (entry) =>
+            entry.key?.name === "schema" && entry.value.name === value.name,
+        )
+      );
+    return selector(binding?.init, seen);
+  }
+
+  if (
+    node.type === "Identifier" &&
+    /^(?:validControlsV2|controlsV2)$/u.test(node.name)
+  )
+    return "Retired run controls";
+  if (
+    node.type === "MemberExpression" &&
+    node.computed &&
+    (selector(node.property) ||
+      (node.property.type === "BinaryExpression" &&
+        selector(node.property.left)))
+  )
+    return "Run schema dispatch";
+  if (
+    node.type === "SwitchCase" &&
+    selector(node.parent.discriminant) &&
+    [1, 2].includes(evaluate(node.test)) &&
+    node.consequent[0]?.type !== "ThrowStatement"
+  )
+    return "Retired run selector";
+  if (
+    node.type === "CallExpression" &&
+    property(node.callee) === "includes" &&
+    selector(node.arguments[0]) &&
+    node.callee.object?.elements?.some((item) =>
+      [1, 2].includes(evaluate(item)),
+    )
+  )
+    return "Retired run selector";
+  if (
+    node.type !== "BinaryExpression" ||
+    !["==", "===", "!=", "!==", "<", "<=", ">", ">="].includes(node.operator)
+  )
+    return;
+  const version = selector(node.left)
+    ? node.right
+    : selector(node.right)
+      ? node.left
+      : undefined;
+  if (!version) return;
+  const parent = node.parent;
+  const number = evaluate(version);
+  if (
+    number === 3 &&
+    parent.type === "ConditionalExpression" &&
+    parent.test === node
+  ) {
+    const fallback = ["==", "==="].includes(node.operator)
+      ? parent.alternate
+      : parent.consequent;
+    if (fallback.type === "CallExpression") return "Run schema dispatch";
+  }
+  if (![1, 2].includes(number)) return;
+  if (
+    parent.type === "IfStatement" &&
+    parent.test === node &&
+    ["==", "==="].includes(node.operator) &&
+    (parent.consequent.body?.[0] ?? parent.consequent).type === "ThrowStatement"
+  )
+    return;
+  return "Retired run selector";
+}
+
 export function checkProducerInventory(
   files,
   authored,
@@ -1160,6 +1281,8 @@ export function checkProducerInventory(
   roots = new Set(),
   complete = false,
 ) {
+  checkRunSchemas(files, read, regularFile);
+  const compatibility = new Map();
   const { byPath, counts, scripts, delegates, owners, rows } = indexRows(
     files,
     read,
@@ -1258,6 +1381,22 @@ export function checkProducerInventory(
     {
       command,
       node(source, node, imported, evaluate, definition) {
+        if (!compatibility.has(source)) {
+          const value =
+            node.type === "TemplateLiteral" ||
+            (node.type === "BinaryExpression" && node.operator === "+")
+              ? evaluate(node)
+              : literal(node);
+          const reason =
+            typeof value === "string" && retiredSchema.test(value)
+              ? "Retired run schema dependency"
+              : runCompatibility(node, evaluate, definition);
+          if (reason)
+            compatibility.set(
+              source,
+              reason + ": " + source + ":" + node.loc.start.line,
+            );
+        }
         boundary?.observe(source, node, imported, definition);
         coverage?.observe(source, node, evaluate);
         let specifier = node.source ? evaluate(node.source) : undefined;
@@ -1410,6 +1549,9 @@ export function checkProducerInventory(
   for (const file of timed)
     if (!/\.test\.[cm]?js$/u.test(file) || entries.has(file)) starts.add(file);
   const scope = reachable(starts, targets);
+  for (const [file, problem] of compatibility)
+    if (!/\.test\.[cm]?js$/u.test(file) || scope.has(file) || entries.has(file))
+      errors.push(problem);
   for (const [file, chain] of scope)
     for (const violation of checks.violations.get(file) ?? [])
       errors.push(violation + " via " + chain);

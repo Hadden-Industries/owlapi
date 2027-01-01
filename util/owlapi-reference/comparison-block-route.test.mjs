@@ -691,7 +691,9 @@ windows.each([
     fault = problem === "registry-interrupt" ? "interrupt" : problem;
     scratch = [];
     const legacy = problem === "registry" || problem === "worker-error";
-    const runs = legacy ? join(root, ".owlapi", "runs") : join(root, "records");
+    const runs = legacy
+      ? join(root, ".owlapi", "runs", "current")
+      : join(root, "records");
     try {
       const output = standalone
         ? join(root, "attempt")

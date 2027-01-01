@@ -1,7 +1,6 @@
 /** Exercise command dispatch without installing real packages or starting a worker. */
 import assert from "node:assert/strict";
 import { jest } from "@jest/globals";
-import { createHash } from "node:crypto";
 import {
   copyFile,
   mkdir,
@@ -16,13 +15,14 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   createRun,
+  defaultRunDirectory,
   newRunId,
   planDigest,
   readRun,
   recoverRuns,
 } from "./records.mjs";
 import { compareRuns, compareCampaign, completedCases } from "./comparison.mjs";
-import { controlsV2, pairedRounds } from "./pairing.mjs";
+import { pairedRounds } from "./pairing.mjs";
 import { ControllerDrainError } from "../../scripts/comparison-host-lock.mjs";
 import { join, dirname, basename } from "node:path";
 import { tmpdir } from "node:os";
@@ -252,6 +252,108 @@ test.each(["plan", "continue"])(
     expect(beforeInstall).not.toHaveBeenCalled();
   },
 );
+test("the default isolates private originals and reports unresolved prior files", async () => {
+  const prior = join(root, ".owlapi", "runs");
+  await mkdir(prior, { recursive: true });
+  const old = join(prior, newRunId() + ".jsonl");
+  const fragment = join(prior, newRunId() + ".opening");
+  const damaged = join(prior, newRunId() + ".jsonl");
+  await writeFile(old, '{"t":"plan","schema":2}\n');
+  await writeFile(fragment, "{");
+  await writeFile(damaged, "{}\n");
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  const [path] = await sealedShare(saved);
+  const current = join(prior, basename(path));
+  await copyFile(path, current);
+  const snapshot = () =>
+    Promise.all([old, fragment, damaged, current].map((p) => readFile(p)));
+  const before = await snapshot();
+  const report = jest.spyOn(console, "error").mockImplementation(() => {});
+  const active = defaultRunDirectory(root);
+  assert.equal(active, join(prior, "current"));
+  for (const p of [fragment, damaged, current])
+    expect(report).toHaveBeenCalledWith(expect.stringContaining(p));
+  expect(report).toHaveBeenCalledWith(
+    expect.stringContaining('--directory "' + prior + '"'),
+  );
+  assert.deepEqual(
+    await dispatch(["list", "--directory", active], join(root, "lock")),
+    [],
+  );
+  assert.deepEqual(await snapshot(), before);
+});
+test("unsupported versions block mixed commands before recovery, acquisition and no-work returns", async () => {
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  const paths = await sealedShare(saved);
+  const files = await writers({ ...saved, campaign: newRunId() });
+  const before = await Promise.all(files.map((f) => readFile(f.path)));
+  const id = newRunId();
+  const old = join(directory, id + ".jsonl");
+  const witness = '{"t":"plan","schema":2}\n';
+  const frozen = join(root, "frozen.json");
+  await writeFile(
+    frozen,
+    JSON.stringify({ campaign: saved.campaign, plan: { schema: 2 } }),
+  );
+  installs.length = 0;
+  const refusal = /Unsupported run version 2.*recorded reader/;
+  await assert.rejects(invoke("schedule", "--plan", frozen), refusal);
+  await writeFile(old, witness);
+  for (const args of [
+    ["list"],
+    ["measure", "--like", id],
+    ["measure", "--version", "0.1.0"],
+    ["schedule", "--continue", saved.campaign],
+    ["schedule", ...identical, ...focus, "--follows", saved.campaign],
+    ["compare", "--campaign", saved.campaign],
+    ["compare", ...paths.slice(1)],
+  ])
+    await assert.rejects(invoke(...args), refusal);
+  assert.equal(await readFile(old, "utf8"), witness);
+  assert.deepEqual(
+    await Promise.all(files.map((f) => readFile(f.path))),
+    before,
+  );
+  assert.equal(installs.length, 0);
+  expect(measureShare).not.toHaveBeenCalled();
+});
+test("companion directories include unsupported renamed and partial files", async () => {
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  const paths = await sealedShare(saved);
+  const copy = join(root, "other");
+  await mkdir(copy);
+  const operand = join(copy, "renamed.jsonl");
+  await copyFile(paths[1], operand);
+  for (const name of [
+    "old.jsonl",
+    newRunId() + ".partial.jsonl",
+    newRunId() + ".opening",
+  ]) {
+    const path = join(copy, name);
+    await writeFile(path, '{"t":"plan","schema":99}\n');
+    await assert.rejects(
+      invoke("compare", operand, paths[2]),
+      /Unsupported run version 99.*recorded reader/,
+    );
+    await rm(path);
+  }
+  assert.deepEqual(
+    await invoke("compare", operand, paths[2]),
+    await invoke("compare", ...paths.slice(1)),
+  );
+});
+test("an already complete share still checks its saved harness", async () => {
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  saved.plan.harness = "0".repeat(64);
+  saved.digest = planDigest(saved.plan, saved.cases);
+  await sealedShare(saved);
+  installs.length = 0;
+  await assert.rejects(
+    invoke("schedule", "--continue", saved.campaign),
+    /harness/,
+  );
+  assert.equal(installs.length, 0);
+});
 test("a repeat starts independently and dispatches without its predecessor", async () => {
   const follows = newRunId();
   const args = ["schedule", ...identical, ...focus, "--dry-run", "--follows"];
@@ -392,82 +494,24 @@ async function sealedShare(saved, offset = 0) {
   }
   return Promise.all(files.map((file) => file.seal()));
 }
-test("recovered pre-roster files remain readable only as context", async () => {
-  // Encode the old opening directly. A current writer must never accept it.
-  const subject = {
-    source: "npm",
-    name: "@hadden-industries/owlapi",
-    version: "0.1.0",
-    archive: "a".repeat(64),
-    installed: "b".repeat(64),
-  };
-  const plan = {
-    t: "plan",
-    schema: 2,
-    packages: [subject, subject],
-    rounds: 4,
-    shares: 1,
-    seed: "123456ab",
-    envelope: "standard",
-    code: "a".repeat(40),
-    harness: "b".repeat(64),
-    rules: {
-      schemaVersion: 1,
-      releaseSet: [
-        {
-          fixture: "goodrelations",
-          profile: "normative-v1",
-          parsingMode: "preserve",
-        },
-      ],
-      rounds: 10,
-      maxRounds: 30,
-      maxRunBytes: 1000000,
-      maxCampaignBytes: 1000000,
-      sweepCut: 1.1,
-      releaseLimit: 1.2,
-    },
-  };
-  const cases = [controlsV2[0], ...controlsV2].map((row, i) => ({
-    t: "case",
-    ...row,
-    n: i + 1,
-    share: 1,
-    ...(i > 0 && { control: true }),
-  }));
-  const saved = { plan, cases, campaign: newRunId() };
-  const ids = [];
-  // Compact historical LF opening without dispatch proof.
-  const prefix = [plan, ...cases]
+test("a missing dispatch roster blocks recovery and continuation without rewriting the partial", async () => {
+  const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+  const [header] = participants(saved);
+  delete header.roster;
+  header.plan = planDigest(saved.plan, saved.cases);
+  const bytes = [saved.plan, ...saved.cases, header]
     .map((row) => JSON.stringify(row) + "\n")
     .join("");
   await mkdir(directory, { recursive: true });
-  for (const header of participants(saved)) {
-    ids.push(header.run);
-    delete header.roster;
-    header.plan = createHash("sha256").update(prefix).digest("hex");
-    await writeFile(
-      join(directory, header.run + ".partial.jsonl"),
-      prefix + JSON.stringify(header) + "\n",
-      { flag: "wx" },
-    );
-  }
-  const paths = await recoverRuns(directory);
-  assert.equal(paths.length, 3);
-  for (const path of paths)
-    assert.equal((await readRun(path)).run.roster, undefined);
-  const pair = await invoke("compare", ids[1], ids[2]);
-  assert.equal(pair.results[0].estimate, null);
-  assert.ok(pair.results[0].reasons.includes("missing dispatch roster"));
-  assert.deepEqual(await invoke("compare", "--campaign", saved.campaign), [
-    pair,
-  ]);
-  const records = await Promise.all(paths.map(readRun));
-  assert.throws(() => completedCases(records), /missing dispatch roster/);
+  const path = join(directory, header.run + ".partial.jsonl");
+  await writeFile(path, bytes, { flag: "wx" });
+  await assert.rejects(recoverRuns(directory), /roster/i);
   await assert.rejects(
     invoke("schedule", "--continue", saved.campaign),
-    /current scheduled campaigns/,
+    /roster/i,
   );
+  assert.equal(await readFile(path, "utf8"), bytes);
+  assert.deepEqual([...(await readdir(directory))], [basename(path)]);
 });
 test.each(["assignment", "plan"])(
   "conflicting %s blocks recovery before mutation and every saved comparison",
