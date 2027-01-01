@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { isAbsolute } from "node:path";
+import { isAbsolute, join } from "node:path";
+import { readFile } from "node:fs/promises";
+import {
+  javaLoadExpected,
+  javaWorkerObservation,
+} from "../owlapi-reference/comparison-java-handoff.mjs";
 import { javaProfile } from "../owlapi-reference/comparison-cases.mjs";
 import { selectComparisonEnvelope } from "../owlapi-reference/comparison-envelopes.mjs";
 import {
@@ -9,6 +14,7 @@ import {
 import {
   admitReleasedClasspath,
   compileComparisonOracle,
+  ontologyRequestBytes,
   oracleVersion,
 } from "../owlapi-reference/comparison-oracle.mjs";
 import {
@@ -477,6 +483,7 @@ export async function prepareNativeLoad({
   sampleId,
   metric,
   expected,
+  limits,
   timeoutMs,
 }) {
   const request = nativeRequest(java, definition, caseId, executionId);
@@ -485,22 +492,45 @@ export async function prepareNativeLoad({
     comparisonIdentity({ caseId, definition, java: java.identity }),
   );
   await verifyInputs([request]);
+  request.javaObservation = true;
   request.performance = { protocol, clock, metric, sampleId };
+  const path = join(directory, sampleId + "-request.json");
+  const original = ontologyRequestBytes(request);
+  const observer = javaWorkerObservation(
+    path,
+    javaLoadExpected(
+      { caseId, sampleId },
+      executionId,
+      { limits },
+      java.identity.jdk,
+      java.javaVmName,
+    ),
+  );
   const stream = nativeLoadStream(request, structuredClone(expected));
   const worker = await java.performanceWorker(request, directory, sampleId);
   // Keep preparation outside the measured window. The shared sampler owns
   // the deadline and waits for child close even after protocol failure.
   const { cwd, env } = worker.options;
-  return () =>
-    measureComparisonWorker(
-      {
-        ...worker,
-        options: { cwd, env, killSignal: "SIGKILL" },
-        maxBuffer: 1024 * 1024,
-      },
-      { caseId, executionId, sampleId },
-      "cold",
-      timeoutMs,
-      stream,
-    );
+  return {
+    launch: () =>
+      measureComparisonWorker(
+        {
+          ...worker,
+          onWorkerClose: observer.onWorkerClose,
+          options: { cwd, env, killSignal: "SIGKILL" },
+          maxBuffer: 1024 * 1024,
+        },
+        { caseId, executionId, sampleId },
+        "cold",
+        timeoutMs,
+        stream,
+      ),
+    async takeJava(retain) {
+      assert.ok(
+        (await readFile(path)).equals(original),
+        "Changed native JVM request",
+      );
+      return observer.take((pin) => retain(path, pin));
+    },
+  };
 }

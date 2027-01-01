@@ -10,7 +10,7 @@ import {
   measurementMethod,
 } from "./plan.mjs";
 import { selectNativeLoads, resolveNativeLoads } from "./native-load.mjs";
-import { planDigest } from "./records.mjs";
+import { planDigest, workerJvmLimits } from "./records.mjs";
 import { verifyInputs } from "./verify-inputs.mjs";
 
 async function select(values, scratch, method) {
@@ -44,6 +44,7 @@ async function select(values, scratch, method) {
     mode: "standalone",
     engine: "java",
     protocol: "ontology-load/1",
+    jvmProof: 1,
     packages: [identity],
     code: method.code,
     harness: method.harness,
@@ -51,6 +52,24 @@ async function select(values, scratch, method) {
     shares: 1,
     ...policy,
   };
+  const {
+    memoryBudgetMiB: windowsJobMiB,
+    nodeHeapMiB,
+    javaHeapMiB,
+    javaInitialHeapMiB,
+    javaCollector,
+  } = selection.environment;
+  assert.deepEqual(
+    {
+      windowsJobMiB,
+      nodeHeapMiB,
+      javaHeapMiB,
+      javaInitialHeapMiB,
+      javaCollector,
+    },
+    workerJvmLimits(plan),
+    "Unexpected native JVM policy",
+  );
   const cases = selection.selected.map(({ row }) => row);
   return { plan, cases, selection, digest: planDigest(plan, cases) };
 }

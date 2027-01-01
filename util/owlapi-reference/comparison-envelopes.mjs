@@ -367,12 +367,26 @@ function replayEnvelope(
 }
 
 /** Untagged historical plans have only the name and fixed launch limits. */
-export function recordedComparisonLimits(name) {
+export function recordedComparisonLimits(name, protocol) {
   const { envelopes } = replayPolicy.budget;
   if (!Object.hasOwn(envelopes, name))
     throw Error("Unknown comparison envelope");
-  const { windowsJobMiB, nodeHeapMiB, javaMaxHeapMiB } = envelopes[name];
-  return { windowsJobMiB, nodeHeapMiB, javaHeapMiB: javaMaxHeapMiB };
+  const {
+    windowsJobMiB,
+    nodeHeapMiB,
+    javaMaxHeapMiB,
+    javaInitialHeapMiB,
+    javaCollector,
+  } = envelopes[name];
+  return {
+    windowsJobMiB,
+    nodeHeapMiB,
+    javaHeapMiB: javaMaxHeapMiB,
+    ...(protocol === "ontology-load/1" && {
+      javaInitialHeapMiB,
+      javaCollector,
+    }),
+  };
 }
 
 /** JS ontology-load/1 records carry only a name. Bind it to the run-3

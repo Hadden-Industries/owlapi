@@ -6,6 +6,12 @@ import { withComparisonController } from "../../scripts/comparison-host-lock.mjs
 import * as java from "../../scripts/java-toolchain.mjs";
 import * as pinned from "../owlapi-reference/comparison-fixtures.mjs";
 
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import {
+  jdk,
+  javaVmName,
+  completeJvm,
+} from "../../test/comparison-jvm-fixture.mjs";
 let directory;
 let badPin;
 let documentFault;
@@ -15,7 +21,8 @@ jest.unstable_mockModule("../../scripts/java-toolchain.mjs", () => ({
   javaProcessEnvironment: () => ({ PATH: "clean" }),
   observeSelectedJavaJdk: () => ({
     javaPath: "selected-java",
-    identity: { version: "21" },
+    identity: jdk,
+    javaVmName,
   }),
 }));
 jest.unstable_mockModule("../owlapi-reference/comparison-fixtures.mjs", () => ({
@@ -35,6 +42,16 @@ jest.unstable_mockModule("../owlapi-reference/comparison-fixtures.mjs", () => ({
     return path !== badPin;
   },
 }));
+const performanceModule =
+  await import("../owlapi-reference/comparison-performance.mjs");
+const measure = jest.fn();
+jest.unstable_mockModule(
+  "../owlapi-reference/comparison-performance.mjs",
+  () => ({ ...performanceModule, measureComparisonWorker: measure }),
+);
+const { prepareNativeLoad } = await import("./native-load.mjs");
+const { oracleVersion, ontologyRequestBytes } =
+  await import("../owlapi-reference/comparison-oracle.mjs");
 const job = await import("../owlapi-reference/comparison-job.mjs");
 const dispatch = jest.fn();
 jest.unstable_mockModule("../owlapi-reference/comparison-job.mjs", () => ({
@@ -94,6 +111,7 @@ test("dry-run admits the ordered release without exposing private coordinates", 
     engine: "java",
     mode: "standalone",
     protocol: "ontology-load/1",
+    jvmProof: 1,
     packages: [{ source: "java-release", jars: 64 }],
   });
   expect(result.cases).toHaveLength(1);
@@ -202,10 +220,17 @@ test("failed native precheck excludes the case from every timed round", async ()
   expect(result.workers).toEqual([]);
 }, 60_000);
 
-function retryFixture() {
+function retryFixture(fault) {
   const identity = { ontologyIRI: "urn:fixture", versionIRI: null };
   const expected = {
-    settings: { strict: false },
+    settings: {
+      oracleVersion,
+      effectiveSettings: {
+        strict: false,
+        loadAnnotationAxioms: true,
+        missingImports: "THROW_EXCEPTION",
+      },
+    },
     witness: {
       identity,
       axioms: 1,
@@ -222,65 +247,122 @@ function retryFixture() {
     },
   };
   const attempts = [];
+  const oracle = {
+    identity: { jdk, version: oracleVersion, lockSha256: "a".repeat(64) },
+    javaVmName,
+    async performanceWorker(request, folder, sampleId) {
+      expect(request.javaObservation).toBe(true);
+      const path = join(folder, sampleId + "-request.json");
+      await writeFile(path, ontologyRequestBytes(request));
+      return { path, options: {} };
+    },
+  };
   const compile = jest.fn(() => ({
-    precheck: () => expected,
-    prepare: ({ caseId, executionId, sampleId, metric, expected: model }) => {
-      expect(model).toEqual(expected);
-      attempts.push(sampleId);
-      return () => {
-        if (attempts.length === 1)
-          throw Object.assign(Error("instrument"), {
-            workerStarted: true,
-            code: "ERR_WORKING_SET_OBSERVATION",
-          });
-        const checkpoints = ["before", "after"].map((phase, i) => ({
-          phase,
-          rssBytes: 512,
-          peakRssBytes: 1024 + i,
-        }));
-        const first = {
+    precheck: ({ caseId, definition }) => {
+      const { documentIRI, syntax } = definition.document;
+      Object.assign(expected.settings.effectiveSettings, {
+        documentIRI,
+        syntax,
+      });
+      return {
+        ...expected,
+        binding: comparisonIdentity({
           caseId,
-          executionId,
-          sampleId,
-          metric,
-          protocol: "ontology-load/1",
-          status: "completed",
-          attempt: 1,
-          sourceTransport: { root: "file-stream" },
-          clock: "source-through-load",
-          clockSource: "System.nanoTime",
-          networkAttempts: 0,
-          settings: expected.settings,
-          ...expected.witness,
-          sourceToLoadNanos: [13],
-          wallNanos: [7],
-        };
-        if (attempts.length === 2)
-          throw Object.assign(Error("deadline"), {
-            workerStarted: true,
-            code: "ABORT_ERR",
-            checkpoints,
-            progress: [first],
-          });
-        return {
-          checkpoints,
-          levels: [
-            first,
-            { ...first, attempt: 2, sourceToLoadNanos: [11], wallNanos: [5] },
-          ],
-        };
+          definition,
+          java: oracle.identity,
+        }),
       };
     },
+    prepare: (payload) => prepareNativeLoad({ ...payload, java: oracle }),
   }));
+  measure.mockImplementation(
+    async ({ path, onWorkerClose }, { caseId, executionId, sampleId }) => {
+      const {
+        performance: { metric },
+      } = JSON.parse(await readFile(path, "utf8"));
+      attempts.push(sampleId);
+      if (!fault && attempts.length === 1)
+        throw Object.assign(Error("instrument"), {
+          workerStarted: true,
+          code: "ERR_WORKING_SET_OBSERVATION",
+        });
+      const checkpoints = ["before", "after"].map((phase, i) => ({
+        phase,
+        rssBytes: 512,
+        peakRssBytes: 1024 + i,
+        heapTotalBytes: 512,
+      }));
+      const first = {
+        caseId,
+        executionId,
+        sampleId,
+        metric,
+        protocol: "ontology-load/1",
+        status: "completed",
+        attempt: 1,
+        sourceTransport: { root: "file-stream" },
+        clock: "source-through-load",
+        clockSource: "System.nanoTime",
+        networkAttempts: 0,
+        settings: expected.settings,
+        ...expected.witness,
+        sourceToLoadNanos: [13],
+        wallNanos: [7],
+      };
+      if (attempts.length === 2)
+        throw Object.assign(Error("deadline"), {
+          workerStarted: true,
+          code: "ABORT_ERR",
+          checkpoints,
+          progress: [first],
+        });
+      const pid = 918273;
+      if (fault === "request") await writeFile(path, "{}");
+      await completeJvm(
+        path,
+        { caseId, executionId, sampleId },
+        fault === "close" ? () => {} : onWorkerClose,
+        pid,
+        2048,
+        512,
+      );
+      return {
+        status: "completed",
+        checkpoints,
+        levels: [
+          first,
+          { ...first, attempt: 2, sourceToLoadNanos: [11], wallNanos: [5] },
+        ],
+      };
+    },
+  );
   return { attempts, compile };
 }
 
 test("one compilation, distinct attempts and retained progress after retry", async () => {
-  const { execute } = await trial("2");
+  const { execute, request } = await trial("2");
   const { attempts, compile } = retryFixture();
   const result = await readRun(await execute(compile));
   expect(compile).toHaveBeenCalledTimes(1);
   expect(new Set(attempts).size).toBe(3);
+  const path = join(directory, request.run + ".java-");
+  expect(JSON.parse(await readFile(path + "launch", "utf8"))).toMatchObject({
+    jdk,
+    javaVmName,
+  });
+  expect(JSON.parse(await readFile(path + "3.pin", "utf8"))).toMatchObject({
+    sampleId: attempts[2],
+    pid: 918273,
+  });
+  expect(result.workers.map((w) => w.jvm)).toEqual([
+    undefined,
+    undefined,
+    expect.objectContaining({
+      collector: "G1",
+      initialHeapBytes: 512 * 1024 ** 2,
+    }),
+  ]);
+  expect(JSON.stringify(result)).not.toContain("918273");
   expect(result.workers.map(({ sampleId }) => sampleId)).toEqual(attempts);
   expect(result.workers).toMatchObject([
     { round: 1, status: "lost", reason: "sampler" },
@@ -301,6 +383,44 @@ test("one compilation, distinct attempts and retained progress after retry", asy
     },
   ]);
 }, 60_000);
+
+test.each([
+  ["request", /Changed native JVM request/],
+  ["close", /Missing or consumed JVM completion/],
+])(
+  "native rejects altered %s before accepting a successful launch",
+  async (fault, error) => {
+    const { compile } = retryFixture(fault);
+    const { precheck, prepare } = compile();
+    const payload = {
+      directory,
+      caseId: "1".repeat(64),
+      executionId: "2".repeat(64),
+      sampleId: "3".repeat(64),
+      metric: "both",
+      limits: {
+        javaHeapMiB: 2048,
+        javaInitialHeapMiB: 512,
+        javaCollector: "G1",
+      },
+      definition: {
+        document: {
+          documentIRI: "urn:fixture",
+          syntax: "functional",
+          path: join(directory, "fixture"),
+        },
+        imports: [],
+      },
+    };
+    const { launch, takeJava } = await prepare({
+      ...payload,
+      expected: precheck(payload),
+    });
+    await launch();
+    await expect(takeJava(jest.fn())).rejects.toThrow(error);
+  },
+  60_000,
+);
 
 const windows = process.platform === "win32" ? test : test.skip;
 

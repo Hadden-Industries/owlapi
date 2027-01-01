@@ -194,6 +194,11 @@ const nativeProtocol = (plan) =>
 function checkNativePlan(plan, cases) {
   const { rules, revision, controls } = plan;
   admitBenchmarkPolicy({ ...rules, revision, controls });
+  if (
+    plan.jvmProof &&
+    plan.packages[0].maxHeapMiB !== workerJvmLimits(plan).javaHeapMiB
+  )
+    throw Error("Invalid native JVM heap");
   if (!Array.isArray(cases) || plan.rounds > rules.maxRounds)
     throw Error("Invalid native schedule");
   const selections = new Set();
@@ -280,7 +285,7 @@ export function nativeOutcome(run, selected, expected, reason) {
 export function nativeWorker(
   run,
   selected,
-  { n, round, start, ms, levels = [], checkpoints = [], reason },
+  { n, round, start, ms, levels = [], checkpoints = [], reason, jvm },
 ) {
   const ids = nativeDispatch(run, selected, round);
   const timed = selected.metric !== "process.peak-working-set";
@@ -292,9 +297,18 @@ export function nativeWorker(
     ...ids,
     ...(start === undefined && ms === undefined ? {} : { start, ms }),
     status: reason ? nativeStatuses[reason] : "loaded",
+    ...(jvm && { jvm }),
     ...(reason && { reason }),
     peak: checkpoints.map((point, i) => {
       assert.equal(point.phase, ["before", "after"][i]);
+      // Portable rows retain peaks only. Check the original heap before compaction.
+      if (jvm)
+        assert.ok(
+          Number.isSafeInteger(point.heapTotalBytes) &&
+            point.heapTotalBytes >= 0 &&
+            point.heapTotalBytes <= jvm.maxHeapBytes,
+          "Checkpoint exceeds JVM heap",
+        );
       assert.ok(point.rssBytes > 0 && point.peakRssBytes >= point.rssBytes);
       return point.peakRssBytes;
     }),
@@ -345,16 +359,16 @@ export function nativeWorker(
 // Bounds include all optional failure fields. Reserve before dispatch,
 // including the two possible sampler replacements and their activity polls.
 const nativeOutcomeBytes = 1024;
-const nativeWorkerBytes = 3072;
+const nativeWorkerBytes = (plan) => 3072 + jvmBytes(plan);
 
-function checkNativeRow(row, selected, run, expected) {
+function checkNativeRow(row, selected, run, plan, expected) {
   const worker = row.t === "worker";
   const ids = nativeDispatch(run, selected, worker ? row.round : 0);
   const { reason, status, refusal } = row;
   if (
     Object.entries(ids).some(([key, id]) => row[key] !== id) ||
     Buffer.byteLength(line(row)) >
-      (worker ? nativeWorkerBytes : nativeOutcomeBytes) ||
+      (worker ? nativeWorkerBytes(plan) : nativeOutcomeBytes) ||
     status !==
       (reason ? nativeStatuses[reason] : refusal ? "refused" : "loaded")
   )
@@ -367,6 +381,7 @@ function checkNativeRow(row, selected, run, expected) {
       throw Error("Invalid native precheck");
     return;
   }
+  checkWorkerJvm(row, plan, plan.engine);
   const { observations, peak, load, manager, start, ms } = row;
   const timed = selected.metric !== "process.peak-working-set";
   const count = observations.length;
@@ -412,7 +427,8 @@ const isBatchMemory = (plan) => plan.protocol === "api-memory/1";
 // are selected by the JVM, even though the envelope has a familiar name.
 export function workerJvmLimits(plan) {
   if (plan.comparisonMemory) return plan.comparisonMemory.limits;
-  if (plan.jvmProof === 1) return recordedComparisonLimits(plan.envelope);
+  if (plan.jvmProof === 1)
+    return recordedComparisonLimits(plan.envelope, plan.protocol);
 }
 
 function jvmBytes(plan, engine = plan.engine) {
@@ -432,7 +448,7 @@ function checkWorkerJvm(row, plan, engine) {
     ? sample.kind === "sample" &&
       sample.status === "completed" &&
       sample.networkAttempts === 0
-    : row.status === "completed";
+    : row.status === (nativeProtocol(plan) ? "loaded" : "completed");
   const limits = workerJvmLimits(plan);
   const required = !!limits && engine === "java" && completed;
   if (Object.hasOwn(row, "jvm") !== required)
@@ -2826,7 +2842,7 @@ function begin(plan, cases, run) {
     reserve(
       bytes +
         selected.length * nativeOutcomeBytes +
-        attempts * (nativeWorkerBytes + poll),
+        attempts * (nativeWorkerBytes(plan) + poll),
       attempts,
     );
   }
@@ -3050,7 +3066,7 @@ function begin(plan, cases, run) {
       record.external.push(row);
     } else if (native && row.t === "outcome") {
       beforeLaunch(row.case, 0);
-      checkNativeRow(row, selected[row.case - 1], run);
+      checkNativeRow(row, selected[row.case - 1], run, plan);
       slot.status = row.status;
       slot.expected = row;
       record.outcomes.push(row);
@@ -3221,7 +3237,7 @@ function begin(plan, cases, run) {
           throw Error("Duplicate, out of order or unplanned worker");
         if (native) {
           beforeLaunch(row.case, row.round);
-          checkNativeRow(row, selected[row.case - 1], run, slot.expected);
+          checkNativeRow(row, selected[row.case - 1], run, plan, slot.expected);
         } else checkReadings(row, slot);
         slot.round++;
         if (row.status === "lost") slot.lost++;
@@ -3293,6 +3309,8 @@ function requirePrivateFile(info) {
 export async function createRun(directory, header) {
   const { plan, cases, run } = structuredClone(header);
   if (plan.schema !== 3) throw Error("Historical run schemas are read-only");
+  if (nativeProtocol(plan) && plan.jvmProof !== 1)
+    throw Error("Historical native plans are read-only");
   if (batchProtocol(plan) && !plan.comparisonMemory && plan.jvmProof !== 1)
     throw Error("Historical grouped plans are read-only");
   if (blockProtocol(plan)) checkBlockAttempt(plan, run);

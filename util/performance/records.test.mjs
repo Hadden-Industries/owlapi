@@ -679,6 +679,7 @@ const qualifiedFixture = "universal-ontology/extended";
 async function nativeExample(metric = "both", fixture = "mapped") {
   const { header } = await batchExample("java");
   header.plan.protocol = "ontology-load/1";
+  header.plan.jvmProof = 1;
   const selected = {
     t: "case",
     n: 1,
@@ -726,6 +727,7 @@ async function nativeExample(metric = "both", fixture = "mapped") {
       phase,
       rssBytes: 1024,
       peakRssBytes: 2048 + i * 1024,
+      heapTotalBytes: 1024,
     })),
     levels: (metric === "process.peak-working-set" ? [11] : [11, 7]).map(
       (ns, i) => ({
@@ -764,7 +766,8 @@ test.each(["both", "ontology.load", "process.peak-working-set"])(
     file.beforeLaunch(1, 0);
     await file.append(admission);
     file.beforeLaunch(1, 1);
-    const row = nativeWorker(header.run, selected, sample);
+    const jvm = { ...observedJvm, initialHeapBytes: 512 * 1024 ** 2 };
+    const row = nativeWorker(header.run, selected, { ...sample, jvm });
     await file.append(row);
     await file.append({ t: "activity", n: 1, outside: null });
     const saved = await readRun(await file.seal());
@@ -774,6 +777,7 @@ test.each(["both", "ontology.load", "process.peak-working-set"])(
       digest("untimed root and imported public models"),
     );
     const [result] = saved.workers;
+    expect(result.jvm).toEqual(jvm);
     expect(result.peak).toEqual([2048, 3072]);
     expect(result.executionId).not.toBe(admission.executionId);
     expect(result.observations[0]).toEqual({
@@ -806,6 +810,7 @@ test("native reject foreign subjects, altered witnesses, stale dispatch and impo
   const { header, admission, sample, selected } = await nativeExample();
   for (const change of [
     (h) => (h.plan.engine = "javascript"),
+    (h) => delete h.plan.jvmProof,
     (h) => h.plan.controls.reverse(),
     (h) => (h.run.environment.jobMiB = 8192),
     (h) => (h.cases[0].profile = "normative-v1"),
@@ -821,8 +826,23 @@ test("native reject foreign subjects, altered witnesses, stale dispatch and impo
   for (const outcome of [undefined, "invalid", "A".repeat(64)])
     await expect(file.append({ ...admission, outcome })).rejects.toThrow();
   await file.append(admission);
-  const row = nativeWorker(header.run, selected, sample);
+  const jvm = { ...observedJvm, initialHeapBytes: 512 * 1024 ** 2 };
+  const row = nativeWorker(header.run, selected, { ...sample, jvm });
+  expect(() =>
+    nativeWorker(header.run, selected, {
+      ...sample,
+      jvm,
+      checkpoints: [
+        { ...sample.checkpoints[0], heapTotalBytes: jvm.maxHeapBytes + 1 },
+      ],
+    }),
+  ).toThrow(/Checkpoint exceeds JVM/);
   for (const change of [
+    (r) => delete r.jvm,
+    (r) => (r.jvm.maxHeapBytes /= 2),
+    (r) => (r.jvm.initialHeapBytes /= 2),
+    (r) => Object.assign(r.jvm, { collector: "Serial", regionBytes: 0 }),
+    (r) => (r.jvm.pid = 12),
     (r) => (r.caseId = digest("another")),
     (r) => (r.executionId = admission.executionId),
     (r) => (r.sampleId = digest("another")),
@@ -842,6 +862,9 @@ test("native reject foreign subjects, altered witnesses, stale dispatch and impo
   }
   sample.reason = "process";
   sample.levels.pop();
+  await expect(
+    file.append(nativeWorker(header.run, selected, { ...sample, jvm })),
+  ).rejects.toThrow(/worker JVM/);
   await file.append(nativeWorker(header.run, selected, sample));
   await expect(file.seal()).rejects.toThrow(/activity/);
   const [path] = await recoverRuns(directory);

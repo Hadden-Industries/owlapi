@@ -56,6 +56,7 @@ import {
   nativeDispatch,
   nativeOutcome,
   nativeWorker,
+  workerJvmLimits,
   preserveDispatch,
   preserveTrialCases,
   programWorkerIdentity,
@@ -732,19 +733,24 @@ export async function runVerifiedController(
     await verifyPreserveAdmission(request, replay, true);
   else if (!trial) await verifyInputs(requests);
   await checkHarness(method);
-  if (plan.protocol === "api-batch/1" && plan.engine === "java") {
+  if (
+    (plan.protocol === "api-batch/1" || isNativeTrial(plan)) &&
+    plan.engine === "java"
+  ) {
     const { javaSha256, ...handoff } = prepared;
     const record = verifyPreparedRun(directory, owners[0], handoff);
-    const { batchJavaEnvironment } = await import("./batch-plan.mjs");
+    const environment = isNativeTrial(plan)
+      ? await (await import("./native-trial.mjs")).verifyNativeTrial(request)
+      : await (await import("./batch-plan.mjs")).batchJavaEnvironment(request);
     const { admitBenchmarkReference } =
       await import("../owlapi-reference/comparison-oracle.mjs");
     const { reopenBatchJava, retainBatchLaunch } =
       await import("./batch-java.mjs");
     const reference = await admitBenchmarkReference(
-      await batchJavaEnvironment(request),
+      environment,
       request.scratch,
     );
-    if (plan.jvmProof && record.workers[0].status === "completed")
+    if (plan.jvmProof && record.workers.some((worker) => worker.jvm))
       await retainBatchLaunch(directory, record.run.run, reference, javaSha256);
     await reopenBatchJava(directory, record, reference, javaSha256);
     prepared = handoff;
@@ -869,10 +875,12 @@ export async function runInstalledProtocol(
       checkRequests(cases, request.requests, plan);
       const run = standaloneRun(plan, header, host);
       run.plan = planDigest(plan, cases);
-      const launch = await nativeLauncher(request, run, prepareSampler);
+      const { batchHandoff } = await import("./batch-java.mjs");
+      const pins = [];
+      const launch = await nativeLauncher(request, run, prepareSampler, pins);
       const writer = await createRun(directory, { plan, cases, run });
       await runSchedule(writer, host, request, run.environment, launch);
-      return writer.prepare();
+      return batchHandoff(writer.prepare(), pins);
     }
     if (isProgramTrial(plan)) {
       checkRequests(cases, request.requests, plan);
@@ -1391,7 +1399,8 @@ function nativeReason(error) {
   return "process";
 }
 
-async function nativeLauncher(request, run, prepareSampler) {
+async function nativeLauncher(request, run, prepareSampler, pins) {
+  const { retainBatchJava } = await import("./batch-java.mjs");
   const { verifyNativeTrial } = await import("./native-trial.mjs");
   const check = () => verifyNativeTrial(request);
   const environment = await check();
@@ -1432,7 +1441,8 @@ async function nativeLauncher(request, run, prepareSampler) {
       await check();
       return { expected, outcome: nativeOutcome(run, row, expected, reason) };
     }
-    const launch = await native.prepare({
+    const { launch, takeJava } = await native.prepare({
+      limits: workerJvmLimits(request.plan),
       ...payload,
       metric: row.metric,
       expected: slot.expected,
@@ -1452,7 +1462,15 @@ async function nativeLauncher(request, run, prepareSampler) {
       },
     );
     const { levels, checkpoints, reason } = sample;
+    let jvm;
+    if (sample.status === "completed")
+      jvm = await takeJava(async (path, pin) => {
+        pins.push(
+          await retainBatchJava(request.directory, run.run, n, path, pin),
+        );
+      });
     const reading = nativeWorker(run, row, {
+      jvm,
       n,
       round,
       ...(reason !== "launch" && { start, ms }),

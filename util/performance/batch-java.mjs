@@ -7,6 +7,7 @@ import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs"
 import { readPinnedJavaSettings } from "../owlapi-reference/comparison-java-handoff.mjs";
 import {
   batchMemoryDispatch,
+  nativeDispatch,
   programWorkerIdentity,
   workerJvmLimits,
 } from "./records.mjs";
@@ -63,30 +64,44 @@ export async function reopenBatchJava(
     return;
   }
   const timed = plan.protocol === "api-batch/1";
-  assert.ok(timed || plan.protocol === "api-memory/1");
-  if (timed && workers[0].status !== "completed") {
+  const native = plan.protocol === "ontology-load/1";
+  assert.ok(native || timed || plan.protocol === "api-memory/1");
+  // A failed native attempt may precede a later successful launch.
+  const rows = native
+    ? workers.filter((worker) => worker.status === "loaded")
+    : workers;
+  if (
+    (native && !rows.length) ||
+    (timed && workers[0].status !== "completed")
+  ) {
     assert.equal(javaSha256, undefined);
     return;
   }
   assert.match(javaSha256, /^[a-f0-9]{64}$/);
   const { jdk, javaVmName } = reference;
   assert.equal(comparisonIdentity(jdk), plan.packages[0].jdkSha256);
-  const turns = timed
-    ? [
-        {
-          identity: programWorkerIdentity(
-            cases[0],
-            run.run,
-            workers[0].idleRetries,
-          ),
-        },
-      ]
-    : [...batchMemoryDispatch(record)];
-  assert.equal(workers.length, turns.length);
+  const turns = native
+    ? rows.map((worker) => ({
+        identity: nativeDispatch(run, cases[worker.case - 1], worker.round),
+      }))
+    : timed
+      ? [
+          {
+            identity: programWorkerIdentity(
+              cases[0],
+              run.run,
+              workers[0].idleRetries,
+            ),
+          },
+        ]
+      : [...batchMemoryDispatch(record)];
+  assert.equal(rows.length, turns.length);
   const pins = [];
-  for (const [i, worker] of workers.entries()) {
-    assert.equal(worker.n, i + 1);
-    assert.equal(worker.status, "completed");
+  for (const [i, worker] of rows.entries()) {
+    if (!native) {
+      assert.equal(worker.n, i + 1);
+      assert.equal(worker.status, "completed");
+    }
     const path = stem(directory, run.run, worker.n);
     const file = path + ".pin";
     const stat = await lstat(file);
@@ -99,6 +114,8 @@ export async function reopenBatchJava(
       jdk,
       javaVmName,
       javaHeapMiB: limits.javaHeapMiB ?? undefined,
+      javaInitialHeapMiB: limits.javaInitialHeapMiB ?? undefined,
+      javaCollector: limits.javaCollector ?? undefined,
     };
     const settings = await readPinnedJavaSettings(path, expected, pin);
     assert.deepEqual(worker.jvm, settings);

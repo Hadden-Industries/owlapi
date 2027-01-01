@@ -9,6 +9,7 @@ import {
   blockHeaders,
   blockDispatch,
   isolatedWorker,
+  nativeDispatch,
   blockWorker,
   batchMemoryDispatch,
 } from "./records.mjs";
@@ -1262,25 +1263,113 @@ test.each([
   },
 );
 
-test("a standalone native load has its own admission and no pair", async () => {
-  const { header } = await batchExample("java");
-  header.plan.protocol = "ontology-load/1";
-  header.cases = [
-    {
-      t: "case",
+test.each([true, false])(
+  "standalone native load checks sparse private launches only for marked plans (%s)",
+  async (marked) => {
+    const { header } = await batchExample("java");
+    header.plan.protocol = "ontology-load/1";
+    header.cases = [
+      {
+        t: "case",
+        n: 1,
+        share: 1,
+        fixture: "mapped",
+        metric: "both",
+        input: sha,
+        sourceTransport: "file-stream",
+      },
+    ];
+    const { plan, run, cases } = header;
+    plan.packages[0].jdkSha256 = comparisonIdentity(privateVm.jdk);
+    run.subject = comparisonIdentity(plan.packages[0]);
+    if (marked) plan.jvmProof = 1;
+    const dispatch = (round) =>
+      nativeDispatch(
+        { ...run, plan: digest([plan, ...cases].map(line).join("")) },
+        cases[0],
+        round,
+      );
+    const observation = {
+      settings: sha,
+      identity: sha,
+      axioms: 1,
+      closure: sha,
+      members: 1,
+      requests: sha,
+      imports: 0,
+    };
+    const admission = {
+      t: "outcome",
+      case: 1,
+      ...dispatch(0),
+      status: "loaded",
+      outcome: sha,
+      observation,
+    };
+    const lost = {
+      t: "worker",
       n: 1,
-      share: 1,
-      fixture: "mapped",
-      metric: "both",
-      input: sha,
-      sourceTransport: "file-stream",
-    },
-  ];
-  const bytes = seal(header, [], 1, "interrupted");
-  const result = single(header.plan, bytes);
-  expect(result.records[0].plan.engine).toBe("java");
-  expect(result.eligible).toBe(false);
-});
+      case: 1,
+      round: 1,
+      ...dispatch(1),
+      start: 1000,
+      ms: 1,
+      status: "lost",
+      reason: "sampler",
+      peak: [],
+      observations: [],
+      load: [],
+      manager: [],
+    };
+    const jvm = { ...effective, initialHeapBytes: 512 * 1024 ** 2 };
+    const loaded = {
+      t: "worker",
+      n: 2,
+      case: 1,
+      round: 2,
+      ...dispatch(2),
+      start: 2000,
+      ms: 1,
+      status: "loaded",
+      peak: [4, 8],
+      observations: [observation, observation],
+      load: [10, 8],
+      manager: [7, 5],
+      ...(marked && { jvm }),
+    };
+    const bytes = seal(
+      header,
+      [admission, lost, programPoll, loaded, { ...programPoll, n: 2 }],
+      1,
+    );
+    const evidence = (
+      round = 2,
+      options = ["-Xmx2048m", "-Xms512m", "-XX:+UseG1GC"],
+    ) => {
+      const { pin, bytes } = nativeJava(dispatch(round), 918273, {
+        ...jvm,
+        options,
+      });
+      return [
+        [
+          run.run,
+          "jvm-launch",
+          json({ ...privateVm, javaSha256: comparisonIdentity([pin]) }),
+        ],
+        [run.run, "jvm-pin-2", json(pin)],
+        [run.run, "jvm-2", bytes],
+      ];
+    };
+    if (marked) {
+      for (const extras of [[], evidence(1), evidence(2, ["-Xmx2048m"])])
+        expect(() => single(plan, bytes, extras)).toThrow(/attachments/);
+    } else expect(() => single(plan, bytes, evidence())).toThrow(/attachments/);
+    const result = single(plan, bytes, marked ? evidence() : []);
+    expect(result.records[0].workers[1].jvm).toEqual(marked ? jvm : undefined);
+    expect(result.records[0].plan.engine).toBe("java");
+    expect(result.eligible).toBe(false);
+  },
+);
 
 test("an idle refusal keeps the launch interval without a measurement", async () => {
   const { header, receipt } = await parserExample();

@@ -568,6 +568,10 @@
     "nativePlan": {
       "type": "object",
       "properties": {
+        "jvmProof": {
+          "description": "Completed standalone Java loads require direct launch proof. Absent on historical plans.",
+          "const": 1
+        },
         "t": {
           "$ref": "#/$defs/plan/properties/t"
         },
@@ -798,6 +802,9 @@
       "description": "First-operation OS peak working set in bytes before and after the load. Ordered source-through-load and manager call durations are System.nanoTime differences in nanoseconds. Refusal clocks are separate from completed levels.",
       "type": "object",
       "properties": {
+        "jvm": {
+          "$ref": "#/$defs/jvm"
+        },
         "t": {
           "const": "worker"
         },

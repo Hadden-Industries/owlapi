@@ -36,6 +36,7 @@ import {
   planDigest,
   preserveTrialReferences,
   programWorkerIdentity,
+  nativeDispatch,
   readSealedRun,
   runLimit,
   workerJvmLimits,
@@ -193,7 +194,9 @@ function checkJava(record, files, prefix = "") {
     const { caseId, executionId, sampleId } =
       observation?.sample ??
       sample ??
-      programWorkerIdentity(cases[0], run.run, worker.idleRetries);
+      (plan.protocol === "ontology-load/1"
+        ? nativeDispatch(run, cases[worker.case - 1], worker.round)
+        : programWorkerIdentity(cases[0], run.run, worker.idleRetries));
     const bytes = take(files, prefix + "jvm-" + n);
     const saved = take(files, prefix + "jvm-pin-" + n);
     if (bytes.length > 4096 || saved.length > 1024)
