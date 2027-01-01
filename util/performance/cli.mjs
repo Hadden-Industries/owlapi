@@ -711,8 +711,10 @@ export async function printPerformanceCommand(
     if (
       (args[0] === "verify" &&
         result.cases?.some(
-          ({ verdict }) =>
-            verdict?.status === "failed" || verdict?.status === "incomplete",
+          ({ verdict, balanced }) =>
+            verdict?.status === "failed" ||
+            verdict?.status === "incomplete" ||
+            balanced?.analysis?.status === "incomplete",
         )) ||
       (result.protocol === "isolated-load/1" &&
         result.cases.some(

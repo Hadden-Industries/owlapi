@@ -107,9 +107,24 @@ it("preserves private pins and paths on isolated measure and verify failures", (
 
 it("reports adverse comparison verdicts without discarding the local view", () => {
   const printer = new URL("./cli.mjs", import.meta.url).href;
-  for (const status of ["failed", "incomplete", "diagnostic-only", "passed"]) {
+  for (const [status, analysis, exit] of [
+    ["failed", null, 1],
+    ["incomplete", null, 1],
+    ["diagnostic-only", null, 0],
+    ["passed", null, 0],
+    ["passed", "incomplete", 1],
+    ["passed", "inconclusive", 0],
+    ["passed", "diagnostic", 0],
+    ["passed", "pilot", 0],
+  ]) {
     const view = {
-      cases: [{ verdict: { status: "passed" } }, { verdict: { status } }],
+      cases: [
+        { verdict: { status: "passed" } },
+        {
+          verdict: { status },
+          ...(analysis && { balanced: { analysis: { status: analysis } } }),
+        },
+      ],
       receipt: { telemetry: "a".repeat(64) },
       eligible: false,
     };
@@ -122,11 +137,7 @@ it("reports adverse comparison verdicts without discarding the local view", () =
       ["--input-type=module", "-e", script],
       { encoding: "utf8" },
     );
-    assert.equal(
-      result.status,
-      ["incomplete", "failed"].includes(status) ? 1 : 0,
-      result.stderr,
-    );
+    assert.equal(result.status, exit, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), view);
   }
 }, 30000);
