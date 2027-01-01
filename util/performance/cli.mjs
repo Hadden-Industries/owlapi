@@ -684,6 +684,11 @@ export async function printPerformanceCommand(
     const result = await execute(args);
     const table = args[0] === "compare" && !args.slice(1).includes("--json");
     if (
+      (args[0] === "verify" &&
+        result.cases?.some(
+          ({ verdict }) =>
+            verdict?.status === "failed" || verdict?.status === "incomplete",
+        )) ||
       (result.protocol === "isolated-load/1" &&
         result.cases.some(
           ({ status }) => status === "failed" || status === "incomplete",

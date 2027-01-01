@@ -646,6 +646,7 @@ const {
   readProfileReferences,
 } = await import("./compare-java-js.mjs");
 const { performanceCommand } = await import("../performance.mjs");
+const { printPerformanceCommand } = await import("../performance/cli.mjs");
 const load = (action, ...args) =>
   performanceCommand([action, "--test", "comparison-load", ...args]);
 const selection = (directory, envelope, scenario) => [
@@ -917,6 +918,39 @@ windows.each([
           );
         const reopen = () => verify("--pin", JSON.stringify(reply.pin));
         const view = await reopen();
+        if (problem === "worker-error" || problem === "ok") {
+          const failed = problem === "worker-error";
+          expect(view.cases[0].verdict.status).toBe(
+            failed ? "incomplete" : "diagnostic-only",
+          );
+          const original = process.exitCode;
+          const stdout = jest
+            .spyOn(process.stdout, "write")
+            .mockReturnValue(true);
+          try {
+            process.exitCode = 0;
+            await printPerformanceCommand(
+              [
+                "verify",
+                "--test",
+                "comparison-load",
+                "--output",
+                reply.output,
+                ...reply.runs.flatMap((file) => ["--run", file]),
+                "--pin",
+                JSON.stringify(reply.pin),
+              ],
+              performanceCommand,
+            );
+            expect(process.exitCode).toBe(failed ? 1 : 0);
+            expect(JSON.parse(stdout.mock.calls[0][0])).toEqual(
+              JSON.parse(JSON.stringify(view)),
+            );
+          } finally {
+            stdout.mockRestore();
+            process.exitCode = original;
+          }
+        }
         if (["registry", "worker-error", "ok"].includes(problem)) {
           const references = readProfileReferences({
             output,

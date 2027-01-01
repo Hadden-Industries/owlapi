@@ -105,6 +105,32 @@ it("preserves private pins and paths on isolated measure and verify failures", (
   }
 }, 30000);
 
+it("reports adverse comparison verdicts without discarding the local view", () => {
+  const printer = new URL("./cli.mjs", import.meta.url).href;
+  for (const status of ["failed", "incomplete", "diagnostic-only", "passed"]) {
+    const view = {
+      cases: [{ verdict: { status: "passed" } }, { verdict: { status } }],
+      receipt: { telemetry: "a".repeat(64) },
+      eligible: false,
+    };
+    const script = `
+      import { printPerformanceCommand } from ${JSON.stringify(printer)};
+      await printPerformanceCommand(["verify", "--test=comparison-load"], async () => (${JSON.stringify(view)}));
+    `;
+    const result = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", script],
+      { encoding: "utf8" },
+    );
+    assert.equal(
+      result.status,
+      ["incomplete", "failed"].includes(status) ? 1 : 0,
+      result.stderr,
+    );
+    assert.deepEqual(JSON.parse(result.stdout), view);
+  }
+}, 30000);
+
 it("rejects conflicting isolated selectors before grouped or parser dispatch", async () => {
   for (const selector of ["suite", "scenario"]) {
     for (const value of ["api-benchmarks", "format-performance"]) {
