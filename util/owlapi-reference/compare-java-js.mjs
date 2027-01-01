@@ -1235,6 +1235,7 @@ function caseRequests(
     return { jsRequest };
   const nativeRequest = {
     schemaVersion: 1,
+    ...(entry.behaviorControl && { isolatedControl: true }),
     caseId,
     executionId,
     ...(environment.sourceTiming ? { sourceTransport: "file-stream" } : {}),
@@ -3967,7 +3968,43 @@ async function protectedIsolatedWorker(block, request, environment, publish) {
 
 /** Validate the entire cold roster with the existing isolated report owner.
  * The result remains diagnostic where work differs or profiling is active. */
-export function isolatedOutcomes(start, executionId, samples) {
+export function isolatedOutcomes({ start, cases }, attempt, samples) {
+  const { schemaVersion, executionId, ...inputs } = attempt;
+  assert.equal(schemaVersion, 1);
+  assert.equal(
+    executionId,
+    comparisonIdentity(inputs),
+    "Changed isolated attempt",
+  );
+  assert.ok(jsonEquals(inputs.measurement, start));
+  assert.deepEqual(
+    cases.map((row) => row.caseId),
+    start.required,
+  );
+  for (const row of cases) {
+    assert.equal(row.executionId, executionId);
+    assert.equal(comparisonIdentity(row.definition), row.caseId);
+  }
+  const controls = new Map();
+  for (const { caseId, behaviorControl } of inputs.behaviorControls ?? []) {
+    const { engine, expectedLoadRefusals } = behaviorControl;
+    assert.deepEqual(start.isolatedLoad.engines, [engine]);
+    const entry = cases.find((row) => row.caseId === caseId);
+    assert.ok(entry && !controls.has(caseId));
+    const expected = expectedLoadRefusals[engine];
+    assert.ok(
+      expected.identity &&
+        !expected.category &&
+        expectedLoadRefusals[engine === "java" ? "js" : "java"].category,
+    );
+    if (engine === "java") {
+      assert.equal(inputs.oracle.identity.version, expected.oracleVersion);
+      assert.ok(
+        jsonEquals(entry.definition.requiredImportClosure, expected.closure),
+      );
+    }
+    controls.set(caseId, expected);
+  }
   const { isolatedLoad, required, requestedProtocol, roster } = start;
   assert.equal(samples.length, roster.length);
   const groups = new Map(
@@ -3993,6 +4030,7 @@ export function isolatedOutcomes(start, executionId, samples) {
       groups.get(caseId),
       { ...isolatedLoad, coldSamples: requestedProtocol.coldSamples },
       { caseId, executionId },
+      controls.get(caseId),
     ),
   }));
 }
@@ -4194,7 +4232,7 @@ export async function measureProtectedIsolated(
           host = retained.host;
           return retained;
         },
-        report(samples) {
+        report(samples, input, attempt) {
           measurement = assessCampaignMeasurement({
             executionId: reply.executionId,
             plan: start,
@@ -4202,7 +4240,7 @@ export async function measureProtectedIsolated(
             samples,
             pairedWork: false,
           });
-          cases = isolatedOutcomes(start, reply.executionId, samples);
+          cases = isolatedOutcomes(input, attempt, samples);
         },
       });
       assert.equal(paths.length, binding.runs.length);
@@ -5858,16 +5896,16 @@ export async function isolatedLoadCommand(command, args) {
     throw Error("Isolated loads support measure and verify only");
   const { run, output, pin } = verificationRoster(args, "isolated-load");
   const { reopenIsolated } = await import("../performance/isolated-trial.mjs");
-  const { start, executionId, samples } = await reopenIsolated(
+  const { input, attempt, samples } = await reopenIsolated(
     output,
     run,
     pin,
     blockLaunchReceipt,
   );
   return {
-    executionId,
+    executionId: attempt.executionId,
     paths: run,
-    cases: isolatedOutcomes(start, executionId, samples),
+    cases: isolatedOutcomes(input, attempt, samples),
     pin,
   };
 }

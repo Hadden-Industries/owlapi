@@ -27,19 +27,35 @@ function attachment(pin, name, kind) {
   return { kind, sha256, byteLength };
 }
 
-function witnessFacts(witness, axioms) {
-  const { identity, ontologyAnnotations, imports } = witness;
+function validIdentity(identity) {
   const { ontologyIRI, versionIRI } = identity;
+  return (
+    isDeepStrictEqual(identity, { ontologyIRI, versionIRI }) &&
+    [ontologyIRI, versionIRI].every(
+      (iri) => iri === null || typeof iri === "string",
+    )
+  );
+}
+
+export function isolatedWitnessFacts(witness, axioms, engine) {
+  const { identity, ontologyAnnotations, imports, closure, unparsedRdfCount } =
+    witness;
+  if (closure !== undefined)
+    check(
+      engine === "java" &&
+        Array.isArray(closure) &&
+        Array.from(closure).every(validIdentity) &&
+        byteCount(unparsedRdfCount),
+    );
   check(
     isDeepStrictEqual(witness, {
-      identity: { ontologyIRI, versionIRI },
+      identity,
+      ...(closure !== undefined && { closure, unparsedRdfCount }),
       axioms,
       ontologyAnnotations,
       imports,
     }) &&
-      [ontologyIRI, versionIRI].every(
-        (iri) => iri === null || typeof iri === "string",
-      ) &&
+      validIdentity(identity) &&
       byteCount(axioms) &&
       byteCount(ontologyAnnotations) &&
       Array.isArray(imports) &&
@@ -110,9 +126,10 @@ function isolatedFacts(sample, context, witness, points) {
     sourceTransport,
   };
   if (completed || witness !== undefined)
-    result.witness = witnessFacts(
+    result.witness = isolatedWitnessFacts(
       witness,
       completed ? sample.axioms : witness.axioms,
+      engine,
     );
   if (points.length === 3) {
     const { phase, rssBytes, peakRssBytes, heapUsedBytes, heapTotalBytes } =
@@ -178,6 +195,9 @@ export function readIsolatedObservation(row, context, privateWitness) {
       ...privateWitness,
       identity: { ...privateWitness.identity },
       imports: [...privateWitness.imports],
+      ...(privateWitness.closure && {
+        closure: privateWitness.closure.map((member) => ({ ...member })),
+      }),
     };
   if (expected.profiles)
     sample.allocationProfile = { ...context.verifiedProfiles[0] };

@@ -401,7 +401,7 @@ windows("isolated protected owner", () => {
     }
     const privatePath = join(output, "isolated-private.json");
     const saved = await json(privatePath);
-    expect(saved.version).toBe(2);
+    expect(saved.version).toBe(3);
     expect(saved).not.toHaveProperty("samples");
     const { samples } = await json(join(root, "result.json"));
     expect(saved.receipts).toEqual(
@@ -421,13 +421,18 @@ windows("isolated protected owner", () => {
         ...paths.flatMap((file) => ["--run", file]),
       );
     };
+    const changedAttempt = structuredClone(saved);
+    changedAttempt.attempt.behaviorControls = [];
+    await expect(verifyChanged(changedAttempt)).rejects.toThrow(
+      /Changed isolated attempt/,
+    );
     const conflict = structuredClone(saved);
     conflict.receipts[0].wallNanos = [999];
     await expect(verifyChanged(conflict)).rejects.toThrow(
       /Invalid private block receipt/,
     );
     for (const obsolete of [
-      { ...saved, version: 1 },
+      { ...saved, version: 2 },
       { ...saved, samples },
     ])
       await expect(verifyChanged(obsolete)).rejects.toThrow(

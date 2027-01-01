@@ -14,9 +14,12 @@ import { createInterface } from "node:readline";
 import { javaLoadReceipt } from "./comparison-java-observation.mjs";
 import { median } from "./comparison-statistics.mjs";
 import { executeComparisonProcess } from "./comparison-oracle.mjs";
-import { comparisonIdentity } from "./comparison-evidence.mjs";
 import {
-  byteCount,
+  comparisonIdentity,
+  matchesOntologyClosure,
+} from "./comparison-evidence.mjs";
+import { isolatedWitnessFacts } from "../performance/isolated-observation.mjs";
+import {
   hasMemoryCheckpoints,
   hasWorkingSet,
   readSourceLoadTrial,
@@ -316,25 +319,10 @@ function hasTimings(sample, identity, repetitions, slot) {
   );
 }
 
-function validLoadWitness({ witness, axioms, networkAttempts }) {
-  return (
-    networkAttempts === 0 &&
-    byteCount(axioms) &&
-    witness?.axioms === axioms &&
-    witness.identity &&
-    ["ontologyIRI", "versionIRI"].every(
-      (key) =>
-        witness.identity[key] === null ||
-        typeof witness.identity[key] === "string",
-    ) &&
-    byteCount(witness.ontologyAnnotations) &&
-    Array.isArray(witness.imports) &&
-    witness.imports.every((iri) => typeof iri === "string")
-  );
-}
-
 /** Reconstruct the public load and optional materialization peaks from the original samples. */
-export function isolatedLoadReport(samples, protocol, identity) {
+export function isolatedLoadReport(samples, protocol, identity, expected) {
+  let mismatch = false;
+  const diagnostic = Boolean(expected?.diagnostic);
   const summary = {};
   const witnesses = new Set();
   const ontologyIds = new Set();
@@ -360,7 +348,7 @@ export function isolatedLoadReport(samples, protocol, identity) {
       }
       if (
         !hasTimings(sample, identity, 1, `${engine}-cold-${index}`) ||
-        !validLoadWitness(sample) ||
+        sample.networkAttempts !== 0 ||
         !hasMemoryCheckpoints(sample, phases, engine) ||
         (engine === "js" &&
           (!["stream", "string"].includes(sample.sourceTransport) ||
@@ -372,8 +360,37 @@ export function isolatedLoadReport(samples, protocol, identity) {
       durations.push(sample.wallNanos[0]);
       if (protocol.materializeAxioms)
         setPeaks.push(sample.checkpoints[2].peakRssBytes);
-      const digest = comparisonIdentity(sample.witness);
-      engineWitnesses.add(digest);
+      const { witness } = sample;
+      const { witnessSha256: digest } = isolatedWitnessFacts(
+        witness,
+        sample.axioms,
+        engine,
+      );
+      assert.equal(
+        witness.closure !== undefined,
+        Boolean(expected && engine === "java"),
+        "Unexpected or missing isolated closure",
+      );
+      if (
+        expected &&
+        (comparisonIdentity(witness.identity) !==
+          comparisonIdentity(expected.identity) ||
+          (engine === "java"
+            ? witness.axioms !== expected.axioms ||
+              witness.unparsedRdfCount !== 0 ||
+              !matchesOntologyClosure(witness.closure, expected.closure)
+            : witness.axioms === 0))
+      )
+        mismatch = true;
+      // Preserve exact wire digests, but closure order does not change the work.
+      engineWitnesses.add(
+        witness.closure
+          ? comparisonIdentity({
+              ...witness,
+              closure: witness.closure.map(comparisonIdentity).sort(),
+            })
+          : digest,
+      );
       witnesses.add(digest);
       ontologyIds.add(comparisonIdentity(sample.witness.identity));
     }
@@ -390,12 +407,13 @@ export function isolatedLoadReport(samples, protocol, identity) {
     complete &&
     consistentTrials &&
     ontologyIds.size === 1 &&
+    protocol.engines.length > 1 &&
     witnesses.size > 1;
   const status = !complete
     ? "incomplete"
-    : !consistentTrials || ontologyIds.size !== 1
+    : mismatch || !consistentTrials || ontologyIds.size !== 1
       ? "failed"
-      : protocol.allocationProfile || unequalWork
+      : protocol.allocationProfile || unequalWork || diagnostic
         ? "diagnostic-only"
         : "observed";
   return {
@@ -403,13 +421,20 @@ export function isolatedLoadReport(samples, protocol, identity) {
     measurementKind: protocol.allocationProfile
       ? "allocation-profile"
       : "clean",
-    ...(unequalWork
-      ? {
-          reason:
-            "The engines returned different load witnesses for the same ontology",
-        }
-      : {}),
-    ...(protocol.allocationProfile || unequalWork
+    ...(mismatch
+      ? { reason: "Isolated load differs from its required successful control" }
+      : diagnostic
+        ? {
+            reason:
+              "Isolated load does not verify the required graph diagnostic",
+          }
+        : unequalWork
+          ? {
+              reason:
+                "The engines returned different load witnesses for the same ontology",
+            }
+          : {}),
+    ...(protocol.allocationProfile || unequalWork || diagnostic || mismatch
       ? { diagnosticSummary: summary }
       : { summary }),
     witnessDigests: [...witnesses].sort(),

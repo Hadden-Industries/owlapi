@@ -407,7 +407,7 @@ export async function measureIsolated({
         samples,
         prepared,
         async (verified, receipts) => {
-          report(verified);
+          report(verified, input, attempt);
           if (retain) await retain({ input, attempt, receipts }, prepared);
         },
       );
@@ -444,7 +444,7 @@ export async function retainIsolated(output, prepared, retained) {
     file: sha256,
   }));
   const bytes = JSON.stringify({
-    version: 2,
+    version: 3,
     input: retained.input,
     attempt: retained.attempt,
     receipts: retained.receipts,
@@ -470,7 +470,7 @@ export async function reopenIsolated(output, paths, pin, receipt) {
   const saved = JSON.parse(bytes.toString("utf8"));
   const { input, attempt, version, receipts } = saved;
   if (
-    version !== 2 ||
+    version !== 3 ||
     !Array.isArray(receipts) ||
     !jsonEquals(Object.keys(saved).sort(), [
       "attempt",
@@ -483,7 +483,11 @@ export async function reopenIsolated(output, paths, pin, receipt) {
     throw Error(
       "Unsupported isolated private evidence. Reopen with the reader at the recorded revision.",
     );
-  assert.deepEqual(attempt.measurement, input.start);
+  assert.deepEqual(
+    attempt,
+    JSON.parse(await readFile(join(output, "attempt.json"), "utf8")),
+    "Changed isolated attempt",
+  );
   assert.deepEqual(
     await evidence(output, await participants(paths), input),
     saved.evidence,
@@ -511,5 +515,5 @@ export async function reopenIsolated(output, paths, pin, receipt) {
     samples,
     receipt,
   );
-  return { start: input.start, executionId: attempt.executionId, samples };
+  return { input, attempt, samples };
 }

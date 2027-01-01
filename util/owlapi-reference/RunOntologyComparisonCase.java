@@ -820,17 +820,22 @@ public final class RunOntologyComparisonCase {
                         continue;
                     }
                     if (protocol.path("loadOnly").asBoolean()) {
-                        observation.put("witness", Map.of(
+                        var witness = new LinkedHashMap<String, Object>(Map.of(
                             "identity", OntologyStructuralComparison.ontologyIdentity(ontology.getOntologyID()),
                             "axioms", ontology.getAxiomCount(),
                             "ontologyAnnotations", ontology.annotations().count(),
                             "imports", ontology.importsDeclarations().map(d -> d.getIRI().toString()).sorted().toList()));
+                        observation.put("witness", witness);
                         if (protocol.path("materializeAxioms").asBoolean()) {
                             var materialized = ontology.getAxioms();
                             ComparisonMemoryCheckpoint.observe(JSON, caseId, executionId, sampleId, "materialized");
                             if (materialized.size() != ontology.getAxiomCount())
                                 throw new IllegalStateException("Materialized axiom set differs from the direct count");
                             java.lang.ref.Reference.reachabilityFence(materialized);
+                        }
+                        if (request.path("isolatedControl").asBoolean()) {
+                            witness.put("closure", closureIdentities(manager, ontology));
+                            witness.put("unparsedRdfCount", unparsedRdf(manager, ontology).size());
                         }
                     }
                     if (index >= warmups) {

@@ -1,4 +1,13 @@
 /** Internal load-only admission. No installed OWLAPI or Java is needed here. */
+import { comparisonIdentity } from "./comparison-evidence.mjs";
+import {
+  isolatedObservation,
+  readIsolatedObservation,
+} from "../performance/isolated-observation.mjs";
+import {
+  privateIsolatedReceipt,
+  isolatedWitness,
+} from "../performance/block-receipts.mjs";
 import { publicBlockSelection } from "../performance/block-host.mjs";
 import { comparisonCases } from "./comparison-cases.mjs";
 import { comparisonCatalogue } from "./comparison-fixtures.mjs";
@@ -51,21 +60,26 @@ test.each([
       requestedProtocol: performanceProtocol,
       roster,
     };
-    const executionId = "a".repeat(64);
+    const executionId = comparisonIdentity({ measurement: start });
+    const attempt = { schemaVersion: 1, executionId, measurement: start };
+    const input = {
+      start,
+      cases: entries.map(({ caseId, definition }) => ({
+        caseId,
+        definition,
+        executionId,
+      })),
+    };
     const samples = roster.map((slot) => ({
       ...slot,
       executionId,
       status: "failed",
     }));
     expect(
-      isolatedOutcomes(start, executionId, samples).map(({ status }) => status),
+      isolatedOutcomes(input, attempt, samples).map(({ status }) => status),
     ).toEqual(["incomplete", "incomplete"]);
-    expect(() =>
-      isolatedOutcomes(start, executionId, samples.slice(1)),
-    ).toThrow();
-    expect(() =>
-      isolatedOutcomes(start, executionId, samples.reverse()),
-    ).toThrow();
+    expect(() => isolatedOutcomes(input, attempt, samples.slice(1))).toThrow();
+    expect(() => isolatedOutcomes(input, attempt, samples.reverse())).toThrow();
   },
 );
 
@@ -283,3 +297,176 @@ test("mapped SKOS is independent of the recorded behavior control", async () => 
   const { entries } = await selectIsolatedInvocation(selection, options);
   expect(entries).toEqual(comparisonCases(selection));
 });
+
+test.each([
+  ["w3c-skos", "recorded", "strict", "java", 205],
+  ["w3c-time-gregorian", "recorded", "strict", "java", 184],
+  ["building-smart-ifcowl", "mapped", "strict", "java", 20627],
+  ["pistoia-idmp", "recorded", "compatible", "js", 17],
+])(
+  "isolated %s binds successful control in native and private replay",
+  async (id, imports, parsingMode, engine, count) => {
+    const {
+      entries: [{ caseId, definition, behaviorControl }],
+      roster,
+      isolatedLoad,
+      performanceProtocol: requestedProtocol,
+    } = await selectIsolatedInvocation(
+      {
+        ...request,
+        input: [id],
+        profile: "normative-v1",
+        imports,
+        parsingMode,
+        loadEngine: engine,
+      },
+      options,
+    );
+    const expected = behaviorControl.expectedLoadRefusals[engine];
+    const js = engine === "js";
+    const start = {
+      isolatedLoad,
+      required: [caseId],
+      requestedProtocol,
+      roster,
+    };
+    const inputs = {
+      measurement: start,
+      behaviorControls: [{ caseId, behaviorControl }],
+      ...(js
+        ? {}
+        : { oracle: { identity: { version: expected.oracleVersion } } }),
+    };
+    const executionId = comparisonIdentity(inputs);
+    const attempt = { schemaVersion: 1, executionId, ...inputs };
+    const input = { start, cases: [{ caseId, definition, executionId }] };
+    const samples = roster.map(({ sampleId }, i) => ({
+      caseId,
+      executionId,
+      sampleId,
+      kind: "sample",
+      status: "completed",
+      workerWindow: { startedAtMs: 100 + 2 * i, finishedAtMs: 101 + 2 * i },
+      checkpoints: ["before", "after", "materialized"].map((phase, j) => ({
+        phase,
+        rssBytes: 11,
+        peakRssBytes: 12 + j,
+        heapUsedBytes: 6,
+        heapTotalBytes: 8,
+        ...(js && { externalBytes: 3, arrayBufferBytes: 1 }),
+      })),
+      networkAttempts: 0,
+      axioms: count,
+      wallNanos: [17 + i],
+      witness: {
+        identity: { ...expected.identity },
+        axioms: count,
+        ontologyAnnotations: 1,
+        imports: [],
+        ...(!js && {
+          closure: JSON.parse(
+            JSON.stringify(
+              i ? [...expected.closure].reverse() : expected.closure,
+            ),
+          ),
+          unparsedRdfCount: 0,
+        }),
+      },
+      ...(js && { sourceTransport: "stream" }),
+    }));
+    function replay(sample, position) {
+      const context = {
+        slot: {
+          engine,
+          caseId,
+          sampleId: sample.sampleId,
+          clock: "manager-load",
+          mode: "cold",
+          protocol: requestedProtocol,
+        },
+        definition,
+        executionId,
+        position,
+        attempt: 1,
+        previousFinishMs: 99,
+        isolatedLoad,
+      };
+      const row = JSON.parse(
+        JSON.stringify(isolatedObservation(sample, context)),
+      );
+      const receipt = privateIsolatedReceipt(sample);
+      expect(row.isolated.witness.witnessSha256).toBe(
+        comparisonIdentity(sample.witness),
+      );
+      if (receipt.witness.closure) {
+        const changed = JSON.parse(JSON.stringify(receipt));
+        changed.witness.closure.push(expected.identity);
+        expect(() =>
+          readIsolatedObservation(row, context, isolatedWitness(row, changed)),
+        ).toThrow();
+      }
+      return readIsolatedObservation(
+        row,
+        context,
+        isolatedWitness(row, receipt),
+      );
+    }
+    function check(series, status) {
+      for (const rows of [series, series.map(replay)]) {
+        const [report] = isolatedOutcomes(input, attempt, rows);
+        expect(report.status).toBe(status);
+        if (status === "failed") expect(report.reason).toMatch(/control/);
+      }
+    }
+    check(samples, js ? "diagnostic-only" : "observed");
+    for (const field of ["ontologyIRI", "versionIRI"]) {
+      const wrong = JSON.parse(JSON.stringify(samples));
+      for (const { witness } of wrong)
+        witness.identity[field] = "urn:different";
+      check(wrong, "failed");
+    }
+    const wrongCount = JSON.parse(JSON.stringify(samples));
+    for (const sample of wrongCount)
+      sample.witness.axioms = sample.axioms = js ? 0 : count - 1;
+    check(wrongCount, "failed");
+    if (!js) {
+      // Build malformed observations from the worker's own JSON snapshot.
+      // Catalogue objects can have a different prototype in an isolated VM.
+      const { closure } = samples[0].witness;
+      for (const change of [
+        { unparsedRdfCount: 1 },
+        { closure: closure.slice(1) },
+        { closure: [...closure, closure[0]] },
+        {
+          closure: [
+            ...closure.slice(1),
+            { ...closure[0], versionIRI: "urn:changed" },
+          ],
+        },
+        ...(closure.length > 1
+          ? [{ closure: closure.map(() => closure[0]) }]
+          : []),
+      ]) {
+        const wrong = JSON.parse(JSON.stringify(samples));
+        for (const { witness } of wrong) Object.assign(witness, change);
+        check(wrong, "failed");
+      }
+      const missing = JSON.parse(JSON.stringify(samples));
+      delete missing[0].witness.closure;
+      delete missing[0].witness.unparsedRdfCount;
+      for (const rows of [missing, missing.map(replay)])
+        expect(() => isolatedOutcomes(input, attempt, rows)).toThrow(/closure/);
+    }
+    for (const behaviorControls of [
+      [],
+      [{ caseId: "other", behaviorControl }],
+    ]) {
+      const changed = { ...attempt, behaviorControls };
+      expect(() => isolatedOutcomes(input, changed, samples)).toThrow(
+        /attempt/,
+      );
+      changed.executionId = comparisonIdentity({ ...inputs, behaviorControls });
+      expect(() => isolatedOutcomes(input, changed, samples)).toThrow();
+    }
+  },
+);

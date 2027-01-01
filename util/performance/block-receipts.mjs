@@ -100,8 +100,12 @@ function failure(error, projected) {
 export function privateIsolatedReceipt(sample) {
   const receipt = {};
   if (sample.witness !== undefined) {
-    const { identity, imports } = sample.witness;
-    receipt.witness = { identity, imports };
+    const { identity, imports, closure, unparsedRdfCount } = sample.witness;
+    receipt.witness = {
+      identity,
+      imports,
+      ...(closure && { closure, unparsedRdfCount }),
+    };
   }
   if (sample.kind === "worker-error" && !Object.hasOwn(sample, "checkpoints"))
     receipt.absentCheckpoints = true;
@@ -111,9 +115,8 @@ export function privateIsolatedReceipt(sample) {
 
 export function isolatedWitness(row, receipt) {
   if (receipt.witness === undefined) return undefined;
-  const { identity, imports } = receipt.witness;
   const { axioms, ontologyAnnotations } = row.isolated.witness;
-  return { identity, imports, axioms, ontologyAnnotations };
+  return { ...receipt.witness, axioms, ontologyAnnotations };
 }
 
 // Only the result of readIsolatedObservation can supply measured fields.

@@ -8706,12 +8706,15 @@ it.each([
 ])(
   "replays the closed isolated definition for %s",
   async (input, imports, parsingMode, loadEngine) => {
-    const { selectIsolatedInvocation } =
+    const { privateIsolatedReceipt } = await import("./block-receipts.mjs");
+    const { selectIsolatedInvocation, isolatedOutcomes } =
       await import("../owlapi-reference/compare-java-js.mjs");
     const header = await isolatedExample(loadEngine);
     const {
       entries: [{ caseId, definition, behaviorControl }],
       isolatedLoad,
+      roster,
+      performanceProtocol: requestedProtocol,
     } = await selectIsolatedInvocation(
       {
         action: "run",
@@ -8728,7 +8731,23 @@ it.each([
       { performanceProtocol: header.plan.performanceProtocol },
     );
     expect(isolatedLoad).toEqual(header.plan.isolatedLoad);
-    Object.assign(header.cases[0], { caseId, definition });
+    const expected = behaviorControl.expectedLoadRefusals[loadEngine];
+    const start = {
+      isolatedLoad,
+      required: [caseId],
+      requestedProtocol,
+      roster,
+    };
+    const inputs = {
+      measurement: start,
+      behaviorControls: [{ caseId, behaviorControl }],
+      ...(loadEngine === "java" && {
+        oracle: { identity: { version: expected.oracleVersion } },
+      }),
+    };
+    const executionId = comparisonIdentity(inputs);
+    const attempt = { schemaVersion: 1, executionId, ...inputs };
+    Object.assign(header.cases[0], { caseId, definition, executionId });
     const control = {
       ...definition,
       measurements: ["behavior"],
@@ -8744,7 +8763,6 @@ it.each([
       ]),
     ).toThrow(/additional properties/);
     const file = await createRun(directory, header);
-    const expected = behaviorControl.expectedLoadRefusals[loadEngine];
     const originals = [];
     for (const n of [1, 2]) {
       const original = isolatedOriginal(header, n - 1);
@@ -8753,7 +8771,13 @@ it.each([
       sample.witness.identity = { ...expected.identity };
       if (expected.axioms !== undefined)
         sample.witness.axioms = sample.axioms = expected.axioms;
-      if (loadEngine === "java") original.jvm = observedJvm;
+      if (loadEngine === "java") {
+        original.jvm = observedJvm;
+        sample.witness.closure = expected.closure.map((member) => ({
+          ...member,
+        }));
+        sample.witness.unparsedRdfCount = 0;
+      }
       file.beforeLaunch(1, undefined, n);
       await file.append(
         isolatedWorker(header, n, sample, verifiedProfiles, original.jvm),
@@ -8762,9 +8786,22 @@ it.each([
     }
     const record = await readRun(await file.seal());
     expect(record.run.plan).toBe(planDigest(header.plan, header.cases));
-    expect(verifyIsolatedRun(record, header, originals)).toEqual(
-      originals.map(({ sample }) => sample),
-    );
+    const receipts = originals.map(({ sample, ...rest }) => ({
+      ...rest,
+      receipt: privateIsolatedReceipt(sample),
+    }));
+    for (const evidence of [originals, receipts]) {
+      const replay = verifyIsolatedRun(record, header, evidence);
+      expect(replay).toEqual(originals.map(({ sample }) => sample));
+      expect(
+        isolatedOutcomes({ start, cases: header.cases }, attempt, replay)[0]
+          .status,
+      ).toBe(loadEngine === "java" ? "observed" : "diagnostic-only");
+    }
+    if (loadEngine === "java") {
+      receipts[0].receipt.witness.closure.pop();
+      expect(() => verifyIsolatedRun(record, header, receipts)).toThrow();
+    }
   },
 );
 
