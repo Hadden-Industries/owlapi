@@ -1629,6 +1629,49 @@ test("one parser dispatch survives owner verification and exact replay", async (
   await expect(readRun(path)).rejects.toThrow(/digest/);
 });
 
+test.each([
+  "Intel(R) Core(TM) i7-8650U CPU @ 1.90GHz",
+  "AMD Ryzen 7 7840U w/ Radeon 780M Graphics",
+])("processor model survives recording and projection: %s", async (cpu) => {
+  const { header, receipt } = await parserExample();
+  header.run.environment.cpu = cpu;
+  const file = await createRun(directory, header);
+  await file.append(receipt);
+  await file.append(programPoll);
+  const path = await file.seal();
+  expect((await readRun(path)).run.environment.cpu).toBe(cpu);
+  checkRoundTrip([path], clearanceFixture([path], header.plan));
+});
+
+test("only processor models admit a delimited w/ qualifier", async () => {
+  const { header } = await parserExample();
+  for (const cpu of [
+    "CPU w/private",
+    "CPU w/ /home/private",
+    "CPU w/ ../private",
+    "CPU w/ C:/private",
+    "CPU w/ C:\\private",
+    "CPU w/ user@example.com",
+    "CPU w/ Radeon\nprivate",
+    "CPU w/ Radeon/extra",
+    "CPU w/ " + "x".repeat(250),
+  ]) {
+    header.run.environment.cpu = cpu;
+    await expect(createRun(directory, header)).rejects.toThrow(
+      /environment\/cpu/,
+    );
+  }
+  header.run.environment.cpu = "CPU";
+  for (const field of ["release", "affinity", "power"]) {
+    const changed = structuredClone(header);
+    changed.run.environment[field] = "CPU w/ Radeon";
+    await expect(createRun(directory, changed)).rejects.toThrow(
+      "environment/" + field,
+    );
+  }
+  expect(readdirSync(directory)).toEqual([]);
+});
+
 test("reject altered policy, checkout and workload pins before opening", async () => {
   const { header } = await parserExample();
   for (const change of [
