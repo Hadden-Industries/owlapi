@@ -1436,7 +1436,11 @@ async function nativeLauncher(request, run, prepareSampler, pins) {
       try {
         expected = await native.precheck(payload);
       } catch (error) {
-        reason = nativeReason(error);
+        const { NativeLoadRefusal } = await import("./native-load.mjs");
+        reason =
+          error instanceof NativeLoadRefusal
+            ? error.refusal
+            : nativeReason(error);
       }
       await check();
       return { expected, outcome: nativeOutcome(run, row, expected, reason) };

@@ -245,7 +245,9 @@ export function nativeOutcome(run, selected, expected, reason) {
             settings: expected.settings,
           }),
         }
-      : { status: nativeStatuses[reason], reason }),
+      : typeof reason === "object"
+        ? { status: "refused", refusal: reason }
+        : { status: nativeStatuses[reason], reason }),
   };
 }
 

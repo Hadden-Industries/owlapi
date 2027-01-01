@@ -740,6 +740,34 @@
         },
         "observation": {
           "$ref": "#/$defs/nativeObservation"
+        },
+        "refusal": {
+          "type": "object",
+          "properties": {
+            "settings": {
+              "$ref": "#/$defs/sha"
+            },
+            "requests": {
+              "$ref": "#/$defs/sha"
+            },
+            "imports": {
+              "$ref": "#/$defs/count"
+            },
+            "phase": {
+              "const": "load"
+            },
+            "category": {
+              "$ref": "#/$defs/nativeWorker/properties/refusal/properties/category"
+            }
+          },
+          "required": [
+            "settings",
+            "requests",
+            "imports",
+            "phase",
+            "category"
+          ],
+          "additionalProperties": false
         }
       },
       "oneOf": [
@@ -750,7 +778,8 @@
             },
             "reason": false,
             "observation": true,
-            "outcome": true
+            "outcome": true,
+            "refusal": false
           },
           "required": [
             "observation",
@@ -769,10 +798,24 @@
             },
             "reason": true,
             "observation": false,
-            "outcome": false
+            "outcome": false,
+            "refusal": false
           },
           "required": [
             "reason"
+          ]
+        },
+        {
+          "properties": {
+            "status": {
+              "const": "refused"
+            },
+            "reason": false,
+            "observation": false,
+            "outcome": false
+          },
+          "required": [
+            "refusal"
           ]
         }
       ],

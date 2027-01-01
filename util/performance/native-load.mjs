@@ -301,9 +301,51 @@ export async function precheckNativeLoad({
   };
 }
 
+// Keep the profile caller fail-closed too. Only the standalone scheduler
+// turns this verified, untimed refusal into a durable outcome.
+export class NativeLoadRefusal extends Error {
+  constructor(definition, result) {
+    super("Native source load refused");
+    const { javaLoad, structure, importRequests } = result;
+    assert.deepEqual(structure, {
+      status: "blocked",
+      reason: "Java source load failed",
+    });
+    assert.ok(!Object.hasOwn(result, "nativeMembers"));
+    assert.ok(!Object.hasOwn(javaLoad, "ontology"));
+    const { phase, category, message } = javaLoad;
+    assert.equal(phase, "load");
+    assert.equal(typeof message, "string");
+    assert.match(category, /^[A-Za-z_$][a-zA-Z0-9_$]{0,255}$/u);
+    assert.ok(
+      importRequests &&
+        Object.getPrototypeOf(importRequests) === Object.prototype,
+    );
+    const mappings = new Map(
+      definition.imports.map(({ ontologyIRI, documentIRI }) => [
+        ontologyIRI,
+        documentIRI,
+      ]),
+    );
+    for (const [iri, target] of Object.entries(importRequests)) {
+      assert.ok(URL.canParse(iri));
+      assert.equal(target, mappings.get(iri) ?? null);
+    }
+    this.refusal = {
+      phase,
+      category,
+      settings: comparisonIdentity(admittedSettings(definition, result)),
+      requests: comparisonIdentity(importRequests),
+      imports: Object.keys(importRequests).length,
+    };
+  }
+}
+
 export function nativeLoadEvidence(definition, result) {
   assert.equal(result.oracleVersion, oracleVersion);
   assert.equal(result.networkAttempts, 0);
+  if (result.javaLoad.status === "failed")
+    throw new NativeLoadRefusal(definition, result);
   assert.equal(result.javaLoad.status, "completed");
   assert.deepEqual(result.structure, { status: "not-requested" });
   return {

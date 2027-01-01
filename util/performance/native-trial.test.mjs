@@ -201,6 +201,103 @@ test("controller refuses drift before compilation", async () => {
   expect(prepare).not.toHaveBeenCalled();
 }, 60_000);
 
+test.each([
+  ["UnparsableOntologyException", false],
+  ["UnloadableImportException", false],
+  ["UnparsableOntologyException", true],
+])(
+  "native precheck preserves %s unless contradictory (%s)",
+  async (category, contradictory) => {
+    const { precheckNativeLoad } = await import("./native-load.mjs");
+
+    const { readNativeComparisonResult, sha256 } =
+      await import("../owlapi-reference/comparison-evidence.mjs");
+    const { execute } = await trial();
+    const prepare = jest.fn();
+    const importRequests =
+      category === "UnloadableImportException" ? { "urn:missing": null } : {};
+    const oracle = {
+      identity: { version: oracleVersion, lockSha256: "1".repeat(64) },
+      async run(
+        { caseId, executionId, document: { documentIRI, syntax } },
+        folder,
+      ) {
+        const ids = { schemaVersion: 1, caseId, executionId };
+        const bytes = Buffer.from(
+          JSON.stringify({
+            ...ids,
+            oracleVersion,
+            networkAttempts: 0,
+            importRequests,
+            javaLoad: {
+              status: "failed",
+              phase: "load",
+              category,
+              message: "private",
+            },
+            structure: { status: "blocked", reason: "Java source load failed" },
+            ...(contradictory && { nativeMembers: [] }),
+            effectiveSettings: {
+              documentIRI,
+              syntax,
+              format: "RDFXMLDocumentFormat",
+              strict: false,
+              loadAnnotationAxioms: true,
+              missingImports: "THROW_EXCEPTION",
+            },
+            xmlSettings: {
+              "jdk.xml.entityExpansionLimit": null,
+              "jdk.xml.totalEntitySizeLimit": null,
+              "jdk.xml.maxGeneralEntitySizeLimit": null,
+              "jdk.xml.maxParameterEntitySizeLimit": null,
+              "javax.xml.accessExternalDTD": "",
+              "javax.xml.accessExternalSchema": "",
+            },
+          }),
+        );
+        const resultPath = join(folder, "oracle.json");
+        await writeFile(resultPath, bytes);
+        return readNativeComparisonResult({
+          caseId,
+          executionId,
+          resultPath,
+          exitCode: 1,
+          maxResultBytes: 4096,
+          stdout: JSON.stringify({
+            ...ids,
+            stage: "native-comparison",
+            byteLength: bytes.length,
+            sha256: sha256(bytes),
+          }),
+        });
+      },
+    };
+    const result = await readRun(
+      await execute(() => ({
+        precheck: (payload) => precheckNativeLoad({ ...payload, java: oracle }),
+        prepare,
+      })),
+    );
+    expect(prepare).not.toHaveBeenCalled();
+    expect(result.workers).toEqual([]);
+    expect(result.outcomes).toMatchObject([
+      contradictory
+        ? { status: "mismatch", reason: "verification" }
+        : {
+            status: "refused",
+            refusal: {
+              category,
+              phase: "load",
+              requests: comparisonIdentity(importRequests),
+            },
+          },
+    ]);
+    expect(result.outcomes[0]).not.toHaveProperty("outcome");
+    expect(JSON.stringify(result.outcomes)).not.toContain("private");
+  },
+  60_000,
+);
+
 test("failed native precheck excludes the case from every timed round", async () => {
   const { execute } = await trial();
   const prepare = jest.fn();
