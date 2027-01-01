@@ -26,7 +26,7 @@ import {
 } from "./pairing.mjs";
 import {
   blockContext,
-  verifyBlockRoster,
+  verifyBlockPredecessor,
   blockDispatch,
   verifyBlockRuns,
   verifyProfileFiles,
@@ -330,12 +330,13 @@ function checkBlocks(records, byRun) {
   for (let offset = 0; offset < records.length;) {
     const { plan, cases, run } = records[offset];
     const current = records.slice(offset, offset + run.roster.length);
-    if (current.every(({ end }) => end.state === "interrupted")) {
-      // Recovery can seal a prefix before owner drain. Accept it only as
+    if (current.some(({ end }) => end.state === "interrupted")) {
+      // Recovery can seal a prefix or the uncommitted suffix of a prepared
+      // roster between renames. Retain the actual states only as
       // history of a later dispatch, never as the final block.
       if (offset + current.length >= records.length)
         throw Error("Invalid interrupted predecessor");
-      verifyBlockRoster(current, previous);
+      verifyBlockPredecessor(current, previous);
     } else verifyBlockRuns(current, previous);
     const dispatchSha256 = comparisonIdentity(run);
     const turns = blockDispatch(plan, cases);

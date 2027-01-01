@@ -1978,7 +1978,7 @@ export function blockWindow(row) {
 }
 
 /** Check the dispatch chain even for an interrupted predecessor. */
-export function verifyBlockRoster(records, previous = []) {
+function verifyBlockRoster(records, previous = []) {
   const { plan, cases, run } = records[0];
   assert(blockProtocol(plan));
   const {
@@ -2029,14 +2029,34 @@ export function verifyBlockRoster(records, previous = []) {
  * not eligibility. Retain failed reserves, model disagreements and refusals. */
 export function verifyBlockRuns(records, previous = []) {
   verifyBlockRoster(records, previous);
+  for (const record of records) assert.equal(record.end.state, "complete");
+  verifyBlockWork(records, records.length);
+}
+
+/** Recovery preserves prepared receipts and replaces uncommitted ends.
+ * Every participant is prepared before the first roster-ordered rename. */
+export function verifyBlockPredecessor(records, previous = []) {
+  verifyBlockRoster(records, previous);
+  const committed = records.findIndex(({ end }) => end.state === "interrupted");
+  assert(committed >= 0);
+  for (const record of records.slice(committed))
+    assert.equal(record.end.state, "interrupted");
+  const prepared = records.filter((record) => record.receipt).length;
+  if (committed) assert.equal(prepared, records.length);
+  verifyBlockWork(records, prepared);
+}
+
+function verifyBlockWork(records, prepared) {
   const { plan, cases, run } = records[0];
   const { roster, launch } = run;
-  for (const record of records) {
-    assert.equal(record.end.state, "complete");
+  for (const record of records.slice(0, prepared)) {
     check(record.receipt, "receipt");
     assert.equal(record.receipt.launch, launch);
     assert.deepEqual(record.receipt, records[0].receipt);
   }
+  // With no terminal yet, recovery may retain only prechecks or a strict
+  // prefix of the global worker order. Any receipt requires the whole schedule.
+  if (!prepared && records.every((record) => !record.workers.length)) return;
   const controls = cases.filter((row) => row.control);
   for (const record of records.slice(0, 2)) {
     assert.equal(record.outcomes.length, controls.length);
@@ -2049,6 +2069,7 @@ export function verifyBlockRuns(records, previous = []) {
   if (issue) throw Error(issue);
   let index = 0;
   for (const turn of blockDispatch(plan, cases)) {
+    if (!prepared && index === workers.length) return;
     const row = workers[index++];
     assert.equal(row.n, index);
     assert.equal(row.role, turn.role);
@@ -2063,6 +2084,7 @@ export function verifyBlockRuns(records, previous = []) {
   for (let step = rounds.next(); !step.done; step = rounds.next(lost)) {
     lost = false;
     for (const i of step.value.positions) {
+      if (!prepared && index === workers.length) return;
       const row = workers[index++];
       assert.equal(row.n, index);
       assert(records[i].workers.includes(row));

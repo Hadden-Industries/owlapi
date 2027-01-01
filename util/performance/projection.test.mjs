@@ -1320,33 +1320,25 @@ const worker = (n) => ({
   peak: [50000, 70000],
   outside: null,
 });
-test.each([
-  [false, "none"],
-  [true, "none"],
-  [true, "cold"],
-  [true, "all"],
-  [true, "failed"],
-])(
-  "drained block retains the interrupted predecessor and failed reserve without credit (mixed %s, adverse %s)",
-  async (mixed, adverse) => {
-    const { schedule, rows, dispatch } = await comparisonExample(mixed);
-    tagComparison({ plan: schedule }, "ontology");
-    const turns = blockDispatch(schedule, rows);
-    const planned = [4, 6, 2];
-    const prior = blockHeaders(schedule, rows, dispatch).map((header, i) =>
-      seal(header, [], planned[i], "interrupted"),
+
+async function blockFixture(mixed, adverse) {
+  const { schedule, rows, dispatch } = await comparisonExample(mixed);
+  tagComparison({ plan: schedule }, "ontology");
+  const turns = blockDispatch(schedule, rows);
+  const planned = [4, 6, 2];
+  const prefix = Buffer.byteLength([schedule, ...rows].map(line).join(""));
+  function replay(originals, evidence) {
+    const bytes = Buffer.concat(
+      originals.map((b, i) => b.subarray(i ? prefix : 0)),
     );
-    const predecessor = prior.map(
-      (bytes) =>
-        JSON.parse(bytes.toString().trimEnd().split("\n").at(-1)).sha256,
+    return replayProjection(
+      [part(bytes)],
+      proof(schedule, originals, evidence),
     );
-    const headers = blockHeaders(schedule, rows, {
-      ...dispatch,
-      attempt: 2,
-      roster: dispatch.roster.map(() => newRunId()),
-      launch: digest("retry"),
-      predecessor,
-    });
+  }
+
+  function attempt(request) {
+    const headers = blockHeaders(schedule, rows, request);
     const bodies = headers.map((_, i) =>
       i === 2 ? [] : [2, 3].map((n) => ({ ...outcome, case: n })),
     );
@@ -1436,32 +1428,139 @@ test.each([
         );
       }
     }
-    const current = headers.map((header, i) =>
-      seal(
-        header,
-        [
-          ...bodies[i],
-          {
-            t: "receipt",
-            launch: header.run.launch,
-            drained: true,
-            telemetry: sha,
-            reserve: "failed",
-          },
-        ],
-        planned[i],
-      ),
-    );
-    const prefix = Buffer.byteLength([schedule, ...rows].map(line).join(""));
-    function replay(originals, evidence) {
-      const bytes = Buffer.concat(
-        originals.map((b, i) => b.subarray(i ? prefix : 0)),
-      );
-      return replayProjection(
-        [part(bytes)],
-        proof(schedule, originals, evidence),
+
+    for (const [i, header] of headers.entries()) {
+      bodies[i].push({
+        t: "receipt",
+        launch: header.run.launch,
+        drained: true,
+        telemetry: sha,
+        reserve: "failed",
+      });
+    }
+    function sealAttempt(committed = headers.length) {
+      return headers.map((header, i) =>
+        seal(
+          header,
+          bodies[i],
+          planned[i],
+          i < committed ? "complete" : "interrupted",
+        ),
       );
     }
+    return { bodies, extras, pins, sealAttempt };
+  }
+  function retry(prior) {
+    const predecessor = prior.map(
+      (bytes) =>
+        JSON.parse(bytes.toString().trimEnd().split("\n").at(-1)).sha256,
+    );
+    return attempt({
+      ...dispatch,
+      attempt: 2,
+      roster: dispatch.roster.map(() => newRunId()),
+      launch: digest("retry"),
+      predecessor,
+    });
+  }
+  const empty = blockHeaders(schedule, rows, dispatch).map((header, i) =>
+    seal(header, [], planned[i], "interrupted"),
+  );
+  return { empty, replay, retry, first: () => attempt(dispatch) };
+}
+
+test("recovery between block renames keeps authenticated pre-retry work without credit", async () => {
+  const { replay, retry, first } = await blockFixture(true, "none");
+  const { sealAttempt, extras, bodies } = first();
+  function family(prior, attachments = extras) {
+    const next = retry(prior);
+    return replay(
+      [...prior, ...next.sealAttempt()],
+      [...attachments, ...next.extras],
+    );
+  }
+  for (const committed of [1, 2]) {
+    const prior = sealAttempt(committed);
+    const result = family(prior);
+    expect(result.eligible).toBe(false);
+    expect(result.originals.slice(0, 3)).toEqual(prior);
+    expect(result.records.map(({ end }) => end.state)).toEqual([
+      "complete",
+      committed === 1 ? "interrupted" : "complete",
+      "interrupted",
+      "complete",
+      "complete",
+      "complete",
+    ]);
+    expect(result.records[2].workers.map(({ jvm }) => jvm)).toEqual([
+      effective,
+      effective,
+    ]);
+    expect(() => replay(prior, extras)).toThrow(/attachments/);
+    expect(() =>
+      family(
+        prior,
+        extras.filter(([, role]) => role !== "jvm-launch"),
+      ),
+    ).toThrow(/attachments/);
+    expect(() =>
+      family(
+        prior,
+        extras.filter(([, role]) => !role.startsWith("block-")),
+      ),
+    ).toThrow(/attachments/);
+    const next = retry(prior);
+    expect(() =>
+      replay(
+        [...sealAttempt(0), ...next.sealAttempt()],
+        [...extras, ...next.extras],
+      ),
+    ).toThrow(/attachments/);
+  }
+  // Rebind the retry and clearance to each corrupted family. Only the
+  // dispatch invariants can detect this impossible sequence of renames.
+  const interrupted = sealAttempt(0);
+  const complete = sealAttempt();
+  expect(() => family([interrupted[0], complete[1], interrupted[2]])).toThrow(
+    /attachments/,
+  );
+  expect(() => family([complete[0], interrupted[2], interrupted[1]])).toThrow(
+    /attachments/,
+  );
+  const controls = bodies
+    .slice(0, 2)
+    .map((body) => body.find((row) => row.t === "worker" && !row.observation));
+  const start = controls[1].start;
+  controls[1].start = controls[0].start;
+  expect(() => family(sealAttempt(1))).toThrow(/attachments/);
+  controls[1].start = start;
+  bodies[2].at(-1).telemetry = digest("other");
+  expect(() => family(sealAttempt(1))).toThrow(/attachments/);
+  bodies[2].pop();
+  expect(() => family(sealAttempt(1))).toThrow(/attachments/);
+  expect(family(sealAttempt(0)).eligible).toBe(false);
+  const [javaId] = extras.find(([, role]) => role === "jvm-launch");
+  bodies[2].length = 0;
+  expect(() =>
+    family(
+      sealAttempt(1),
+      extras.filter(([id]) => id !== javaId),
+    ),
+  ).toThrow(/attachments/);
+});
+
+test.each([
+  [false, "none"],
+  [true, "none"],
+  [true, "cold"],
+  [true, "all"],
+  [true, "failed"],
+])(
+  "drained block retains the interrupted predecessor and failed reserve without credit (mixed %s, adverse %s)",
+  async (mixed, adverse) => {
+    const { empty: prior, retry, replay } = await blockFixture(mixed, adverse);
+    const { sealAttempt, extras, pins } = retry(prior);
+    const current = sealAttempt();
     const all = [...prior, ...current];
     const result = replay(all, extras);
     expect(result.records.map((r) => r.end.state)).toEqual([
