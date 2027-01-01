@@ -914,6 +914,71 @@ describe("native dependency graph contract", () => {
     }
   });
 
+  test("binds live dispatch dispositions to producer calls and keeps active gates distinct", () => {
+    const table = JSON.parse(
+      readFileSync(new URL("../" + producerTable, import.meta.url), "utf8"),
+    );
+    const roles = new Map(table.rows.map((row) => [row.id, row]));
+    for (const id of [
+      "group-baseline-read",
+      "historical-xml",
+      "archive-replay",
+    ])
+      expect(roles.get(id).role).toBe("gate");
+
+    const tree = new Map([["package.json", "{}"]]);
+    const check = (row) => {
+      tree.set(producerTable, JSON.stringify({ ...table, rows: [row] }));
+      return checkProducerInventory(
+        new Set(tree.keys()),
+        row.paths.filter((file) => file.endsWith(".mjs")),
+        (file) => tree.get(file),
+        (file) => tree.has(file),
+      );
+    };
+    for (const [id, key, stale] of [
+      ["local-measure", "operation", "API batches remain dry-run only."],
+      [
+        "campaign-schedule",
+        "operation",
+        "Pending draft without dispatch or resumption.",
+      ],
+      [
+        "campaign-plan",
+        "subject",
+        "Signed sources for the preserve-load dry run",
+      ],
+      ["isolated-runner", "subject", "Java release under controlled tests"],
+      ["parser-worker", "operation", "Public selection remains dry-run only."],
+      ["preserve-worker", "callers", "Guarded consumer under test only"],
+      ["profile-trial", "readers", "Pending controller integration"],
+    ]) {
+      const row = roles.get(id);
+      for (const file of row.paths)
+        tree.set(
+          file,
+          readFileSync(new URL("../" + file, import.meta.url), "utf8"),
+        );
+      expect(row.dispatchCalls.length).toBeGreaterThan(0);
+      expect(() => check(row)).not.toThrow();
+      expect(() => check({ ...row, [key]: stale })).toThrow(
+        "Stale dispatch disposition for " + id + "." + key,
+      );
+    }
+    const schedule = roles.get("campaign-schedule");
+    const [file] = schedule.paths;
+    tree.set(
+      file,
+      tree.get(file).replace("runner.measureShare(", "runner.preview("),
+    );
+    expect(() => check(schedule)).toThrow(
+      "Missing dispatch call for campaign-schedule: measureShare",
+    );
+    expect(() => check({ ...schedule, role: "historical" })).toThrow(
+      "Invalid dispatch witnesses",
+    );
+  });
+
   test("reconciles the maintained producer inventory with the checkout", async () => {
     const { inventory, errors } = await checkPerformance();
     expect(errors).toEqual([]);

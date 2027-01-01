@@ -430,20 +430,20 @@
     },
     {
       "id": "group-baseline-read",
-      "role": "historical",
+      "role": "gate",
       "paths": [
         "util/benchmark-owlapi-java-parity.mjs",
         "util/owlapi-reference/comparison-frozen-baselines.mjs"
       ],
       "callers": "readJavaBaselineBytes and readFrozenBenchmarkInput",
       "subject": "Frozen Java and I/O inputs at 17cdb60b3a2920b7cb4da0000e87b374dedb578a",
-      "operation": "Read existing benchmark inputs only",
+      "operation": "Read the pinned rc.3 Java baseline and I/O semantics JSON without launching workers or updating the seed",
       "metrics": "Stored group ms",
       "output": "Baseline rows",
-      "readers": "Legacy parity resolver and I/O verifier",
-      "replacement": "Read-only versioned replay.",
+      "readers": "API comparison maintainers via batch-baseline.mjs and the I/O verifier via comparison-benchmarks.mjs",
+      "replacement": "Keep frozen inputs as comparison context and correctness evidence under DEC-179. They grant no current measurement credit.",
       "parity": "Pin old digest and forbid launch or update from reader.",
-      "retirement": "Remove when the parity resolver and I/O verifier no longer require these frozen inputs."
+      "retirement": "Remove when both the Java baseline and I/O obligations end."
     },
     {
       "id": "group-controller",
@@ -592,7 +592,11 @@
       "readers": "performance verify with ordered runs and pin, balanced confirmation and local diagnostics",
       "replacement": "runComparisonBlock and measureProtectedIsolated with publicLoadSampler and the shared records writer",
       "parity": "block-cli.test.mjs, comparison-block-route.test.mjs and isolated-handoff.test.mjs check routing, worker refusal, diagnostic limits, native JVM receipts and interrupted attempts.",
-      "retirement": "Retire the run alias after its last caller moves. Keep protected dispatch and sealed replay. Recover raw measured reports at their recorded revision."
+      "retirement": "Retire the run alias after its last caller moves. Keep protected dispatch and sealed replay. Recover raw measured reports at their recorded revision.",
+      "dispatchCalls": [
+        "runComparisonBlock",
+        "measureProtectedIsolated"
+      ]
     },
     {
       "id": "legacy-correctness",
@@ -625,7 +629,10 @@
       "readers": "Comparison controller",
       "replacement": "Common isolated JS worker",
       "parity": "Compare transport, phases, model, missing trial and peak handling.",
-      "retirement": "Remove independent route after caller and reader parity."
+      "retirement": "Remove independent route after caller and reader parity.",
+      "dispatchCalls": [
+        "sampleLoad"
+      ]
     },
     {
       "id": "legacy-java",
@@ -853,7 +860,7 @@
       ],
       "callers": "npm run performance",
       "subject": "Forwarded arguments",
-      "operation": "Route comparison-load and isolated-load to protected dispatch and pass all other commands to cli.mjs",
+      "operation": "Route comparison-load and isolated-load to protected dispatch. Forward standalone loads, parser.program, api.batch, schedules, profile and saved views to cli.mjs.",
       "metrics": "No clock",
       "output": "Child exit and output",
       "readers": "CLI",
@@ -925,14 +932,21 @@
         "util/performance/cli.mjs"
       ],
       "callers": "performance measure",
-      "subject": "npm or archive JS consumer, or locked Java release",
-      "operation": "Start standalone JS and standard released Java ontology loads. Pass like intent to installSubject so --like can select changed archive bytes as a new subject. API batches remain dry-run only.",
-      "metrics": "hrtime.bigint or System.nanoTime ns and peak working set bytes",
-      "output": "Local run or dry plan",
+      "subject": "Installed JS, locked Java release or diagnostic checkout parser",
+      "operation": "Dispatch standalone ontology loads, API batches and checkout parser programs through measureRun. Route grouped API comparisons through batchSuiteCommand. Pass like intent to installSubject so --like can select changed archive bytes as a new subject.",
+      "metrics": "Native load ns and peak bytes, API group and parser clocks and heap observations by protocol",
+      "output": "Sealed standalone v3 runs, diagnostics or supported dry plans",
       "readers": "performance list and compare",
       "replacement": "Shared schedule and current writer",
-      "parity": "Match dry-run scope, refusal and sealed attempt. Allow same-version archive replacement under --like while enforcing saved identity for unchanged bytes and npm replay.",
-      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
+      "parity": "batch-cli.test.mjs, parser-trial.test.mjs and native-trial.test.mjs cover selection, dispatch and refusal. Allow same-version archive replacement under --like while enforcing saved identity for unchanged bytes and npm replay.",
+      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration.",
+      "dispatchCalls": [
+        "planNativeTrial",
+        "planBatchTrial",
+        "planParserTrial",
+        "measureRun",
+        "batchSuiteCommand"
+      ]
     },
     {
       "id": "campaign-schedule",
@@ -941,14 +955,18 @@
         "util/performance/campaign-cli.mjs"
       ],
       "callers": "performance schedule via cli.mjs",
-      "subject": "Installed npm/archive JS consumers or two isolated signed sources for the preserve-load dry run",
-      "operation": "Prepare and execute shared schedule with distinct participants. Pass frozen intent to installSubject for saved participants. Preserve-load returns a pending draft without dispatch or resumption.",
-      "metrics": "hrtime.bigint ns and peak working set bytes",
-      "output": "Campaign plan and runs",
+      "subject": "Installed npm/archive JS participants or two isolated signed sources for preserve-load",
+      "operation": "Execute distinct scheduled participants with frozen saved identities. A preserve-load dry run returns a pending draft. Live execution captures both trials and binds their seals before dispatching the original share or an authorized confirmation.",
+      "metrics": "Load ns and peak bytes or preserve operation ms and heap bytes",
+      "output": "Dry plan or draft, sealed trials for preserve-load and scheduled v3 runs",
       "readers": "performance compare",
       "replacement": "Same schedule and writer as standalone",
-      "parity": "Check predecessor chain and distinct control copies. Reject changed archive bytes before staging even at the saved version. preserve-schedule.test.js checks ordered siblings and rejects mixed provenance and live dispatch.",
-      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
+      "parity": "Check predecessor chain, control copies and saved archive bytes before staging. preserve-schedule.test.js checks ordered siblings, single dispatch and confirmation, mixed provenance refusal and missing seals.",
+      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration.",
+      "dispatchCalls": [
+        "capturePreserveTrials",
+        "measureShare"
+      ]
     },
     {
       "id": "saved-runs",
@@ -1110,17 +1128,20 @@
         "docs/performance/benchmark-policy.json"
       ],
       "callers": "schedule and comparison readers",
-      "subject": "Installed npm/archive JS consumers or two isolated signed sources for the preserve-load dry run",
+      "subject": "Installed npm/archive JS participants or two isolated signed sources for preserve-load",
       "operation": "Freeze the current policy controls, participants and balanced rounds. Resolve the 16-case correction roster and its two starting orders.",
       "metrics": "Round counts, no clock",
-      "output": "Validated plan and round order or pending preserve draft with two reserved trial IDs",
+      "output": "Validated plan and round order, including a preserve draft with two reserved trial IDs bound to sealed trials before live dispatch",
       "readers": "Runner and comparison",
       "replacement": "Versioned policy and common scheduler",
       "parity": "Change test controls once, verify the same definitions in writer and reader and reject weakened or stale controls. Match all 320 correction positions and 20 per confirmation against archived order. Validate the trial plan before resolution and require both sealed trials plus private requests for admission.",
       "retirement": "Retain one current control policy. Recover superseded controls only at the recorded revision.",
       "owns": {
         "plannedLoadWorkers": "util/performance/pairing.mjs"
-      }
+      },
+      "dispatchCalls": [
+        "readValidatedPreserveTrials"
+      ]
     },
     {
       "id": "js-install",
@@ -1282,10 +1303,10 @@
         "util/performance/runner.mjs",
         "util/performance/preserve-confirmation.mjs"
       ],
-      "callers": "measureRun, measureShare, capturePreserveTrials and protected controller child via campaign-cli.mjs",
-      "subject": "npm, archive or signed-source JS consumer, or locked Java release under controlled tests",
-      "operation": "Dispatch fresh workers and append observed trials, treatments and controls",
-      "metrics": "hrtime.bigint or System.nanoTime ns, peak working set bytes, preserve operation ms and heap bytes",
+      "callers": "CLI and protected controller via measureRun, measurePreparedProfile, capturePreserveTrials and measureShare",
+      "subject": "Installed or signed-source JS, checkout parser, locked Java release or admitted profile workload",
+      "operation": "Dispatch fresh load, parser, API and profile workers. Append trials, treatments and controls through the shared writer.",
+      "metrics": "Protocol-specific load ns, peak bytes, preserve and parser ms, heap bytes, native API group observations and profile diagnostics",
       "output": "Attempt stream",
       "readers": "Records writer",
       "replacement": "Common execution lifecycle",
@@ -1294,7 +1315,11 @@
       "owns": {
         "observeWindow": "util/performance/runner.mjs",
         "preserveProgress": "util/performance/runner.mjs"
-      }
+      },
+      "dispatchCalls": [
+        "runInstalledProtocol",
+        "runSchedule"
+      ]
     },
     {
       "id": "worker-isolation",
@@ -1324,13 +1349,16 @@
       ],
       "callers": "Performance runner inside the admitted Windows controller",
       "subject": "CHECKOUT_PARSER_STUDY, diagnostic only",
-      "operation": "Run the selected parser or translator with native controls, including optional JSON-LD graph proofs. Public selection remains dry-run only.",
+      "operation": "Run the selected parser or translator with native controls, including optional JSON-LD graph proofs, for performance measure --test parser.program and its delegates.",
       "metrics": "Native wall and optional event-loop milliseconds, heap bytes, typed consumption and observed output quads where applicable",
       "output": "Bound program progress and terminal status",
       "readers": "Performance runner and run log",
       "replacement": "Common parser program sampler and worker observation window",
       "parity": "parser-trial.test.mjs checks native progress, proofs, interruption and refusal. records.test.mjs checks the full roster and replay.",
-      "retirement": "Keep the shared worker while used by checkout programs."
+      "retirement": "Keep the shared worker while used by checkout programs.",
+      "dispatchCalls": [
+        "runParserProgram"
+      ]
     },
     {
       "id": "preserve-worker",
@@ -1338,15 +1366,18 @@
       "paths": [
         "util/performance/preserve-worker.mjs"
       ],
-      "callers": "Guarded consumer entry under test only, pending controller integration",
+      "callers": "Guarded consumer entry for preserve-load trials and scheduled workers inside the protected controller",
       "subject": "Signed source or installed package via the consumer root export",
       "operation": "One discarded warm-up and one in-memory load with fresh managers and pinned local imports",
       "metrics": "sampleEventLoop wall, operation, terminal and delay ms, sampled heap bytes and CPU busy fraction",
       "output": "Readiness, native measurement, verified model and terminal status",
-      "readers": "Scheduled and trial v3 record checks pending controller integration",
+      "readers": "Shared runner and v3 trial, share and confirmation validators",
       "replacement": "Common JS loader, settings and model evidence with shared sampler",
-      "parity": "catalogue.test.mjs and preserve-worker.test.mjs check boundaries, refusal and retained progress.",
-      "retirement": "Keep the protocol while required by the 320-load comparison."
+      "parity": "preserve-worker.test.mjs and preserve-controller.test.js check timing boundaries, dispatch, refusal and retained progress.",
+      "retirement": "Keep the protocol while required by the 320-load comparison.",
+      "dispatchCalls": [
+        "prepareInMemoryOperation"
+      ]
     },
     {
       "id": "isolated-worker",
@@ -1362,7 +1393,10 @@
       "readers": "Runner",
       "replacement": "Common JS engine worker",
       "parity": "Retain same phase clocks and reject network or model mismatch.",
-      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration."
+      "retirement": "Keep as shared owner. Retire only superseded logic after reader migration.",
+      "dispatchCalls": [
+        "measure"
+      ]
     },
     {
       "id": "reading-validation",
@@ -1722,7 +1756,10 @@
         "profileObservation": "util/performance/profile-observation.mjs",
         "runProfileTrial": "util/performance/profile-trial.mjs",
         "runProtectedProfile": "util/performance/profile-owner.mjs"
-      }
+      },
+      "dispatchCalls": [
+        "measurePreparedProfile"
+      ]
     },
     {
       "id": "profile-controller",
@@ -1754,7 +1791,10 @@
       "readers": "profile-owner.mjs",
       "replacement": "Keep the shared worker boundary and bind private recordings to typed attachments.",
       "parity": "Match warmups, window counts and missing recording refusal.",
-      "retirement": "Retain the shared worker while native profiles are supported."
+      "retirement": "Retain the shared worker while native profiles are supported.",
+      "dispatchCalls": [
+        "measureComparisonWorker"
+      ]
     },
     {
       "id": "profile-stages",
@@ -1774,7 +1814,10 @@
       "retirement": "Remove independent route after caller and reader parity.",
       "owns": {
         "sealClosureAfterMeasurement": "util/owlapi-reference/profiling/js-stages.mjs"
-      }
+      },
+      "dispatchCalls": [
+        "sealClosureAfterMeasurement"
+      ]
     },
     {
       "id": "profile-webvowl",
@@ -1794,7 +1837,10 @@
       "retirement": "Retain the guarded application workload only.",
       "owns": {
         "measureApplication": "util/owlapi-reference/profiling/webvowl-operations.mjs"
-      }
+      },
+      "dispatchCalls": [
+        "measureApplication"
+      ]
     },
     {
       "id": "profile-v8",
@@ -1880,7 +1926,7 @@
       "operation": "Compare the frozen HTML and selection with their pins and the historical rendering",
       "metrics": "Stored load ns, group ms and memory bytes",
       "output": "Verification summary or drift failure",
-      "readers": "Maintainers and portable workflow",
+      "readers": "Report maintainers and portable workflow verifying the frozen public edition under DEC-179",
       "replacement": "One generated site",
       "parity": "Reproduce final bytes offline before retirement.",
       "retirement": "Remove after byte-identical live delivery and caller migration."
@@ -1917,8 +1963,8 @@
       "operation": "Read pinned Git editions and export offline",
       "metrics": "Stored load ns, group ms and memory bytes",
       "output": "Portable report",
-      "readers": "Historical report readers",
-      "replacement": "Read-only versioned replay.",
+      "readers": "Report maintainers providing offline access to the frozen public edition under DEC-179",
+      "replacement": "Export only the verified edition. Retain the original HTML and selection unchanged.",
       "parity": "Verify digest and read offline without running workers. Recheck the sealed OntoViBe closure, universal ontology confirmation and CIDO redistribution pin.",
       "retirement": "Keep frozen edition verification through byte-identical live delivery. Remove redundant export paths after the final consumer moves."
     },
@@ -1930,11 +1976,11 @@
       ],
       "callers": "report:java-js materialize",
       "subject": "Local input files and root",
-      "operation": "Materialize comparison inputs",
+      "operation": "Materialize statements for one report ontology from mapped local inputs and reviewed source texts",
       "metrics": "No clock",
       "output": "Output file",
-      "readers": "Report maintainers",
-      "replacement": "Retain this obligation outside performance results.",
+      "readers": "Report maintainers reproducing frozen public inputs under DEC-179",
+      "replacement": "Keep input reconstruction separate from measurement and publication.",
       "parity": "Reject missing mappings without launching benchmarks.",
       "retirement": "Move required input handling then retire report command."
     },
@@ -2359,7 +2405,7 @@
     },
     {
       "id": "archive-replay",
-      "role": "historical",
+      "role": "gate",
       "paths": [
         "scripts/npm-measurement-baseline.mjs",
         "scripts/npm-measurement-binding.mjs"
@@ -2369,8 +2415,8 @@
       "operation": "Reopen original verification and signed objects",
       "metrics": "Original hashes and timestamps",
       "output": "Prior qualification authority",
-      "readers": "Release audit",
-      "replacement": "Read-only versioned replay.",
+      "readers": "Release maintainers auditing signed npm archive qualification",
+      "replacement": "Keep read-only release verification under DEC-179, independent of private measurement formats.",
       "parity": "Reject tampering without starting new measurements.",
       "retirement": "Keep while release audit requires signed npm archive authority. Remove when the final release consumer moves."
     },
@@ -2753,19 +2799,19 @@
     },
     {
       "id": "historical-xml",
-      "role": "historical",
+      "role": "gate",
       "paths": [
         "util/owlapi-reference/comparison-cases.mjs"
       ],
-      "callers": "historical-idmp XML compatibility selection",
+      "callers": "Required historical-idmp release cases",
       "subject": "Original reviewed IDMP bytes",
       "operation": "Look up the original catalogue row and require its exact ID and SHA-256",
       "metrics": "No clock",
       "output": "Validated historical XML configuration or refusal",
-      "readers": "Historical Java XML replay",
-      "replacement": "Use the declared catalogue controls for current scenarios",
+      "readers": "Release maintainers checking Java XML compatibility",
+      "replacement": "Keep the exact reviewed XML settings and pin for the required release cases under DEC-179. Generic loading remains independent of fixture identity.",
       "parity": "Reject a changed digest or different fixture and reject identity branches in generic loading.",
-      "retirement": "Remove with the last historical XML replay caller."
+      "retirement": "Remove when the release suite retires its last historical-idmp case."
     },
     {
       "id": "closure-correctness",

@@ -120,6 +120,34 @@ function indexRows(files, read, regularFile) {
     ids.add(row.id);
     if (!roles.includes(row.role))
       throw new Error(`Invalid role for ${row.id}`);
+    if (row.dispatchCalls !== undefined) {
+      if (
+        !["producer", "shared"].includes(row.role) ||
+        !Array.isArray(row.dispatchCalls) ||
+        !row.dispatchCalls.length ||
+        row.dispatchCalls.some(
+          (name) => typeof name !== "string" || !/^[a-zA-Z]\w*$/u.test(name),
+        )
+      )
+        throw Error("Invalid dispatch witnesses for " + row.id);
+    }
+    // Describe the live route separately from refusal and dry-run examples.
+    if (["producer", "shared", "delegate"].includes(row.role))
+      for (const key of [
+        "callers",
+        "subject",
+        "operation",
+        "output",
+        "readers",
+        "parity",
+        "replacement",
+      ])
+        if (
+          /\b(?:dry[- ](?:run[- ])?only|test[- ]only|pending controller integration|under controlled tests|(?:draft|returns?) without dispatch|for the preserve-load dry run|rejects (?:mixed provenance and )?live dispatch)\b/iu.test(
+            row[key],
+          )
+        )
+          throw Error("Stale dispatch disposition for " + row.id + "." + key);
     counts[row.role]++;
     if (
       !Array.isArray(row.paths) ||
@@ -289,7 +317,7 @@ function capability(value, definition, seen = new Set()) {
 
 // A quoted ID in a declaration is data. Matching it as a condition changes
 // executable behavior when an otherwise equivalent ontology is renamed.
-function fixtureBranch(node, ids, replay, evaluate, definition) {
+function fixtureBranch(node, ids, xmlGate, evaluate, definition) {
   const parent = node.parent;
   if (
     !parent ||
@@ -316,12 +344,12 @@ function fixtureBranch(node, ids, replay, evaluate, definition) {
       guarded(parent.parent.parent.arguments?.[0])
     );
   if (parent.type === "BinaryExpression") {
-    // A literal catalogue pin for replay is a lookup, not an execution
+    // A literal release catalogue pin is a lookup, not an execution
     // branch. Keep this limited to the exact historical XML declaration.
     const predicate = parent.parent;
     const call = predicate?.parent;
     if (
-      replay &&
+      xmlGate &&
       literal(node) === "pistoia-idmp" &&
       parent.operator === "===" &&
       parent.left.name === "id" &&
@@ -477,7 +505,7 @@ function decisionChecks(files, read, owners, rows) {
         parserInputs.set(file, row.role === "delegate" ? row.role : row.id);
   const byId = new Map(rows.map((row) => [row.id, row]));
   const inRole = (source, id) => byId.get(id)?.paths.includes(source);
-  const replay = rows.find((row) => row.id === "historical-xml");
+  const xmlGate = byId.get("historical-xml");
   const contract = rows.find((row) => row.id === "closure-correctness");
   function correctness(node, source) {
     return (
@@ -502,6 +530,14 @@ function decisionChecks(files, read, owners, rows) {
     );
   const violations = new Map();
   const witnessed = new Set();
+  // These are call sites, not additional owners. Runtime parity tests in
+  // each row distinguish real dispatch from planning and refusal branches.
+  const dispatch = new Map();
+  for (const row of rows)
+    for (const name of row.dispatchCalls ?? []) {
+      if (!dispatch.has(name)) dispatch.set(name, new Set());
+      dispatch.get(name).add(row);
+    }
   function report(source, reason, node) {
     if (!violations.has(source)) violations.set(source, new Set());
     const location = node ? ":" + node.loc.start.line : "";
@@ -646,6 +682,9 @@ function decisionChecks(files, read, owners, rows) {
   function observe(source, node, name, specifier, evaluate, definition) {
     const owns = (decision) => owners.get(decision) === source;
     const decision = implementation(node);
+    if (name && dispatch.has(name))
+      for (const row of dispatch.get(name))
+        if (row.paths.includes(source)) dispatch.get(name).delete(row);
 
     if (decision && measurementDecisions.includes(decision)) {
       if (
@@ -675,7 +714,7 @@ function decisionChecks(files, read, owners, rows) {
       fixtureBranch(
         node,
         ids,
-        replay?.role === "historical" && replay.paths.includes(source),
+        xmlGate?.role === "gate" && xmlGate.paths.includes(source),
         evaluate,
         definition,
       ) &&
@@ -776,6 +815,7 @@ function decisionChecks(files, read, owners, rows) {
     observe,
     command,
     witnessed,
+    dispatch,
     checkSubject,
     subjectEdges,
   };
@@ -1405,9 +1445,17 @@ export function checkProducerInventory(
     read,
     regularFile,
   );
-  if (complete)
+  if (complete) {
+    for (const row of rows)
+      if (
+        row.role === "producer" &&
+        row.paths.some((file) => file.endsWith(".mjs")) &&
+        !row.dispatchCalls
+      )
+        throw Error("Missing dispatch witnesses for " + row.id);
     for (const name of measurementDecisions)
       if (!owners.has(name)) throw Error("Missing measurement owner: " + name);
+  }
   const classes = new Map();
   for (const file of files)
     if (file.endsWith(".java"))
@@ -1675,6 +1723,9 @@ export function checkProducerInventory(
   for (const { from, to, kind } of relationships)
     if (kind === "launches-worker") edge(from, to);
   boundary?.verify(targets, errors);
+  for (const [name, missing] of checks.dispatch)
+    for (const row of missing)
+      errors.push("Missing dispatch call for " + row.id + ": " + name);
   // A release-only dispatcher is a caller of correctness work, not a
   // measurement root. Keep its outgoing edges for caller and cycle checks.
   const releaseGate = rows.find(
