@@ -171,7 +171,15 @@ test("mapped measurement rejects an unresolved edge before either launch", async
 test("default mapped corpus selection checks the declared closure", () => {
   const catalogue = structuredClone(comparisonCatalogue);
   const selection = { suite: "paired-corpus", input: ["ontovibe"] };
-  expect(publicCases(selection, catalogue)).toEqual(comparisonCases(selection));
+  const rows = publicCases(selection, catalogue);
+  const historical = comparisonCases(selection).map((row) => row.caseId);
+  expect(rows).toHaveLength(historical.length);
+  for (const { definition, caseId } of rows) {
+    expect(definition.requiredImportClosure).toEqual(
+      rows[0].input.verification.expectedClosure,
+    );
+    expect(historical).not.toContain(caseId);
+  }
   catalogue.fixtures.find(({ id }) => id === "ontovibe").imports = [];
   expect(() => publicCases(selection, catalogue)).toThrow(
     /Invalid mapped closure/,
@@ -188,3 +196,18 @@ test.each(["recorded", "none"])(
     expect(entries).toEqual(comparisonCases(isolated));
   },
 );
+
+test("isolated and public mapped measurements bind the same obligation", async () => {
+  const selection = {
+    input: ["ontovibe"],
+    imports: "mapped",
+    profile: request.profile,
+    parsingMode: request.parsingMode,
+  };
+  const { entries } = await selectIsolatedInvocation(
+    { ...request, ...selection },
+    options,
+  );
+  expect(entries).toEqual(publicCases(selection));
+  expect(entries[0].definition.requiredImportClosure).toHaveLength(2);
+});

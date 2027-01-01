@@ -21,6 +21,7 @@ import {
   replayTimedCase,
   runComparison,
 } from "./compare-java-js.mjs";
+import { measurementCases } from "./comparison-cases.mjs";
 import { matchingPilotHost } from "./comparison-campaign.mjs";
 import {
   assertFunctionalWitnessObservation,
@@ -4860,29 +4861,38 @@ test("relative imports bind distinct logical documents with the same basename", 
   expect(denied.caseId).not.toEqual(entry.caseId);
 });
 
-test.each(["direct-load", "strict-first"])(
+test.each(["direct-load", "strict-first", "mapped"])(
   "%s semantic replay binds the private attempt, input and both receipts without timing",
-  async (scenario) => {
+  async (mode) => {
+    const directMapped = mode === "mapped";
+    const scenario = directMapped ? "direct-load" : mode;
     const root = await mkdtemp(join(tmpdir(), "semantic-load-"));
     try {
+      const bytes = directMapped
+        ? "<urn:local> a <http://www.w3.org/2002/07/owl#Ontology> ."
+        : "abc";
       const input = {
         id: "local",
         documentIRI: "urn:local",
         syntax: "turtle",
-        sha256: sha256("abc"),
-        byteLength: 3,
+        sha256: sha256(bytes),
+        byteLength: bytes.length,
       };
       const imported = {
         ...input,
         id: "import",
         documentIRI: "urn:import",
+        byteLength: 3,
         sha256: sha256("xyz"),
       };
-      const mapped = scenario === "strict-first";
+      const mapped = directMapped || scenario === "strict-first";
       const closure = mapped
-        ? [{ ontologyIRI: "urn:local" }, { ontologyIRI: "urn:import" }]
+        ? [
+            { ontologyIRI: "urn:local", versionIRI: null },
+            { ontologyIRI: "urn:import", versionIRI: null },
+          ]
         : [{}];
-      const definition = {
+      const original = {
         scenario,
         input,
         imports: mapped ? [{ ontologyIRI: "urn:import", ...imported }] : [],
@@ -4890,15 +4900,38 @@ test.each(["direct-load", "strict-first"])(
         behaviorProfileId: "normative-v1",
         parsingMode: "compatible",
       };
-      const caseId = comparisonIdentity(definition);
-      const entry = {
-        caseId,
-        input: { ...input, source: { kind: "https" } },
-        imports: mapped
-          ? [["urn:import", { ...imported, source: { kind: "https" } }]]
-          : [],
-        definition,
-      };
+
+      const entry = directMapped
+        ? measurementCases(
+            { input: input.id, scenario, imports: "mapped" },
+            {
+              schemaVersion: 1,
+              standIns: [],
+              fixtures: [
+                {
+                  ...input,
+                  source: { kind: "https" },
+                  imports: [imported.id],
+                  verification: { expectedClosure: [...closure].reverse() },
+                },
+                {
+                  ...imported,
+                  source: { kind: "https" },
+                  importIRIs: ["urn:import", "urn:alternative"],
+                  imports: [input.id],
+                },
+              ],
+            },
+          )[0]
+        : {
+            caseId: comparisonIdentity(original),
+            input: { ...input, source: { kind: "https" } },
+            imports: mapped
+              ? [["urn:import", { ...imported, source: { kind: "https" } }]]
+              : [],
+            definition: original,
+          };
+      const { definition, caseId } = entry;
       const directory = join(root, caseId);
       await mkdir(directory);
       const environment = { packageDirectory: root, cacheDirectory: root };
@@ -4928,7 +4961,7 @@ test.each(["direct-load", "strict-first"])(
       await save("case.json", { caseId, ...definition });
       await mkdir(join(root, "objects"));
       const document = { ...input, path: join(root, "objects", input.sha256) };
-      await writeFile(document.path, "abc");
+      await writeFile(document.path, bytes);
       const importPath = join(root, "objects", imported.sha256);
       if (mapped) await writeFile(importPath, "xyz");
       const identity = { caseId, executionId };
@@ -4937,7 +4970,7 @@ test.each(["direct-load", "strict-first"])(
         document,
         imports: definition.imports.map((item) => ({
           ...item,
-          path: importPath,
+          path: item.id === input.id ? document.path : importPath,
         })),
         scenario,
         compareStructure: true,
@@ -4995,7 +5028,9 @@ test.each(["direct-load", "strict-first"])(
           parsingMode: "compatible",
         },
         load: { status: "completed", closure, axioms: 1 },
-        importRequests: definition.imports,
+        importRequests: definition.imports.filter(
+          (item) => item.ontologyIRI === "urn:import",
+        ),
         functional: { status: "completed", artifact: model },
         loadAttempts: [{ parsingMode: "strict", status: "completed" }],
         networkRequests: [],
@@ -5025,6 +5060,80 @@ test.each(["direct-load", "strict-first"])(
       };
       const replay = () =>
         replayTimedCase(entry, directory, attempt, pins, environment);
+      if (directMapped) {
+        const observed = {
+          identity: closure[0],
+          imports: [],
+          closure: closure.slice(0, 1),
+        };
+        pins.js = await save("js-load.json", {
+          ...js,
+          importRequests: [],
+          load: { ...js.load, ...observed },
+        });
+        pins.native = await save("native-result.json", {
+          ...native,
+          importRequests: {},
+          javaLoad: {
+            ...native.javaLoad,
+            ontology: { ...native.javaLoad.ontology, ...observed },
+          },
+        });
+        await expect(replay()).resolves.toMatchObject({
+          status: "incomplete",
+          sameOperation: false,
+        });
+        const members = [input, imported].map(({ documentIRI }) => ({
+          documentIRI,
+        }));
+        js.documentModels = [];
+        for (const [i, member] of members.entries()) {
+          const artifact = await save("js-direct-" + i + ".ofn", member);
+          js.documentModels.push({ ...member, status: "completed", artifact });
+          semanticRequest.sourceModels.push({
+            ...member,
+            path: join(directory, artifact.name),
+          });
+        }
+        await save("native-request.json", semanticRequest);
+        native.documentComparisons = members.map((member) => ({
+          ...member,
+          comparison: { status: "match" },
+          unparsedRdf: [],
+        }));
+        for (const load of [js.load, native.javaLoad.ontology])
+          Object.assign(load, {
+            identity: closure[0],
+            imports: ["urn:import"],
+          });
+        native.importRequests = { "urn:alternative": "urn:import" };
+        pins.native = await save("native-result.json", native);
+        pins.js = await save("js-load.json", {
+          ...js,
+          load: {
+            ...js.load,
+            closure: [closure[0], { ...closure[1], versionIRI: "urn:wrong" }],
+          },
+        });
+        await expect(replay()).resolves.toMatchObject({
+          status: "incomplete",
+          sameOperation: false,
+        });
+        pins.js = await save("js-load.json", js);
+        await expect(replay()).resolves.toMatchObject({
+          status: "passed",
+          sameOperation: true,
+        });
+        pins.native = await save("native-result.json", {
+          ...native,
+          importRequests: { "urn:alternative": "urn:local" },
+        });
+        await expect(replay()).resolves.toMatchObject({
+          status: "incomplete",
+          sameOperation: false,
+        });
+        return;
+      }
       const result = await replay();
       expect(result).toMatchObject({
         ...identity,

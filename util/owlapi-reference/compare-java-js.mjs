@@ -66,6 +66,7 @@ import {
 import {
   comparisonIdentity,
   comparisonImportRequests,
+  mappedLoadDocuments,
   currentHarnessIdentity,
   exactComparedDocuments,
   matchesComparisonImportClosure,
@@ -512,6 +513,15 @@ function documentSettings(definition, js, native) {
   return { matchedDocument, matchedLoader };
 }
 
+function comparedLoadDocuments(definition, models, comparisons) {
+  if (!exactComparedDocuments(models, comparisons)) return false;
+  const required = mappedLoadDocuments(definition);
+  return (
+    required.size === comparisons.length &&
+    comparisons.every(({ documentIRI }) => required.has(documentIRI))
+  );
+}
+
 /** Reconcile the independently observed settings and outcomes for the requested measurements. */
 export function caseVerdict(definition, measurements, js, native, performance) {
   const { offline, matchedProfiles } = comparisonSettings(
@@ -752,17 +762,7 @@ export function caseVerdict(definition, measurements, js, native, performance) {
     measurements.includes("structure")
   ) {
     const members = native.documentComparisons;
-    const required = [
-      ...new Set([
-        definition.input.documentIRI,
-        ...definition.imports.map((d) => d.documentIRI),
-      ]),
-    ].sort();
-    if (
-      !exactComparedDocuments(js.documentModels, members) ||
-      comparisonIdentity(required) !==
-        comparisonIdentity(members.map((d) => d.documentIRI).sort())
-    )
+    if (!comparedLoadDocuments(definition, js.documentModels, members))
       structure = "inconclusive";
     else if (members.some((d) => d.comparison?.status === "mismatch"))
       structure = "mismatch";
@@ -834,15 +834,20 @@ export function caseVerdict(definition, measurements, js, native, performance) {
   };
 }
 
-function equivalentLoadClosure(js, native) {
+function equivalentLoadClosure(definition, js, native) {
   const jsLoad = js.load;
   const javaLoad = native.javaLoad?.ontology;
+  const mapped = definition.importPolicy === "mapped";
   if (!jsLoad?.imports?.length && !javaLoad?.imports?.length) {
+    if (mapped && mappedLoadDocuments(definition).size > 1) return false;
     return jsLoad?.closure?.length === 1 && javaLoad?.closure?.length === 1;
   }
   const comparisons = native.documentComparisons;
   return (
-    exactComparedDocuments(js.documentModels, comparisons) &&
+    (mapped
+      ? comparedLoadDocuments(definition, js.documentModels, comparisons) &&
+        matchesOntologyClosure(jsLoad?.closure, javaLoad?.closure ?? [])
+      : exactComparedDocuments(js.documentModels, comparisons)) &&
     jsLoad?.closure?.length === comparisons.length &&
     javaLoad?.closure?.length === comparisons.length &&
     comparisons.length > 1 &&
@@ -862,7 +867,7 @@ function comparableLoadWork(definition, js, native) {
     native.networkAttempts === 0 &&
     native.javaLoad?.ontology?.unparsedRdf?.length === 0 &&
     js.networkRequests?.length === 0 &&
-    equivalentLoadClosure(js, native)
+    equivalentLoadClosure(definition, js, native)
   );
 }
 

@@ -371,13 +371,58 @@ export function matchesOntologyClosure(actual, expected) {
   );
 }
 
+// Aliases are alternatives. A cycle can resolve back to the loaded root
+// without asking either mapper for it.
+export function mappedLoadDocuments({ input, imports }) {
+  return new Set([input.documentIRI, ...imports.map((pin) => pin.documentIRI)]);
+}
+
+function coversMappings(definition, requests) {
+  const aliases = new Map(
+    definition.imports.map(({ ontologyIRI, documentIRI }) => [
+      ontologyIRI,
+      documentIRI,
+    ]),
+  );
+  const required = mappedLoadDocuments(definition);
+  required.delete(definition.input.documentIRI);
+  for (const [alias, document] of requests) {
+    if (!document || aliases.get(alias) !== document) return false;
+    required.delete(document);
+  }
+  return required.size === 0;
+}
+
 /** Mapper calls and membership in the resulting ontology are separate observations. */
 export function matchesComparisonImportClosure(definition, js, native) {
   const { imports, requiredImportClosure } = definition;
-  const requests = comparisonImportRequests(imports, js, native);
+  if (definition.compareMappedModels && definition.importPolicy === "mapped") {
+    const root = requiredImportClosure[0];
+    if (
+      !Array.isArray(js.importRequests) ||
+      !coversMappings(
+        definition,
+        js.importRequests.map(({ ontologyIRI, documentIRI }) => [
+          ontologyIRI,
+          documentIRI,
+        ]),
+      ) ||
+      !coversMappings(
+        definition,
+        Object.entries(native.importRequests ?? {}),
+      ) ||
+      ![js.load, native.javaLoad?.ontology].every(
+        (load) =>
+          load?.identity &&
+          comparisonIdentity(load.identity) === comparisonIdentity(root),
+      )
+    )
+      return false;
+  } else {
+    const requests = comparisonImportRequests(imports, js, native);
+    if (!requests.javascript || !requests.java) return false;
+  }
   return (
-    requests.javascript &&
-    requests.java &&
     matchesOntologyClosure(js.load?.closure, requiredImportClosure) &&
     matchesOntologyClosure(
       native.javaLoad?.ontology?.closure,

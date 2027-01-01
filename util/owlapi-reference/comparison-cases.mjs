@@ -210,6 +210,16 @@ function importedDocuments(
   );
 }
 
+function rootFirstClosure(input) {
+  const members = structuredClone(input.verification.expectedClosure);
+  const root = comparisonIdentity(declaredIdentity(input));
+  const index = members.findIndex(
+    (member) => comparisonIdentity(member) === root,
+  );
+  members.unshift(...members.splice(index, 1));
+  return members;
+}
+
 export { documentIdentity };
 
 const importIdentities = (imports) =>
@@ -735,6 +745,16 @@ function selectCases(request, catalogue = comparisonCatalogue, measurement) {
             };
           }
         }
+        // Reopened blocks retain the hashed definition, not the catalogue.
+        // Admission compared the declared set without relying on its order.
+        const measuredClosure =
+          measurement &&
+          policy === "mapped" &&
+          scenario === "direct-load" &&
+          !expectedLoadRefusals &&
+          verification?.expectedClosure
+            ? rootFirstClosure(input)
+            : undefined;
         const requiredImportClosure = expansion
           ? structuredClone(
               expansion.expectedClosure ??
@@ -747,7 +767,7 @@ function selectCases(request, catalogue = comparisonCatalogue, measurement) {
             ? structuredClone(upstreamControl.closure)
             : exactMappedIfcowlInputs && !strictFirst && !expectedLoadRefusals
               ? ifcowlImportClosure("mapped")
-              : undefined;
+              : measuredClosure;
         const expectedScopedRules = scopedRuleExpectation(
           input,
           scenario,
@@ -757,7 +777,8 @@ function selectCases(request, catalogue = comparisonCatalogue, measurement) {
         const definition = {
           schemaVersion: 1,
           scenario,
-          ...(scenario === "direct-load" && verification?.compareMappedModels
+          ...(scenario === "direct-load" &&
+          (verification?.compareMappedModels || measuredClosure?.length > 1)
             ? { compareMappedModels: true }
             : {}),
           ...(expectedScopedRules ? { expectedScopedRules } : {}),
