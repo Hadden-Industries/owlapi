@@ -294,9 +294,10 @@ export async function measureComparisonWorker(
     throw error;
   }
   // Keep the PID private. The caller reads any receipt after its window ends.
-  if (stream ? needsStreamJvm(result) : javaLoadReceipt(result))
+  const sample = { ...result, checkpoints };
+  if (stream ? needsStreamJvm(sample) : javaLoadReceipt(result))
     worker.onWorkerClose?.(child.pid);
-  return { ...result, checkpoints };
+  return sample;
 }
 
 /** Compute process-footprint medians from paired OS checkpoints in each cold trial. */

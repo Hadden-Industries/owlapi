@@ -1102,6 +1102,40 @@ test("native cap sampler replacements after two extra attempts", async () => {
   expect(replay.workers[2]).toMatchObject({ status: "lost", outside: null });
 });
 
+test("native memory refusal requires JVM settings only for a normal return", async () => {
+  const { header, admission, sample, selected } = await nativeExample(
+    "process.peak-working-set",
+  );
+  const file = await createRun(directory, header);
+  await file.append(admission);
+  Object.assign(sample.levels[0], {
+    kind: "sample",
+    status: "failed",
+    phase: "public-load",
+    category: "UnparsableOntologyException",
+  });
+  const jvm = { ...observedJvm, initialHeapBytes: 512 * 1024 ** 2 };
+  const row = nativeWorker(header.run, selected, { ...sample, jvm });
+  await expect(
+    file.append(nativeWorker(header.run, selected, sample)),
+  ).rejects.toThrow(/worker JVM/);
+  await expect(
+    file.append({ ...row, reason: "process", status: "crashed" }),
+  ).rejects.toThrow(/worker JVM/);
+  await expect(file.append({ ...row, peak: [2048] })).rejects.toThrow(
+    /native load prefix/,
+  );
+  await file.append(row);
+  await file.append(programPoll);
+  const saved = await readRun(await file.seal());
+  expect(saved.workers[0]).toMatchObject({
+    status: "refused",
+    observations: [],
+    peak: [2048, 3072],
+    jvm,
+  });
+});
+
 test("native save both clocks for manager refusal", async () => {
   const { header, admission, sample, selected } = await nativeExample();
   const file = await createRun(directory, header);

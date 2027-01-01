@@ -494,12 +494,12 @@ export function checkBatchMemorySize(plan, definition, memory) {
     throw Error("Invalid API memory roster or size");
 }
 
-// Only a clean native return owns a receipt. A killed worker can leave
-// the same timing prefix but carries a controller reason.
+// checkNativeRow validates the metric-specific clocks and peaks separately.
+// A controller refusal or an interrupted prefix cannot claim a clean return.
 export function needsNativeJvm(row) {
   return (
-    row.status === "loaded" ||
-    (row.status === "refused" && !row.reason && row.refusalLoad !== undefined)
+    !row.reason &&
+    (row.status === "loaded" || (row.status === "refused" && !!row.refusal))
   );
 }
 

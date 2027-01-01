@@ -1867,6 +1867,44 @@ test("standalone native load checks sparse private launches", async () => {
   ).toThrow(/jvmProof/);
   expect(result.records[0].plan.engine).toBe("java");
   expect(result.eligible).toBe(false);
+
+  plan.jvmProof = 1;
+  cases[0].metric = "process.peak-working-set";
+  const memory = {
+    ...refused,
+    ...dispatch(2),
+    observations: [],
+  };
+  delete memory.load;
+  delete memory.manager;
+  delete memory.refusalLoad;
+  const gap = { ...lost, ...dispatch(1) };
+  delete gap.load;
+  delete gap.manager;
+  const project = (worker, extras) =>
+    single(
+      plan,
+      seal(
+        header,
+        [
+          { ...admission, ...dispatch(0) },
+          gap,
+          programPoll,
+          worker,
+          { ...programPoll, n: 2 },
+        ],
+        1,
+      ),
+      extras,
+    );
+  expect(() => project(memory, [])).toThrow(/attachments/);
+  expect(() => project(memory, evidence(1))).toThrow(/attachments/);
+  expect(project(memory, evidence()).records[0].workers[1]).toMatchObject({
+    status: "refused",
+    jvm,
+  });
+  delete memory.jvm;
+  expect(() => project(memory, [])).toThrow(/worker JVM/);
 });
 
 test("an idle refusal keeps the launch interval without a measurement", async () => {

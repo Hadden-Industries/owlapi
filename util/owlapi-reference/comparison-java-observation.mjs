@@ -22,15 +22,24 @@ export function javaLoadReceipt(sample) {
     : "pin";
 }
 
-// Native streams wrap the terminal sample after any completed cold level.
-// Interrupted progress is not a terminal result, even if it contains clocks.
-export function needsStreamJvm(result) {
-  const last = result.levels?.at(-1);
+// Only a clean return from the validated stream owns a receipt. A memory
+// refusal ends at its first sample, after both OS observations, without clocks.
+export function needsStreamJvm({ status, reason, levels, checkpoints }) {
+  if (reason) return false;
+  if (status === "completed") return true;
+  const last = levels?.at(-1);
+  if (status !== "failed" || last?.status !== "failed") return false;
+  if (last.metric !== "process.peak-working-set")
+    return javaLoadReceipt(last) === "settings";
   return (
-    result.status === "completed" ||
-    (result.status === "failed" &&
-      last?.status === "failed" &&
-      javaLoadReceipt(last) === "settings")
+    last.protocol === "ontology-load/1" &&
+    last.kind === "sample" &&
+    last.networkAttempts === 0 &&
+    levels.length === 1 &&
+    last.attempt === 1 &&
+    checkpoints?.length === 2 &&
+    checkpoints[0].phase === "before" &&
+    checkpoints[1].phase === "after"
   );
 }
 

@@ -121,11 +121,11 @@ test("dry-run admits the ordered release without exposing private coordinates", 
   );
 }, 60_000);
 
-async function trial(rounds = "1") {
+async function trial(rounds = "1", metric = "both") {
   const scratch = join(directory, "trial");
   await mkdir(scratch);
   const { plan, cases, requests, subject } = await planNativeTrial(
-    { ...values(), rounds },
+    { ...values(), rounds, metric },
     scratch,
     directory,
   );
@@ -402,9 +402,16 @@ function retryFixture(fault) {
     prepare: (payload) => prepareNativeLoad({ ...payload, java: oracle }),
   }));
   measure.mockImplementation(
-    async ({ path, onWorkerClose }, { caseId, executionId, sampleId }) => {
+    async (
+      { path, onWorkerClose },
+      { caseId, executionId, sampleId },
+      mode,
+      timeout,
+      stream,
+    ) => {
       const {
         performance: { metric },
+        imports,
       } = JSON.parse(await readFile(path, "utf8"));
       attempts.push(sampleId);
       if (!fault && attempts.length === 1)
@@ -452,6 +459,40 @@ function retryFixture(fault) {
         2048,
         512,
       );
+      if (metric === "process.peak-working-set") {
+        const ids = { caseId, executionId, sampleId };
+        for (const [index, point] of checkpoints.entries())
+          stream.accept(
+            { ...ids, ...point, heapUsedBytes: 1, kind: "checkpoint" },
+            index,
+          );
+        const terminal = stream.accept(
+          {
+            ...ids,
+            kind: "sample",
+            protocol: first.protocol,
+            metric,
+            attempt: 1,
+            settings: expected.settings,
+            clock: first.clock,
+            clockSource: first.clockSource,
+            sourceTransport: {
+              root: "file-stream",
+              imports: imports.map(({ documentIRI }) => ({
+                documentIRI,
+                transport: "file-stream",
+              })),
+            },
+            networkAttempts: 0,
+            importRequests: {},
+            status: "failed",
+            phase: "public-load",
+            category: "UnparsableOntologyException",
+          },
+          2,
+        );
+        return { ...terminal, checkpoints };
+      }
       if (fault === "refusal")
         return {
           status: "failed",
@@ -484,29 +525,45 @@ function retryFixture(fault) {
   return { attempts, compile };
 }
 
-test("native timed refusal retains and reopens its own launch", async () => {
-  const { execute, request } = await trial();
-  const { compile } = retryFixture("refusal");
-  const result = await readRun(await execute(compile));
-  const [worker] = result.workers;
-  expect(worker).toMatchObject({
-    status: "refused",
-    load: [13],
-    refusalLoad: 4,
-    jvm: { collector: "G1" },
-  });
-  const path = join(directory, request.run + ".java-");
-  const launch = JSON.parse(await readFile(path + "launch", "utf8"));
-  const pin = JSON.parse(await readFile(path + "1.pin", "utf8"));
-  expect(pin).toMatchObject({ pid: 918273, sampleId: worker.sampleId });
-  expect(launch.javaSha256).toBe(comparisonIdentity([pin]));
-  const { reopenBatchJava } = await import("./batch-java.mjs");
-  const reopen = () =>
-    reopenBatchJava(directory, result, { jdk, javaVmName }, launch.javaSha256);
-  await reopen();
-  await writeFile(path + "1.918273.jvm.json", "{}");
-  await expect(reopen()).rejects.toThrow(/Invalid comparison JVM/);
-}, 60_000);
+test.each(["both", "process.peak-working-set"])(
+  "native %s refusal retains and reopens its own launch",
+  async (metric) => {
+    if (metric === "process.peak-working-set") modelJsonBoundary();
+    const { execute, request } = await trial("1", metric);
+    const { compile } = retryFixture("refusal");
+    const result = await readRun(await execute(compile));
+    const [worker] = result.workers;
+    expect(worker).toMatchObject({
+      status: "refused",
+      peak: [1024, 1025],
+      jvm: { collector: "G1" },
+    });
+    if (metric === "both")
+      expect(worker).toMatchObject({ load: [13], refusalLoad: 4 });
+    else {
+      expect(worker.refusal.phase).toBe("public-load");
+      for (const key of ["load", "manager", "refusalLoad", "refusalManager"])
+        expect(worker).not.toHaveProperty(key);
+    }
+    const path = join(directory, request.run + ".java-");
+    const launch = JSON.parse(await readFile(path + "launch", "utf8"));
+    const pin = JSON.parse(await readFile(path + "1.pin", "utf8"));
+    expect(pin).toMatchObject({ pid: 918273, sampleId: worker.sampleId });
+    expect(launch.javaSha256).toBe(comparisonIdentity([pin]));
+    const { reopenBatchJava } = await import("./batch-java.mjs");
+    const reopen = () =>
+      reopenBatchJava(
+        directory,
+        result,
+        { jdk, javaVmName },
+        launch.javaSha256,
+      );
+    await reopen();
+    await writeFile(path + "1.918273.jvm.json", "{}");
+    await expect(reopen()).rejects.toThrow(/Invalid comparison JVM/);
+  },
+  60_000,
+);
 
 test("one compilation, distinct attempts and retained progress after retry", async () => {
   const { execute, request } = await trial("2");
@@ -593,11 +650,15 @@ test.each([
 
 const windows = process.platform === "win32" ? test : test.skip;
 
-function controlledJob(fault) {
+function modelJsonBoundary() {
   // Model the JSON boundary without launching a Job, compiler or worker.
   jest
     .spyOn(globalThis, "structuredClone")
     .mockImplementation((value) => JSON.parse(JSON.stringify(value)));
+}
+
+function controlledJob(fault) {
+  modelJsonBoundary();
   const { compile } = retryFixture();
   dispatch.mockImplementation(async (payload) => {
     const { grant, ...request } = JSON.parse(JSON.stringify(payload));

@@ -146,6 +146,64 @@ test("native stream hands off a timed terminal refusal only on clean exit", asyn
   expect(seen).toEqual([Number(await readFile(path, "utf8"))]);
 }, 30000);
 
+test("memory refusal hands off only after both OS checkpoints and a clean exit", async () => {
+  const seen = [];
+  const terminal = {
+    ...identity,
+    kind: "sample",
+    status: "failed",
+    metric: "process.peak-working-set",
+    protocol: "ontology-load/1",
+    attempt: 1,
+    phase: "public-load",
+    category: "UnparsableOntologyException",
+    networkAttempts: 0,
+  };
+  const run = (code, phases) => {
+    const script = `
+      const phases = ${JSON.stringify(phases)};
+      const send = () => {
+        if (phases.length) {
+          process.stdin.once("data", send);
+          console.log(JSON.stringify({
+            ...${JSON.stringify(identity)}, kind: "checkpoint", pid: process.pid,
+            phase: phases.shift(), heapUsedBytes: 2, heapTotalBytes: 3
+          }));
+        } else {
+          require("node:fs").writeFileSync(process.argv[1], String(process.pid));
+          console.log(JSON.stringify(${JSON.stringify(terminal)}));
+          process.exitCode = ${code};
+        }
+      };
+      send();
+    `;
+    return measureComparisonWorker(
+      {
+        file: process.execPath,
+        args: ["-e", script, path],
+        onWorkerClose: (pid) => seen.push(pid),
+      },
+      identity,
+      "cold",
+      15000,
+      {
+        accept: (message) =>
+          message.kind === "sample"
+            ? { status: "failed", levels: [message] }
+            : undefined,
+      },
+    );
+  };
+  const phases = ["before", "after"];
+  await run(0, ["before"]);
+  await expect(run(1, phases)).rejects.toThrow(/incomplete/);
+  expect(seen).toEqual([]);
+  const result = await run(0, phases);
+  expect(result.checkpoints.map((point) => point.phase)).toEqual(phases);
+  expect(result.levels).toEqual([terminal]);
+  expect(seen).toEqual([Number(await readFile(path, "utf8"))]);
+}, 60000);
+
 test("no PID for untimed failures, nonzero exits or incomplete checkpoints", async () => {
   const seen = [];
   const save = (pid) => seen.push(pid);
