@@ -942,8 +942,11 @@ test.each(["archive", "npm"])(
             );
           }
           return {
-            ...options,
-            cacheDirectory: join(scratch, "cache"),
+            ...(await campaign.campaignEnvironment(
+              { ...request, action: "list" },
+              options,
+              repository,
+            )),
             campaignBinding: identity.reportCampaign,
           };
         },
@@ -965,15 +968,33 @@ test.each(["archive", "npm"])(
     }));
     const { runComparison } =
       await import("../owlapi-reference/compare-java-js.mjs");
-    for (const [name, options] of [
+    const cacheDirectory = join(scratch, "explicit-cache");
+    const grouped = { action: "run", suite: "api-benchmarks" };
+    await expect(
+      runComparison(grouped, {
+        outputDirectory: join(scratch, "rejected"),
+        cacheDirectory,
+        privateCache: scratch,
+      }),
+    ).rejects.toThrow("Unsupported benchmark option privateCache");
+    for (const [name, options, expectedMaven = scratch] of [
       ["standalone", null],
-      ["frozen", {}],
-      ["original", {}],
+      ["frozen", { cacheDirectory }],
+      ["original", {}, join(scratch, "cache", "maven")],
       [
         "numeric",
-        { memoryBudgetMiB: 4096, nodeHeapMiB: 2048, javaHeapMiB: 2048 },
+        {
+          cacheDirectory,
+          memoryBudgetMiB: 4096,
+          nodeHeapMiB: 2048,
+          javaHeapMiB: 2048,
+        },
+        join(cacheDirectory, "maven"),
       ],
-      ["named", { envelopeName: "standard" }],
+      [
+        "named",
+        { envelopeName: "standard", cacheDirectory, mavenDirectory: scratch },
+      ],
       ["changed", {}],
     ]) {
       const comparison = !!options;
@@ -985,8 +1006,7 @@ test.each(["archive", "npm"])(
       stages.length = cold.length = 0;
       changeJob = name === "changed";
       const request = {
-        action: "run",
-        suite: "api-benchmarks",
+        ...grouped,
         input: [second],
       };
       const environment = {
@@ -1006,7 +1026,9 @@ test.each(["archive", "npm"])(
         }),
         ...options,
         ...(!frozen && { javaHome: scratch }),
-        ...(!frozen && name !== "original" && { mavenDirectory: scratch }),
+        ...(["standalone", "changed"].includes(name) && {
+          mavenDirectory: scratch,
+        }),
       };
       const pending = comparison
         ? runComparison(request, environment)
@@ -1032,9 +1054,7 @@ test.each(["archive", "npm"])(
         expect(reference).not.toHaveBeenCalled();
         continue;
       }
-      expect(reference.mock.calls[0][0].mavenDirectory).toBe(
-        name === "original" ? join(scratch, "cache", "maven") : scratch,
-      );
+      expect(reference.mock.calls[0][0].mavenDirectory).toBe(expectedMaven);
       expect(stages).toEqual([
         "witness",
         "java",

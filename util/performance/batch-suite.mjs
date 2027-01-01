@@ -119,6 +119,7 @@ async function runComparisonSuite(request, environment, owner) {
         "benchmarkMode",
         "javaBaselinePath",
         "javaHome",
+        "cacheDirectory",
         "mavenDirectory",
         "benchmarkParameters",
         "performanceProtocol",
