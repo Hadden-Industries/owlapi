@@ -388,20 +388,21 @@ function javaMethods(file, text, resolve, callers, work) {
   // in a sibling diagnostic must not turn a semantic load into a sample.
   const scopes = [{ events: [] }];
   const methods = [];
+  // A foreign variable can shadow a project class. Retain the binding
+  // even when its declared type has no project source.
+  function bind(type, name) {
+    const scope = scopes.at(-1);
+    scope.locals ??= new Map();
+    scope.locals.set(name, resolve(type));
+  }
   // Group overloads by source and method. A foreign receiver such as
   // System.in.read must not resolve to the current class's read helper.
-  for (const [token, method, call, type, local] of code.matchAll(
-    /\b(?:static\s+)?[\w<>[\].,]+\s+(\w+)\s*\([^(){};]*\)\s*(?:throws\s+[\w.,\s]+)?\{|[{}]|((?:\.\s*)?\b\w+(?:\s*\.\s*\w+)*)\s*\(|\b(\w+)\s+(\w+)\s*(?=[=;])/gu,
+  for (const [token, method, parameters, call, type, local] of code.matchAll(
+    /\b(?:static\s+)?[\w<>[\].,]+\s+(\w+)\s*\(([^(){};]*)\)\s*(?:throws\s+[\w.,\s]+)?\{|[{}]|((?:\.\s*)?\b\w+(?:\s*\.\s*\w+)*)\s*\(|\b(\w+)\s+(\w+)\s*(?=[=;])/gu,
   )) {
     if (local) {
-      // Only bind explicit project types in the declaring block. Reuse
-      // the same method graph for instance and class-qualified calls.
-      const target = resolve(type);
-      if (target && scopes.some((scope) => scope.method)) {
-        const scope = scopes.at(-1);
-        scope.locals ??= new Map();
-        scope.locals.set(local, target);
-      }
+      if (type !== "return" && scopes.some((scope) => scope.method))
+        bind(type, local);
     } else if (call) {
       const parts = call.replace(/\s/gu, "").split(".");
       const name = parts.pop();
@@ -423,13 +424,21 @@ function javaMethods(file, text, resolve, callers, work) {
         const target =
           !parts.length || receiver === "this"
             ? file
-            : (binding && binding.locals.get(receiver)) || resolve(receiver);
+            : binding
+              ? binding.locals.get(receiver)
+              : resolve(receiver);
         if (!target) continue;
         event = target + "#" + name;
       }
       scopes.at(-1).events.push(event);
-    } else if (token.endsWith("{")) scopes.push({ method, events: [] });
-    else if (scopes.length > 1) {
+    } else if (token.endsWith("{")) {
+      scopes.push({ method, events: [] });
+      if (parameters)
+        for (const [, declared, name] of parameters.matchAll(
+          /\b(\w+)\s+(\w+)\s*(?=,|$)/gu,
+        ))
+          bind(declared, name);
+    } else if (scopes.length > 1) {
       const scope = scopes.pop();
       if (
         scope.method &&

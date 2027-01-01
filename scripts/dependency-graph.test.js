@@ -1442,6 +1442,32 @@ describe("native dependency graph contract", () => {
         expect(check).toThrow("Independent measurement clock: " + file);
       else expect(check).not.toThrow();
     }
+    const withParameter = (body, declaration) =>
+      body.replace("input) throws", "input, " + declaration + ") throws");
+    const sibling = withParameter(
+      semantic.replace(instance, ""),
+      "ComparisonMemoryCheckpoint helper",
+    );
+    for (const [parameter, call, measured] of [
+      ["ComparisonMemoryCheckpoint helper", viaInstance, true],
+      [
+        "final ComparisonMemoryCheckpoint checkpoint",
+        "if (input != null) { checkpoint.read(manager, input); }",
+        true,
+      ],
+      ["java.io.InputStream helper", "helper.read();", false],
+      [
+        "java.io.InputStream ComparisonMemoryCheckpoint",
+        "ComparisonMemoryCheckpoint.read();",
+        false,
+      ],
+    ]) {
+      const trial = withParameter(timedTrial(call), parameter);
+      tree.set(file, source.replace(/\}\s*$/u, sibling + trial + " }"));
+      if (measured)
+        expect(check).toThrow("Independent measurement clock: " + file);
+      else expect(check).not.toThrow();
+    }
     tree.set(memory, original);
     tree.set(file, source.replace("void sampleLoad(", "void renamed("));
     expect(check).toThrow("Independent measurement clock: " + file);
@@ -1491,7 +1517,7 @@ describe("native dependency graph contract", () => {
     }
   });
 
-  test("catalogue aliases can coincide with real parser, transport and protocol selections", () => {
+  test("catalogue aliases can coincide with real parser and transport selections", () => {
     const catalogue = "util/owlapi-reference/comparison-fixtures.json";
     const read = (file) =>
       readFileSync(path.join(REPOSITORY_ROOT, file), "utf8");
