@@ -339,6 +339,13 @@ function assertPilotDecision(pilot, originalPlan) {
     throw Error("Invalid balanced pilot iteration window");
 }
 
+// Every balanced launch has one case. Reserve its ordinary clocks alongside
+// the actual selected dimensions before expanding the nested A/B roster.
+function admittedBalancedPlan(protocol, sourceTiming, dimensions) {
+  checkBlockSize(1, protocol, sourceTiming, dimensions);
+  return balancedLoadPlan(dimensions);
+}
+
 /** Resolve the same retained proof in the controller, launcher and guarded worker. */
 export async function resolveBalancedSchedule(environment, entry, replayPilot) {
   if (environment.blockPilot !== undefined && !environment.pilotAttempt)
@@ -357,17 +364,11 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
   const blocks = environment.balancedBlocks ?? balancedPilotDesign.blocks;
   const processes = phase === "pilot" ? balancedPilotDesign.processes : 1;
   const protocol = measurementProtocol(environment);
-  checkBlockSize(
-    1,
-    protocol,
-    environment.sourceTiming,
-    environment.pilotAttempt ? undefined : { ...protocol, blocks, processes },
-  );
   if (!environment.pilotAttempt)
     return {
       balanced: {
         transport,
-        plan: balancedLoadPlan({
+        plan: admittedBalancedPlan(protocol, environment.sourceTiming, {
           kind,
           metric,
           maxBlocks,
@@ -383,6 +384,7 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
         }),
       },
     };
+  checkBlockSize(1, protocol, environment.sourceTiming);
   if (!environment.blockPilot)
     throw Error(
       "Missing sealed pilot completion. Supply --block-pilot with --pilot-attempt. For historical evidence use the pinned producing revision.",
@@ -439,7 +441,11 @@ export async function resolveBalancedSchedule(environment, entry, replayPilot) {
     ) ||
     !isDeepStrictEqual(attempt.protocols.balanced, {
       transport,
-      plan: balancedLoadPlan(originalPlan),
+      plan: admittedBalancedPlan(
+        protocol,
+        environment.sourceTiming,
+        originalPlan,
+      ),
     })
   )
     throw Error("Invalid balanced pilot launch");
@@ -543,17 +549,21 @@ export function balancedConfirmation(
           measurement.status === "timing-review" &&
           Boolean(attempt.protocols.reportCampaign.host?.cohort),
       },
-      plan: balancedLoadPlan({
-        kind,
-        metric,
-        maxBlocks,
-        delta,
-        mode: "confirmation",
-        blocks: pilot.blocks,
-        processes: pilot.processes,
-        warmups: pilot.warmups,
-        repetitions: pilot.repetitions,
-      }),
+      plan: admittedBalancedPlan(
+        attempt.protocols.performance,
+        attempt.protocols.sourceThroughLoad,
+        {
+          kind,
+          metric,
+          maxBlocks,
+          delta,
+          mode: "confirmation",
+          blocks: pilot.blocks,
+          processes: pilot.processes,
+          warmups: pilot.warmups,
+          repetitions: pilot.repetitions,
+        },
+      ),
     },
   };
 }
