@@ -26,6 +26,8 @@ const javaProcess = jest.fn();
 const jfrCases = [
   "original",
   "replace-jfr",
+  "replace-jvm",
+  "remove-jvm",
   "unexpected-xms",
   "stale-execution",
 ];
@@ -178,6 +180,19 @@ jest.unstable_mockModule("../owlapi-reference/comparison-job.mjs", () => ({
     });
     if (fault === "replace-jfr")
       writeFileSync(join(root, run + ".profile", "profile.jfr"), "other");
+    if (fault === "replace-jvm" || fault === "remove-jvm") {
+      const file = join(
+        root,
+        run + ".profile",
+        "profile-request.json.1234.jvm.json",
+      );
+      if (fault === "remove-jvm") rmSync(file);
+      else {
+        const receipt = JSON.parse(readFileSync(file));
+        receipt.initialHeapBytes *= 2;
+        writeFileSync(file, JSON.stringify(receipt));
+      }
+    }
     if (fault === "substitution")
       writeFileSync(join(root, run + ".profile", "report.json"), "{}");
     if (fault === "binding")
@@ -806,9 +821,11 @@ windows.each(jfrCases)(
     });
     if (mode !== "original") {
       await expect(result).rejects.toThrow(
-        mode === "replace-jfr"
-          ? "Private trace mismatch"
-          : "Invalid comparison JVM observation",
+        mode === "remove-jvm"
+          ? "Missing or invalid private JVM evidence"
+          : mode.startsWith("replace-")
+            ? "Private trace mismatch"
+            : "Invalid comparison JVM observation",
       );
       expect(readdirSync(root)).toContain(run + ".partial.jsonl");
       expect(readdirSync(root)).not.toContain(run + ".jsonl");
@@ -893,6 +910,32 @@ windows.each(jfrCases)(
     expect(JSON.stringify(view)).not.toContain("profile-request.json");
     expect(view.attribution.jvm).not.toHaveProperty("pid");
     expect(view.attribution.jvm).not.toHaveProperty("options");
+    const native = join(folder, "profile-request.json.1234.jvm.json");
+    const original = readFileSync(native);
+    const launch = join(folder, "jvm-launch.json");
+    const saved = readFileSync(launch);
+    expect(JSON.parse(saved)).toEqual({
+      jdk,
+      javaVmName,
+      pin: { ...captured, pid: 1234, sha256: sha256(original) },
+    });
+    expect(JSON.stringify(record)).not.toMatch(
+      /"pid"|profile-request|jvm-launch/u,
+    );
+    for (const [file, bytes] of [
+      [native, original],
+      [launch, saved],
+    ]) {
+      rmSync(file);
+      await expect(reopenProfile(root, record)).rejects.toThrow(
+        "Missing or invalid private JVM evidence",
+      );
+      writeFileSync(file, Buffer.concat([bytes, Buffer.from(" ")]));
+      await expect(
+        performanceCommand(["profile", "--directory", root, "--read", run]),
+      ).rejects.toThrow("Private trace mismatch");
+      writeFileSync(file, bytes);
+    }
     report.jvm.initialHeapBytes *= 2;
     writeFileSync(join(folder, "report.json"), JSON.stringify(report));
     await expect(

@@ -540,9 +540,22 @@ test("profile manifest binds every private original without copying its contents
     windowsMs: [12, 13],
     gcPauseMs: 1,
   };
-  function bind(reportBytes) {
+  const [subject] = header.plan.packages;
+  subject.jdkSha256 = receipt.binding.jdkSha256 = comparisonIdentity(
+    privateVm.jdk,
+  );
+  header.run.subject = receipt.binding.subject = comparisonIdentity(subject);
+  const identity = {
+    caseId: receipt.binding.program,
+    executionId: comparisonIdentity(receipt.binding),
+    sampleId: "profile",
+  };
+  const native = nativeJava(identity, 4321);
+  function bind(reportBytes, { bytes: jvm, pin } = native) {
     const extras = [
       [run.run, "jfr", Buffer.from("C:/private/jfr"), producer],
+      [run.run, "jvm", jvm, producer],
+      [run.run, "jvm-launch", json({ ...privateVm, pin }), producer],
       [run.run, "report", reportBytes, producer],
     ];
     const parts = extras.map(([, role, bytes]) => ({
@@ -587,10 +600,25 @@ test("profile manifest binds every private original without copying its contents
   const prefix = seal(header, [partial], 1, "interrupted");
   expect(single(header.plan, prefix).eligible).toBe(false);
   expect(() => single(header.plan, prefix, extras)).toThrow(/attachments/);
+  expect(JSON.stringify(replay)).not.toMatch(/"pid"|Private VM/u);
+  for (const launch of [
+    { ...native, pin: { ...native.pin, sha256: digest("other") } },
+    nativeJava({ ...identity, executionId: digest("stale") }, 4321),
+    nativeJava(identity, 4321, { options: ["-Xmx2048m", "-Xms128m"] }),
+  ]) {
+    const changed = bind(json(report), launch);
+    expect(() => single(header.plan, changed.bytes, changed.extras)).toThrow(
+      /^Invalid private projection attachments$/,
+    );
+  }
   // Rebuild every digest, including the trace binding and clearance receipt.
   for (const original of [
     Buffer.from("C:/private/report"),
     json({ ...report, jvm: undefined }),
+    json({
+      ...report,
+      jvm: { ...effective, initialHeapBytes: effective.initialHeapBytes * 2 },
+    }),
     json({ ...report, baseline: { ...report.baseline, commit: tip } }),
     json({ ...report, baseline: undefined }),
     json({ ...report, baseline: { ...baseline, caseId: digest("other") } }),

@@ -1,3 +1,4 @@
+import { jdk, profileJvmFiles } from "../../test/comparison-jvm-fixture.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 import { jest } from "@jest/globals";
@@ -369,6 +370,9 @@ test("rehashed profiles must match the admitted revision, source and repetition 
   const baseline = { ...jfr.baseline, axioms: report.axioms };
   function rebind(subject, change) {
     const isJava = subject === native;
+    const bound = isJava
+      ? { ...binding, jdkSha256: comparisonIdentity(jdk), maxHeapMiB: 2048 }
+      : binding;
     const row = {
       ...(isJava ? java : definition),
       selectionSha256: comparisonIdentity({
@@ -379,16 +383,21 @@ test("rehashed profiles must match the admitted revision, source and repetition 
     const current = isJava ? jfr : report;
     const { trace, ...sealed } = profileObservation(
       row,
-      binding,
+      bound,
       encode(current),
     );
     const files = {
-      ...(isJava ? { jfr: Buffer.from("private JFR") } : originals),
+      ...(isJava
+        ? {
+            jfr: Buffer.from("private JFR"),
+            ...profileJvmFiles(bound, jfr.jvm),
+          }
+        : originals),
       report: encode({ ...current, ...change }),
     };
     const manifest = profileManifest(row.method, false, files);
-    const receipt = profileTrace(binding, sealed, trace.purpose, manifest);
-    const worker = { binding, phases: [{ ...sealed, trace: receipt }] };
+    const receipt = profileTrace(bound, sealed, trace.purpose, manifest);
+    const worker = { binding: bound, phases: [{ ...sealed, trace: receipt }] };
     verifyProfileFiles(worker, files);
     const record = {
       plan: { code, packages: [subject] },

@@ -166,6 +166,15 @@ export function validateJavaObservation(receipt, expected) {
   return receipt;
 }
 
+export function decodeJavaObservation(bytes, expected) {
+  requireObservation(Buffer.isBuffer(bytes) && bytes.length <= 4096);
+  const receipt = JSON.parse(bytes.toString("utf8"));
+  // The native writer emits a single compact object. Reject duplicate keys,
+  // lossy decoding, ambiguous numbers and trailing data.
+  requireObservation(bytes.equals(Buffer.from(JSON.stringify(receipt))));
+  return validateJavaObservation(receipt, expected);
+}
+
 export async function readJavaObservation(requestPath, expected) {
   requireObservation(positive(expected.pid));
   const path = `${requestPath}.${expected.pid}.jvm.json`;
@@ -182,12 +191,7 @@ export async function readJavaObservation(requestPath, expected) {
         stat.nlink === 1n &&
         stat.size === source.size,
     );
-    const bytes = await file.readFile();
-    const receipt = JSON.parse(bytes.toString("utf8"));
-    // The native writer emits a single compact object. Reject duplicate keys,
-    // lossy decoding, ambiguous numbers and trailing data.
-    requireObservation(bytes.equals(Buffer.from(JSON.stringify(receipt))));
-    return validateJavaObservation(receipt, expected);
+    return decodeJavaObservation(await file.readFile(), expected);
   } finally {
     await file.close();
   }

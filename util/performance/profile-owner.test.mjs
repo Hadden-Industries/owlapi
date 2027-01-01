@@ -15,7 +15,11 @@ import * as runtime from "./runtime-index.mjs";
 import { profileOptions, profileRequests } from "./profile-selection.mjs";
 import { planDigest, profileTrace } from "./records.mjs";
 import { canonicalJson } from "../../scripts/canonical-json.mjs";
-import { sha256 } from "../owlapi-reference/comparison-evidence.mjs";
+import { jdk, profileJvmFiles } from "../../test/comparison-jvm-fixture.mjs";
+import {
+  comparisonIdentity,
+  sha256,
+} from "../owlapi-reference/comparison-evidence.mjs";
 
 // Keep the real catalogue, profile options, load selection and schema. Supply
 // only synthetic installation and cache receipts. No package or worker runs.
@@ -187,10 +191,27 @@ test("reopen the exact private JFR after drain before publication", async () => 
     const folder = join(root, run.run + ".profile");
     mkdirSync(folder);
     const method = "jfr-method-trace";
-    const report = Buffer.from("{}");
+    const binding = {
+      run: run.run,
+      program: sha256("profile"),
+      jdkSha256: comparisonIdentity(jdk),
+      maxHeapMiB: 2048,
+    };
+    const settings = {
+      maxHeapBytes: 2048 * 1024 ** 2,
+      initialHeapBytes: 128 * 1024 ** 2,
+      collector: "G1",
+      regionBytes: 1024 ** 2,
+      disableExplicitGC: false,
+      explicitGCInvokesConcurrent: false,
+    };
+    const files = profileJvmFiles(binding, settings);
+    const report = Buffer.from(JSON.stringify({ jvm: settings }));
     const jfr = Buffer.from("sealed recording");
     const parts = [
       ["jfr", jfr],
+      ["jvm", files.jvm],
+      ["jvm-launch", files["jvm-launch"]],
       ["report", report],
     ].map(([role, data]) => ({
       role,
@@ -200,7 +221,6 @@ test("reopen the exact private JFR after drain before publication", async () => 
     const manifest = Buffer.from(
       canonicalJson({ format: "profile-trace/1", parts }),
     );
-    const binding = { run: run.run };
     const observation = { id: "load-profile", samples: [{ windowMs: 1 }] };
     const trace = profileTrace(binding, observation, method, manifest);
     const record = {
@@ -211,9 +231,25 @@ test("reopen the exact private JFR after drain before publication", async () => 
       ],
     };
     writeFileSync(join(folder, "report.json"), report);
+    writeFileSync(join(folder, "jvm-launch.json"), files["jvm-launch"]);
+    writeFileSync(
+      join(folder, "profile-request.json.1234.jvm.json"),
+      files.jvm,
+    );
     await expect(reopenProfile(root, record)).rejects.toThrow();
     writeFileSync(join(folder, "profile.jfr"), jfr);
     await reopenProfile(root, record);
+    writeFileSync(
+      join(folder, "profile-request.json.1234.jvm.json"),
+      Buffer.concat([files.jvm, Buffer.from(" ")]),
+    );
+    await expect(reopenProfile(root, record)).rejects.toThrow(
+      "Private trace mismatch",
+    );
+    writeFileSync(
+      join(folder, "profile-request.json.1234.jvm.json"),
+      files.jvm,
+    );
     writeFileSync(join(folder, "profile.jfr"), "another recording");
     await expect(reopenProfile(root, record)).rejects.toThrow();
   } finally {

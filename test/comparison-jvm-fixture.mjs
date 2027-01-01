@@ -1,9 +1,39 @@
 /** Stand-in for a direct, completed native worker. The real launcher and
  * reader must independently check the expected flags, PID and request. */
+import {
+  comparisonIdentity,
+  sha256,
+} from "../util/owlapi-reference/comparison-evidence.mjs";
 import { writeFile } from "node:fs/promises";
 
 export const jdk = { vendor: "Vendor", version: "21", runtime: "21+1" };
 export const javaVmName = "OpenJDK 64-Bit Server VM";
+
+// Independent compact launch and original for the diagnostic profile tests.
+export function profileJvmFiles(binding, settings) {
+  const identity = {
+    caseId: binding.program,
+    executionId: comparisonIdentity(binding),
+    sampleId: "profile",
+    pid: 1234,
+  };
+  const jvm = Buffer.from(
+    JSON.stringify({
+      ...identity,
+      ...jdk,
+      vmVersion: jdk.runtime,
+      javaVmName,
+      ...settings,
+      runtimeMaxBytes: settings.maxHeapBytes,
+      options: ["-Xmx2048m"],
+    }),
+  );
+  const pin = { ...identity, sha256: sha256(jvm) };
+  return {
+    jvm,
+    "jvm-launch": Buffer.from(JSON.stringify({ jdk, javaVmName, pin })),
+  };
+}
 
 export async function completeJvm(
   file,

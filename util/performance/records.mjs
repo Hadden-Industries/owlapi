@@ -79,7 +79,9 @@ import {
   recordedComparisonLimits,
   recordedLoadLimits,
 } from "../owlapi-reference/comparison-envelopes.mjs";
+import { pinnedJavaSettings } from "../owlapi-reference/comparison-java-handoff.mjs";
 import {
+  decodeJavaObservation,
   javaLoadReceipt,
   validateJavaSettings,
 } from "../owlapi-reference/comparison-java-observation.mjs";
@@ -958,7 +960,7 @@ function traceBinding(binding, observation, reference) {
 // their exact bytes by role, without copying binary evidence into JSONL.
 export function profileManifest(method, heap, files) {
   const names = ["report"];
-  if (method === "jfr-method-trace") names.push("jfr");
+  if (method === "jfr-method-trace") names.push("jfr", "jvm", "jvm-launch");
   if (method === "v8-stages") names.push("stages", "control");
   if (heap) names.push("heap");
   if (!jsonEquals(Object.keys(files).sort(), names.sort()))
@@ -977,6 +979,35 @@ export function profileManifest(method, heap, files) {
 export function verifyProfileFiles(worker, files, heap = false) {
   const method = worker.phases[0].trace.purpose;
   verifyProfileTrace(worker, profileManifest(method, heap, files));
+  if (method === "jfr-method-trace") verifyProfileJvm(worker.binding, files);
+}
+
+// Reconstruct the direct worker identity even for separately cleared projection
+// bytes. A newly hashed manifest cannot attest to the report's JVM settings.
+function verifyProfileJvm(binding, files) {
+  try {
+    const launch = files["jvm-launch"];
+    assert.ok(launch.length <= 4096);
+    const { jdk, javaVmName, pin } = JSON.parse(launch);
+    assert.ok(
+      launch.equals(Buffer.from(JSON.stringify({ jdk, javaVmName, pin }))),
+    );
+    assert.equal(comparisonIdentity(jdk), binding.jdkSha256);
+    const expected = {
+      caseId: binding.program,
+      executionId: comparisonIdentity(binding),
+      sampleId: "profile",
+      pid: pin.pid,
+      jdk,
+      javaVmName,
+      javaHeapMiB: binding.maxHeapMiB,
+    };
+    const receipt = decodeJavaObservation(files.jvm, expected);
+    const settings = pinnedJavaSettings(receipt, expected, pin);
+    assert.deepEqual(JSON.parse(files.report).jvm, settings);
+  } catch {
+    throw Error("Invalid private JVM evidence");
+  }
 }
 
 export function profileTrace(binding, observation, purpose, bytes) {

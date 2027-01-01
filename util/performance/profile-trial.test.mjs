@@ -1,3 +1,4 @@
+import { jdk, profileJvmFiles } from "../../test/comparison-jvm-fixture.mjs";
 import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -44,7 +45,7 @@ async function example(java = true, source = "webvowl-installed", ms = 10000) {
         lockSha256: sha256("lock"),
         orderedIdentity: sha256("ordered classpath"),
         jars: 64,
-        jdkSha256: sha256("jdk"),
+        jdkSha256: comparisonIdentity(jdk),
         maxHeapMiB: 2048,
       }
     : {
@@ -195,7 +196,10 @@ async function example(java = true, source = "webvowl-installed", ms = 10000) {
   const files = {
     report: Buffer.from(JSON.stringify(report) + "\n"),
     ...(java
-      ? { jfr: Buffer.from("private JFR") }
+      ? {
+          jfr: Buffer.from("private JFR"),
+          ...profileJvmFiles(binding, report.jvm),
+        }
       : { heap: Buffer.from("private heap") }),
   };
   const sample = { status: "completed", binding, files };
@@ -326,6 +330,15 @@ test("a derived count cannot be relabelled explicit at admission", async () => {
     reason: "consumption",
   });
   expect(events).not.toContain("retain");
+});
+
+test("reject a changed JVM receipt during live retention", async () => {
+  const { invoke, ports, sample } = await example();
+  ports.retain = () => ({
+    ...sample.files,
+    jvm: Buffer.concat([sample.files.jvm, Buffer.from(" ")]),
+  });
+  await expect(invoke()).rejects.toThrow("Private trace mismatch");
 });
 
 test("reject missing JFR without claiming an observation", async () => {

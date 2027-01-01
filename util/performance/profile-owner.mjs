@@ -480,11 +480,21 @@ async function bytes(path, limit) {
 
 async function originals(folder, { method, applicationSha256 }, binding) {
   const report = await bytes(join(folder, "report.json"), 8 * 1024 ** 2);
-  if (method === javaMethod)
-    return {
-      report,
-      jfr: await bytes(join(folder, "profile.jfr"), 128 * 1024 ** 2),
-    };
+  if (method === javaMethod) {
+    const jfr = await bytes(join(folder, "profile.jfr"), 128 * 1024 ** 2);
+    try {
+      const launch = await bytes(join(folder, "jvm-launch.json"), 4096);
+      const { pid } = JSON.parse(launch).pin;
+      assert.ok(Number.isSafeInteger(pid) && pid > 0);
+      const jvm = await bytes(
+        join(folder, "profile-request.json." + pid + ".jvm.json"),
+        4096,
+      );
+      return { report, jfr, jvm, "jvm-launch": launch };
+    } catch {
+      throw Error("Missing or invalid private JVM evidence");
+    }
+  }
   if (method !== "v8-stages") {
     const receipt = await bytes(join(folder, "report.json.binding"), 4096);
     assert.ok(
@@ -642,7 +652,7 @@ export async function runProtectedProfile(
     app &&
     (await prepareApplication(options, app, folder, binding, definition));
   async function launch() {
-    let reportBytes;
+    let reportBytes, launchBytes;
     if (app) {
       await open();
     } else {
@@ -720,7 +730,18 @@ export async function runProtectedProfile(
         report.comparisonMemory = environment.comparisonMemory;
         // The direct worker has closed and all JFR windows have ended.
         // Keep only authenticated, portable settings in the sealed report.
-        report.jvm = await observer.take();
+        report.jvm = await observer.take(async (pin) => {
+          launchBytes = Buffer.from(
+            JSON.stringify({
+              jdk: oracle.identity.jdk,
+              javaVmName: oracle.javaVmName,
+              pin,
+            }),
+          );
+          await writeFile(join(folder, "jvm-launch.json"), launchBytes, {
+            flag: "wx",
+          });
+        });
       } else assert.equal(report.control.sourceTransport, req.sourceTransport);
       reportBytes = Buffer.from(JSON.stringify(report));
       await writeFile(join(folder, "report.json"), reportBytes, {
@@ -728,7 +749,10 @@ export async function runProtectedProfile(
       });
     }
     const files = await originals(folder, definition, binding);
-    if (java) assert.ok(files.report.equals(reportBytes), "Changed JFR report");
+    if (java) {
+      assert.ok(files.report.equals(reportBytes), "Changed JFR report");
+      assert.ok(files["jvm-launch"].equals(launchBytes), "Changed JFR launch");
+    }
     return { status: "completed", binding, files };
   }
   return runProfileTrial({ plan, cases, directory, run }, host, {

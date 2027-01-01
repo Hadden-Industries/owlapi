@@ -24,6 +24,11 @@ export async function readPinnedJavaSettings(requestPath, expected, pin) {
     ...expected,
     pid: pin.pid,
   });
+  return pinnedJavaSettings(receipt, expected, pin);
+}
+
+// Both the file reader and private trace replay supply a validated receipt.
+export function pinnedJavaSettings(receipt, expected, pin) {
   if (!isDeepStrictEqual(privatePin(receipt), pin))
     throw Error("Changed private JVM observation");
   return observedJavaSettings(receipt, expected);
