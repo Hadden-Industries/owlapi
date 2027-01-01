@@ -1491,11 +1491,13 @@ describe("native dependency graph contract", () => {
     }
   });
 
-  test("catalogue aliases can coincide with real parser and transport selections", () => {
+  test("catalogue aliases can coincide with real parser, transport and protocol selections", () => {
     const catalogue = "util/owlapi-reference/comparison-fixtures.json";
     const read = (file) =>
       readFileSync(path.join(REPOSITORY_ROOT, file), "utf8");
     const data = JSON.parse(read(catalogue));
+    const foaf = data.fixtures.find(({ id }) => id === "foaf");
+    (foaf.aliases ??= []).push("api-benchmarks");
     (data.fixtures[0].aliases ??= []).push(
       "root",
       "subpaths",
@@ -1551,6 +1553,28 @@ describe("native dependency graph contract", () => {
       tree.set(file, read(file));
     }
     const changes = new Map([
+      [
+        "util/owlapi-reference/run-comparison-js.mjs",
+        [
+          'request.scenario === "api-benchmarks"',
+          'request.id === "api-benchmarks"',
+        ],
+      ],
+      [
+        "util/owlapi-reference/compare-java-js.mjs",
+        [
+          'request.suite !== "api-benchmarks"',
+          '({ suite: request.aliases[0] }).suite !== "api-benchmarks"',
+        ],
+      ],
+      [
+        "util/owlapi-reference/comparison-envelopes.mjs",
+        [
+          "resolveComparisonMemory(request, environment, inputs);",
+          "resolveComparisonMemory({ scenario: row.id }, environment, inputs);",
+          'request.scenario === "api-benchmarks"',
+        ],
+      ],
       [
         "util/owlapi-reference/comparison-cases.mjs",
         ['all.get(id)?.role === "root"', 'all.get(id)?.id === "root"'],
@@ -1859,6 +1883,7 @@ describe("native dependency graph contract", () => {
                   "rdfxml",
                   "string",
                   "object",
+                  "api-benchmarks",
                 ],
               },
               { id: "pistoia-idmp" },
@@ -1867,6 +1892,14 @@ describe("native dependency graph contract", () => {
         );
         expect((await checkPerformance(root)).errors).toEqual([]);
         for (const [mutation, reason] of [
+          [
+            'function select(request) {return request.scenario === "api-benchmarks";} function via(x) {select({input:x,scenario:x});} via(row.id);',
+            "Ontology identity branch",
+          ],
+          [
+            'function run(opaque) {if (opaque.scenario === "api-benchmarks") load(opaque);}',
+            "Ontology identity branch",
+          ],
           [
             'const tag = row.id; const renamed = tag; switch (renamed) { case "string": break; }',
             "Ontology identity branch",

@@ -583,7 +583,7 @@ function capability(value, definition, seen = new Set()) {
 // A protocol argument can share a literal with an alias. Trace fixture fields
 // through lexical bindings and positional calls, including callers visited
 // after their callee. Keep only scalar keys across files, never syntax trees.
-function fixtureFlow(scopeKey) {
+function fixtureFlow(scopeKey, inRole) {
   const edges = new Map();
   const predicates = [];
   const loaders = new Set();
@@ -660,12 +660,58 @@ function fixtureFlow(scopeKey) {
     );
   }
 
-  function origins(source, value, definition, seen = new Set()) {
+  const protocolField = (field) => field === "suite" || field === "scenario";
+
+  // The worker entry points decode a request before dispatch. Recognize
+  // their lexical bindings, never a variable merely named "request".
+  function decodedRequest(source, value, definition, imported) {
+    if (value?.type !== "Identifier") return false;
+    const binding = definition(value);
+    if (binding?.parent?.kind !== "const") return false;
+    const init = binding.node.init;
+    if (inRole(source, "legacy-controller")) {
+      const field = binding.name.parent;
+      const call = init?.argument;
+      return (
+        field.type === "Property" &&
+        !field.computed &&
+        field.key.name === "request" &&
+        init?.type === "AwaitExpression" &&
+        call.type === "CallExpression" &&
+        call.callee.name === "readJson" &&
+        definition(call.callee)?.node.parent?.parent?.type === "Program" &&
+        definition(call.arguments[0])?.name ===
+          enclosingFunction(value).params?.[1]
+      );
+    }
+    if (
+      !inRole(source, "legacy-js") ||
+      binding.node.id !== binding.name ||
+      init?.type !== "CallExpression" ||
+      init.callee.object?.name !== "JSON" ||
+      definition(init.callee.object) ||
+      property(init.callee) !== "parse" ||
+      init.arguments[0]?.type !== "AwaitExpression"
+    )
+      return false;
+    const call = init.arguments[0].argument;
+    if (call.type !== "CallExpression") return false;
+    const read = imported(call.callee);
+    return read?.module === "fs/promises" && read.name === "readFile";
+  }
+
+  function origins(
+    source,
+    value,
+    definition,
+    seen = new Set(),
+    protocol = false,
+  ) {
     // Shared initializers have already contributed all their origins.
     if (seen.has(value)) return [];
     if (!value || seen.size >= 48) return ["unknown"];
     seen.add(value);
-    const trace = (node) => origins(source, node, definition, seen);
+    const trace = (node) => origins(source, node, definition, seen, protocol);
     if (value.type === "Literal") return [];
     // Lexical choices still pass through the loader and call-flow checks.
     if (
@@ -706,6 +752,18 @@ function fixtureFlow(scopeKey) {
       return [...trace(value.left), ...trace(value.right)];
     if (value.type === "TemplateLiteral")
       return value.expressions.flatMap(trace);
+    // A request can carry an ontology ID without selecting a protocol by
+    // that ID. Follow spreads, but trace a supplied selector as a scalar.
+    if (protocol && value.type === "ObjectExpression")
+      return value.properties.flatMap((entry) => {
+        if (entry.type === "SpreadElement") return trace(entry.argument);
+        if (
+          !entry.computed &&
+          !protocolField(entry.key.name ?? literal(entry.key))
+        )
+          return [];
+        return origins(source, entry.value, definition, new Set(seen));
+      });
     if (value.type === "ObjectExpression")
       return value.properties.flatMap((entry) =>
         trace(entry.value ?? entry.argument),
@@ -723,7 +781,12 @@ function fixtureFlow(scopeKey) {
     if (binding.type === "Parameter") {
       if (identity(value.name) && pattern.type !== "Property")
         return ["fixture"];
-      return [scopeKey(source, binding.node) + ":" + binding.index];
+      return [
+        scopeKey(source, binding.node) +
+          ":" +
+          binding.index +
+          (protocol ? ":protocol" : ""),
+      ];
     }
     if (binding.type === "ImportBinding" && property(value.parent) === "length")
       return ["local"];
@@ -805,20 +868,41 @@ function fixtureFlow(scopeKey) {
   }
 
   return {
-    call(source, node, caller, called, name, definition) {
+    call(source, node, caller, called, name, definition, imported) {
       if (loader.test(name)) loaders.add(caller);
       if (!called) return;
       node.arguments.forEach((value, index) => {
-        for (const origin of origins(source, value, definition)) {
-          if (origin === "unknown") continue;
-          if (!edges.has(origin)) edges.set(origin, new Set());
-          edges.get(origin).add(called + ":" + index);
+        const key = called + ":" + index;
+        function connect(keys, target) {
+          for (const origin of keys) {
+            if (origin === "unknown" || origin === "local") continue;
+            if (!edges.has(origin)) edges.set(origin, new Set());
+            edges.get(origin).add(target);
+          }
         }
+        const keys = origins(source, value, definition);
+        connect(keys, key);
+        if (decodedRequest(source, value, definition, imported))
+          connect(["decoded"], key + ":protocol");
+        if (keys.some((k) => k === "fixture" || k.includes(":")))
+          connect(
+            origins(source, value, definition, new Set(), true),
+            key + ":protocol",
+          );
       });
     },
     guard(source, selector, definition, line, imported) {
       if (catalogueRole(selector, definition, imported)) return false;
-      const keys = origins(source, selector, definition);
+      const protocol =
+        selector?.type === "MemberExpression" &&
+        !selector.computed &&
+        protocolField(selector.property.name);
+      if (
+        protocol &&
+        decodedRequest(source, selector.object, definition, imported)
+      )
+        return false;
+      const keys = origins(source, selector, definition, new Set(), protocol);
       // An explicit fixture origin still wins over a capability field,
       // e.g. a local object initialized with { platform: row.id }.
       if (capability(selector, definition)) return keys.includes("fixture");
@@ -830,11 +914,19 @@ function fixtureFlow(scopeKey) {
       return false;
     },
     verify(report) {
-      const flow = new Set(["fixture"]);
-      for (const key of flow)
-        for (const target of edges.get(key) ?? []) flow.add(target);
+      function reachable(origin) {
+        const flow = new Set([origin]);
+        for (const key of flow)
+          for (const target of edges.get(key) ?? []) flow.add(target);
+        return flow;
+      }
+      const flow = reachable("fixture");
+      const decoded = reachable("decoded");
       for (const { source, line, keys, scope } of predicates)
-        if (loaders.has(scope) || keys.some((key) => flow.has(key)))
+        if (
+          (loaders.has(scope) && !keys.every((key) => decoded.has(key))) ||
+          keys.some((key) => flow.has(key))
+        )
           report(source, "Ontology identity branch", undefined, line);
     },
   };
@@ -1211,7 +1303,6 @@ function dispatchChecks(rows, complete, scopeKey, callTarget) {
 }
 
 function decisionChecks(files, read, owners, rows, scopeKey) {
-  const flow = fixtureFlow(scopeKey);
   const parserInputs = new Map();
   for (const row of rows)
     if (
@@ -1223,6 +1314,7 @@ function decisionChecks(files, read, owners, rows, scopeKey) {
         parserInputs.set(file, row.role === "delegate" ? row.role : row.id);
   const byId = new Map(rows.map((row) => [row.id, row]));
   const inRole = (source, id) => byId.get(id)?.paths.includes(source);
+  const flow = fixtureFlow(scopeKey, inRole);
   const xmlGate = byId.get("historical-xml");
   const contract = rows.find((row) => row.id === "closure-correctness");
   function correctness(node, source) {
@@ -2730,7 +2822,7 @@ export function checkProducerInventory(
                   target: called + ":" + index,
                 });
             });
-          checks.call(source, node, caller, called, name, definition);
+          checks.call(source, node, caller, called, name, definition, imported);
           dispatch.observe(
             source,
             node,
