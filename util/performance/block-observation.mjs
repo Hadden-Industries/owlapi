@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import {
+  checkedDocumentLimits,
   hasMemoryCheckpoints,
   readSourceLoadTrial,
   sourceThroughLoadClock,
@@ -232,18 +233,13 @@ function intervals(sample, context, repetitions, reading) {
       sequence(attempts, i < total, reading),
     );
   } else requireFact(sample.loadSequences === undefined);
-  const limits = {};
-  if (engine === "js")
-    for (const key of ["maxInputBytes", "maxExpandedXmlBytes"]) {
-      const expected = definition.jsLoaderOptions?.[key];
-      if (expected === undefined) continue;
-      requireFact(count(expected) && sample.documentLimits?.[key] === expected);
-      limits[key] = expected;
-    }
-  if (Object.keys(limits).length) {
-    requireFact(isDeepStrictEqual(sample.documentLimits, limits));
-    values.documentLimits = limits;
-  } else requireFact(sample.documentLimits === undefined);
+  Object.assign(
+    values,
+    checkedDocumentLimits(
+      sample,
+      engine === "js" ? definition.jsLoaderOptions : undefined,
+    ),
+  );
   if (completed) {
     requireFact(count(sample.axioms) && sample.phase === undefined);
     values.axioms = sample.axioms;

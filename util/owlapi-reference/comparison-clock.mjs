@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 
 /** Eager root I/O and source construction precede the manager call. */
 export function startsManager(phase, transport) {
@@ -9,6 +10,22 @@ export function startsManager(phase, transport) {
 }
 
 export const byteCount = (value) => Number.isSafeInteger(value) && value >= 0;
+
+// Wire replies carry just the requested limits. A full in-process manager
+// configuration (readSourceLoadTrial) can also contain unrelated defaults.
+export function checkedDocumentLimits(sample, loaderOptions) {
+  const limits = {};
+  for (const key of ["maxInputBytes", "maxExpandedXmlBytes"]) {
+    const expected = loaderOptions?.[key];
+    if (expected === undefined) continue;
+    if (!byteCount(expected)) throw Error("Invalid public load observation");
+    limits[key] = expected;
+  }
+  const requested = Object.keys(limits).length > 0;
+  if (!isDeepStrictEqual(sample.documentLimits, requested ? limits : undefined))
+    throw Error("Invalid public load observation");
+  return requested ? { documentLimits: limits } : {};
+}
 
 export function hasWorkingSet(point, phase, previous) {
   return (

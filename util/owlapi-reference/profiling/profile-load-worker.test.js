@@ -217,3 +217,58 @@ test("the diagnostic output allowance is pinned to one packed root", () => {
       assertWitnessBudget({ ...packed, ...change }, budget),
     ).toThrow();
 });
+
+const iceoLimits = {
+  maxInputBytes: 64 * 1024 ** 2,
+  maxExpandedXmlBytes: 64 * 1024 ** 2,
+};
+
+test.each([iceoLimits, { maxInputBytes: 123 }])(
+  "preserves only the requested document limits from both workers %j",
+  async (documentLimits) => {
+    measure.mockResolvedValue({ ...completed, documentLimits });
+    const loaderOptions = { remoteImports: false, ...documentLimits };
+    const report = await profileLoad(
+      { ...request, loaderOptions },
+      "work",
+      worker,
+      undefined,
+      1,
+    );
+    expect(report.documentLimits).toEqual(documentLimits);
+    expect(report.control.documentLimits).toEqual(documentLimits);
+  },
+);
+
+for (const slot of [0, 1])
+  test.each([
+    [iceoLimits, undefined],
+    [iceoLimits, { ...iceoLimits, maxInputBytes: 1 }],
+    [iceoLimits, { ...iceoLimits, maxExpandedXmlBytes: 1 }],
+    [iceoLimits, { ...iceoLimits, private: "private path" }],
+    [{ remoteImports: false }, iceoLimits],
+  ])(
+    "slot " + slot + " refuses a different effective document budget %j",
+    async (loaderOptions, changed) => {
+      for (const index of [0, 1])
+        measure.mockResolvedValueOnce({
+          ...completed,
+          documentLimits:
+            index === slot
+              ? changed
+              : loaderOptions.maxInputBytes
+                ? iceoLimits
+                : undefined,
+        });
+      await expect(
+        profileLoad(
+          { ...request, loaderOptions },
+          "work",
+          worker,
+          undefined,
+          1,
+        ),
+      ).rejects.toThrow(/^Invalid public load observation$/u);
+      expect(read).toHaveBeenCalledTimes(slot);
+    },
+  );

@@ -1,3 +1,4 @@
+import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 import { readFileSync } from "node:fs";
 import { cpuSummary } from "../owlapi-reference/profiling/results.mjs";
@@ -347,4 +348,57 @@ test("malformed evidence cannot echo private text or override a reading", () => 
     expect(() => profileObservation(java, binding, Buffer.from(text))).toThrow(
       /^Invalid private profile evidence$/u,
     );
+});
+
+test("replay checks both V8 budgets even after rebinding all receipts", () => {
+  const { definition, report, closureSha256 } = stageFixture();
+  const loaderOptions = {
+    maxInputBytes: 67108864,
+    maxExpandedXmlBytes: 67108864,
+  };
+  definition.load = { ...definition.load, loaderOptions };
+  const { moduleIdentity, countersUnavailable, iterations } = report;
+  const stages = encode({
+    ...cpu,
+    moduleIdentity,
+    countersUnavailable,
+    iterations,
+    closureSha256,
+  });
+  report.documentLimits = { ...loaderOptions };
+  report.control.documentLimits = { ...loaderOptions };
+  const { trace, ...sealed } = profileObservation(
+    definition,
+    binding,
+    encode(report),
+  );
+  function replay() {
+    const files = {
+      report: encode(report),
+      stages,
+      control: encode({ closureSha256 }),
+    };
+    const observation = {
+      ...sealed,
+      controlSha256: comparisonIdentity(report.control),
+    };
+    const manifest = profileManifest(definition.method, false, files);
+    const receipt = profileTrace(binding, observation, trace.purpose, manifest);
+    const worker = { binding, phases: [{ ...observation, trace: receipt }] };
+    verifyProfileFiles(worker, files);
+    const record = {
+      plan: { packages: [{ source: "archive" }] },
+      cases: [{ definition }],
+      workers: [worker],
+    };
+    return () => verifyProfileObservation(record, files);
+  }
+  replay()();
+  for (const slot of [report, report.control]) {
+    slot.documentLimits.maxInputBytes = 1;
+    expect(replay()).toThrow("Invalid private profile evidence");
+    delete slot.documentLimits;
+    expect(replay()).toThrow("Invalid private profile evidence");
+    slot.documentLimits = { ...loaderOptions };
+  }
 });

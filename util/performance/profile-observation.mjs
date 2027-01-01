@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { checkedDocumentLimits } from "../owlapi-reference/comparison-clock.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { exclusivePhasesAgree } from "../owlapi-reference/profiling/results.mjs";
 import { profileTrace } from "./records.mjs";
@@ -172,8 +173,10 @@ function loadObservation(definition, report, files) {
       "closureSha256",
       "control",
     ],
-    ["closureMaxOutputBytes"],
+    ["closureMaxOutputBytes", "documentLimits"],
   );
+  checkedDocumentLimits(report, definition.load?.loaderOptions);
+  checkedDocumentLimits(control, definition.load?.loaderOptions);
   const { moduleIdentity, closureSha256 } = report;
   if (files) {
     // profileLoad decorates the raw instrumented reply and the witness-only
@@ -187,6 +190,7 @@ function loadObservation(definition, report, files) {
       "axioms",
       "control",
       "baseline",
+      "documentLimits",
     ])
       delete expected[key];
     const closure = {
@@ -218,7 +222,7 @@ function loadObservation(definition, report, files) {
       "closureSha256",
       "sourceTransport",
     ],
-    ["closureMaxOutputBytes"],
+    ["closureMaxOutputBytes", "documentLimits"],
   );
   requireEvidence(
     Array.isArray(report.countersUnavailable) &&

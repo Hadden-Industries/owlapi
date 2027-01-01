@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkedDocumentLimits } from "../comparison-clock.mjs";
 import { executeComparisonProcess } from "../comparison-oracle.mjs";
 import { measureComparisonWorker } from "../comparison-performance.mjs";
 
@@ -112,6 +113,7 @@ export async function profileLoad(
       sample.wallNanos.every((ns) => Number.isSafeInteger(ns) && ns >= 0),
     );
     if (!isJava) {
+      checkedDocumentLimits(sample, req.loaderOptions);
       assert.ok(sample.witness);
       assert.equal(sample.witness.axioms, sample.axioms);
       assert.ok(["string", "stream"].includes(sample.sourceTransport));
@@ -159,7 +161,15 @@ export async function profileLoad(
         closureMaxOutputBytes === "unlimited" ||
           closureMaxOutputBytes >= witnessOutputBytes,
       );
+    // These are worker observations, never claims from the trace files.
+    if (
+      Object.hasOwn(report, "documentLimits") ||
+      Object.hasOwn(closure, "documentLimits")
+    )
+      throw Error("Invalid private profile evidence");
+    if (sample.documentLimits) report.documentLimits = sample.documentLimits;
     report.control = {
+      ...(control.documentLimits && { documentLimits: control.documentLimits }),
       witness: control.witness,
       sourceTransport: control.sourceTransport,
       networkAttempts: control.networkAttempts,
