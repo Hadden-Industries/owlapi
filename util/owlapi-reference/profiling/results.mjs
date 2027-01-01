@@ -17,6 +17,28 @@ export function profileRepetitionPolicy(baselineMs, count) {
       : "historical-baseline";
 }
 
+// Admission and replay must agree on which application work a source can do.
+export function validWebVowlProfile({
+  method,
+  source,
+  canonical,
+  compareView,
+  runCount,
+}) {
+  if (typeof compareView !== "boolean") return false;
+  if (
+    source !== "webvowl-installed" &&
+    !(source === "signed-source" && compareView)
+  )
+    return false;
+  if (method === "webvowl-reopen")
+    return canonical && !compareView && runCount === 3;
+  return (
+    method === "webvowl-open" &&
+    (runCount === 4 || (!compareView && runCount === 3))
+  );
+}
+
 // An OWL comparison fingerprints the published preview. A canonical open
 // has only a final inspection, and ordinary opens need no preview.
 export function validOpenWork(

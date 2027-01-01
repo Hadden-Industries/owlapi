@@ -84,7 +84,10 @@ import {
   validateJavaSettings,
 } from "../owlapi-reference/comparison-java-observation.mjs";
 import { comparisonJobMemory } from "../owlapi-reference/comparison-measurement.mjs";
-import { validOpenWork } from "../owlapi-reference/profiling/results.mjs";
+import {
+  validOpenWork,
+  validWebVowlProfile,
+} from "../owlapi-reference/profiling/results.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 const schemaPath = "../../docs/performance/readings/run-3.schema.json";
 const schemaUrl = new URL(schemaPath, import.meta.url);
@@ -899,9 +902,17 @@ function checkProfileDefinition(definition, plan) {
   if (
     !load ||
     engine !== plan.engine ||
-    (subject.source === "signed-source"
-      ? definition.node !== "v" + subject.node
-      : (subject.source === "webvowl-installed") !== web) ||
+    (subject.source === "signed-source" &&
+      definition.node !== "v" + subject.node) ||
+    (web
+      ? !validWebVowlProfile({
+          method,
+          source: subject.source,
+          canonical: definition.operation === "open-canonical-model",
+          compareView: definition.compareView,
+          runCount,
+        })
+      : subject.source === "webvowl-installed") ||
     (definition.witnessOutputBytes !== undefined &&
       (method !== "v8-stages" || subject.source !== "archive")) ||
     Object.hasOwn(definition, "selectionSha256") === web ||
@@ -911,12 +922,7 @@ function checkProfileDefinition(definition, plan) {
     ["applicationSha256", "operation", "compareView"].some(
       (key) => Object.hasOwn(definition, key) !== web,
     ) ||
-    (method === "webvowl-reopen" &&
-      definition.operation !== "open-canonical-model") ||
-    (definition.compareView && (method !== "webvowl-open" || runCount !== 4)) ||
     warmupCount !== (web ? 0 : 2) ||
-    (method === "webvowl-reopen" && runCount !== 3) ||
-    (method === "webvowl-open" && ![3, 4].includes(runCount)) ||
     load.n !== 1 ||
     load.share !== 1 ||
     Object.hasOwn(load, "control") ||

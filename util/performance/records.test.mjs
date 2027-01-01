@@ -8192,6 +8192,36 @@ test("a superseded profile requires its recorded reader", async () => {
   );
 });
 
+test.each(["webvowl-open", "webvowl-reopen"])(
+  "reject consistently rebound signed %s without a comparison view",
+  async (method) => {
+    const { header, receipt } = await profileExample(method);
+    const file = await createRun(directory, header);
+    await file.append(receipt);
+    await file.append(programPoll);
+    const path = await file.seal();
+    expect((await readRun(path)).workers[0].phases).toEqual(receipt.phases);
+
+    // Change only the subject and its bindings, keeping installed work intact.
+    const subject = signedBlockSubject(plan.packages[0]);
+    resealFixture(path, (lines) => {
+      const [draft, , execution, worker] = lines.map((row) => JSON.parse(row));
+      draft.packages[0] = subject;
+      lines[0] = JSON.stringify(draft);
+      execution.plan = digest(lines[0] + "\n" + lines[1] + "\n");
+      worker.binding.subject = execution.subject = comparisonIdentity(subject);
+      const [phase] = worker.phases;
+      delete phase.trace;
+      phase.trace = profileTrace(worker.binding, phase, method, privateTrace);
+      lines[2] = JSON.stringify(execution);
+      lines[3] = JSON.stringify(worker);
+    });
+    await expect(readRun(path)).rejects.toThrow(
+      "Invalid load profile definition",
+    );
+  },
+);
+
 test("profile dispatch refuses incompatible clocks, engines and private metadata", async () => {
   const { header } = await profileExample("v8-stages");
   for (const change of [

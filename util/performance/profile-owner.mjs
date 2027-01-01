@@ -28,6 +28,7 @@ import {
 import {
   profileRepetitions,
   profileRepetitionPolicy,
+  validWebVowlProfile,
 } from "../owlapi-reference/profiling/results.mjs";
 import {
   profileLoad,
@@ -115,10 +116,7 @@ function checkOptions(options) {
     assert.equal(source, "java-release");
     keys.push("javaHome", "mavenDirectory");
   } else {
-    assert.ok(
-      source === "signed-source" ||
-        source === (web ? "webvowl-installed" : "archive"),
-    );
+    if (!web) assert.ok(source === "signed-source" || source === "archive");
     if (source === "signed-source") keys.push("commit");
     if (web) {
       keys.push("web", "npmCache", "menuId", "canonical", "compareView");
@@ -145,16 +143,8 @@ function checkOptions(options) {
   for (const key of Object.keys(options))
     assert.ok(keys.includes(key), "Unexpected profile option " + key);
   if (web) {
-    const reopen = method === "webvowl-reopen";
     const { compareView = false } = options;
-    assert.equal(typeof compareView, "boolean");
-    assert.ok(source !== "signed-source" || compareView);
-    assert.ok(!reopen || (options.canonical && !compareView));
-    assert.ok(
-      reopen
-        ? options.runCount === 3
-        : options.runCount === 4 || (!compareView && options.runCount === 3),
-    );
+    assert.ok(validWebVowlProfile({ ...options, compareView }));
   }
   if (!web) {
     if (options.samples !== undefined)

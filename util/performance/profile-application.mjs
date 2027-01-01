@@ -17,6 +17,7 @@ import {
   resolutionSignals,
   signedRuntimeRoot,
 } from "./runtime-resolution.mjs";
+import { validWebVowlProfile } from "../owlapi-reference/profiling/results.mjs";
 import { restrictWorkerEnvironment } from "./worker-environment.mjs";
 import {
   cacheDisabled,
@@ -283,24 +284,23 @@ export function invocationIdentity({
   source,
   input,
 }) {
-  assert.equal(typeof compareView, "boolean");
-  const compatibility = method === "webvowl-compatibility";
-  assert.ok(
-    compatibility || ["webvowl-open", "webvowl-reopen"].includes(method),
-  );
-  assert.ok(["signed-source", "webvowl-installed"].includes(source));
-  const reopen = method === "webvowl-reopen";
-  if (compatibility) {
+  if (method === "webvowl-compatibility") {
     assert.ok(
       source === "webvowl-installed" &&
-        compareView &&
+        compareView === true &&
         runCount === 1 &&
         !entry.asset,
       "Unexpected compatibility invocation",
     );
   } else
     assert.ok(
-      reopen ? entry.asset && runCount === 3 : [3, 4].includes(runCount),
+      validWebVowlProfile({
+        method,
+        source,
+        compareView,
+        runCount,
+        canonical: Boolean(entry.asset),
+      }),
     );
   assert.match(input, digest);
   const pin = ({ documentIRI, ontologyIRI, syntax, sha256, byteLength }) => {

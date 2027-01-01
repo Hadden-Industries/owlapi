@@ -68,13 +68,31 @@ test("application identity binds selected work while excluding private paths", (
   for (const change of [
     { compareView: true },
     { runCount: 3 },
-    { source: "signed-source" },
     { input: "2".repeat(64) },
     { entry: { ...entry, menuId: "other" } },
     { entry: { ...entry, imports: [entry.document] } },
     { entry: { ...entry, asset: "private" } },
   ])
     assert.notEqual(invocationIdentity({ ...selection, ...change }), identity);
+});
+
+test("signed WebVOWL work requires a comparison open", () => {
+  const signed = { ...selection, source: "signed-source", compareView: true };
+  assert.notEqual(
+    invocationIdentity(signed),
+    invocationIdentity({ ...selection, compareView: true }),
+  );
+  assert.throws(() => invocationIdentity({ ...signed, compareView: false }));
+  const reopen = {
+    ...selection,
+    method: "webvowl-reopen",
+    runCount: 3,
+    entry: { ...entry, asset: "private" },
+  };
+  assert.doesNotThrow(() => invocationIdentity(reopen));
+  assert.throws(() =>
+    invocationIdentity({ ...reopen, source: "signed-source" }),
+  );
 });
 
 test("no candidate fallback, unsupported counts or replay without a canonical asset", () => {
