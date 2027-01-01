@@ -16,6 +16,7 @@ import { reopenLoadJvms } from "../owlapi-reference/comparison-java-handoff.mjs"
 import { measurementRoster } from "../owlapi-reference/comparison-job.mjs";
 import { observeLoadWorkers } from "../owlapi-reference/comparison-measurement.mjs";
 import {
+  blockDirectory,
   blockOriginals,
   checkLaunchReceipts,
   fingerprint,
@@ -462,6 +463,7 @@ export async function retainIsolated(output, prepared, retained) {
  * No acquisition, helper compilation, host access or current eligibility. */
 export async function reopenIsolated(output, paths, pin, receipt) {
   assert.match(pin, /^[a-f0-9]{64}$/u);
+  output = blockDirectory(output);
   await physical(output, true);
   const path = join(output, privateName);
   await physical(path);

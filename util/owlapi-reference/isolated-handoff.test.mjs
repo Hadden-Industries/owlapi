@@ -338,6 +338,32 @@ windows("isolated protected owner", () => {
     jest.restoreAllMocks();
     await rm(root, { recursive: true, force: true });
   });
+  test("refuses a shared isolated output before subject acquisition", async () => {
+    const output = join(root, "out");
+    await expect(
+      isolated(
+        "measure",
+        "--input",
+        "syntax-jsonld",
+        "--scenario",
+        "direct-load",
+        "--load-engine",
+        "js",
+        "--registry-version",
+        PACKAGE_VERSION,
+        "--output",
+        output,
+        "--directory",
+        output.toUpperCase() + "/",
+        "--cache",
+        join(root, "cache"),
+        "--envelope",
+        "standard",
+      ),
+    ).rejects.toThrow(/distinct/);
+    expect(calls).toEqual([]);
+    expect(await readdir(root)).toEqual([]);
+  });
   test.each(["performance", "legacy"])(
     "%s preserves the isolated pin on failed cleanup",
     async (route) => {
@@ -459,6 +485,7 @@ windows("isolated protected owner", () => {
     ],
   ])("seals %s independently after drain", async (engine, expected) => {
     const output = join(root, "out");
+    const spelling = output.replaceAll("\\", "/") + "/";
     const { paths, cases, measurement, pin, protocol } = await isolated(
       "measure",
       "--envelope",
@@ -473,9 +500,9 @@ windows("isolated protected owner", () => {
       ...(engine === "js" ? ["--allocation-profile"] : []),
       ...(engine === "java" ? [] : ["--registry-version", PACKAGE_VERSION]),
       "--output",
-      output,
+      spelling,
       "--directory",
-      join(root, "runs"),
+      join(root, "runs") + "/",
       "--cache",
       join(root, "cache"),
       "--cold-samples",
@@ -485,7 +512,7 @@ windows("isolated protected owner", () => {
       isolated(
         "verify",
         "--output",
-        output,
+        spelling,
         "--pin",
         pin,
         ...files.flatMap((file) => ["--run", file]),

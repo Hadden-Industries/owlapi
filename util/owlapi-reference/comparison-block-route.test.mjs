@@ -13,6 +13,7 @@ import {
   readdir,
   realpath,
   rm,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -760,6 +761,65 @@ test("the public sampler retains the actual JVM pin for timed failures", async (
 });
 
 const windows = process.platform === "win32" ? test : test.skip;
+const spelling = (path) => path.replaceAll("\\", "/") + "/";
+windows(
+  "refuses shared or indirect block directories before reservation",
+  async () => {
+    root = await mkdtemp(join(await realpath(tmpdir()), "block-path-"));
+    events = [];
+    try {
+      const output = join(root, "attempt");
+      const direct = (directory, target = output) =>
+        load(
+          "measure",
+          ...selection(directory, "standard", "direct-load"),
+          "--output",
+          spelling(target),
+          "--registry-version",
+          PACKAGE_VERSION,
+        );
+      for (const directory of [output, spelling(output), output.toUpperCase()])
+        await expect(direct(directory)).rejects.toThrow(/distinct/);
+      await expect(
+        load(
+          "schedule",
+          ...selection(
+            join(root, "runs", "FIXTURE"),
+            "standard",
+            "direct-load",
+          ),
+          "--suite",
+          "paired-corpus",
+          "--campaign",
+          root,
+          "--attempt",
+          "fixture",
+          "--offline",
+        ),
+      ).rejects.toThrow(/distinct/);
+      expect(await readdir(root)).toEqual([]);
+      const alias = join(root, "alias");
+      const target = await mkdtemp(join(root, "real-"));
+      await symlink(target, alias, "junction");
+      const physicalOutput = join(target, "attempt");
+      await expect(
+        direct(physicalOutput, join(alias, "attempt")),
+      ).rejects.toThrow(/Indirect/);
+      await expect(
+        direct(join(alias, "attempt"), physicalOutput),
+      ).rejects.toThrow(/Indirect/);
+      await expect(direct(output, target)).rejects.toThrow(/new block/);
+      await expect(
+        direct(join(root, "records"), join(target.toUpperCase(), "attempt")),
+      ).rejects.toThrow(/Indirect/);
+      expect(await readdir(target)).toEqual([]);
+      expect(await readdir(root)).toHaveLength(2);
+      expect(events).toEqual([]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
 windows(
   "profile references require the private signed block and retain only compatible manager owners",
   async () => {
@@ -938,7 +998,7 @@ windows.each([
               ? ["--candidate", root, "--private-cache", root, "--offline"]
               : ["--suite", "paired-corpus", "--js-performance-only"]),
             ...(standalone
-              ? ["--output", output]
+              ? ["--output", spelling(output)]
               : ["--campaign", root, "--attempt", "fixture", "--offline"]),
             ...(problem.startsWith("registry")
               ? ["--registry-version", PACKAGE_VERSION]
@@ -1012,7 +1072,7 @@ windows.each([
           load(
             "verify",
             "--output",
-            reply.output,
+            spelling(reply.output),
             ...reply.runs.flatMap((file) => ["--run", file]),
             ...args,
           );

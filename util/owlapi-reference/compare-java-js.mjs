@@ -4112,6 +4112,9 @@ export async function measureProtectedIsolated(
     );
   request = clean(snapshot.request);
   const settings = clean(snapshot.settings);
+  const { blockDirectory, admitBlockDirectories, createBlockDirectories } =
+    await import("../performance/block-owner.mjs");
+  settings.outputDirectory = blockDirectory(settings.outputDirectory);
   coordinate = snapshot.coordinate;
   comparisonIdentity({ request, settings });
   const { requireMeasurementHost } = await import("../performance/runner.mjs");
@@ -4128,7 +4131,8 @@ export async function measureProtectedIsolated(
   const { newRunId, readRun, defaultRunDirectory, preflightRuns } =
     await import("../performance/records.mjs");
   if (directory === undefined) directory = defaultRunDirectory(homedir());
-  assert.ok(isAbsolute(directory));
+  directory = blockDirectory(directory);
+  await admitBlockDirectories(settings.outputDirectory, directory);
   const { measurementMethod } = await import("../performance/plan.mjs");
   const { measureIsolated, retainIsolated } =
     await import("../performance/isolated-trial.mjs");
@@ -4191,9 +4195,7 @@ export async function measureProtectedIsolated(
         runs: isolatedLoad.engines.map(() => newRunId()),
       });
       const { options, start, output } = await isolatedLaunch(binding);
-      await mkdir(directory, { recursive: true });
-      await mkdir(dirname(output), { recursive: true });
-      await mkdir(output);
+      await createBlockDirectories(output, directory);
       await publishComparisonJson(output, "measurement-start.json", {
         plan: start,
         sha256: comparisonIdentity(start),
@@ -4982,6 +4984,10 @@ async function runComparisonBlock(
     "admissions",
   ])
     assert.equal(environment[key], undefined, "Unexpected " + key);
+  const { blockDirectory } = await import("../performance/block-owner.mjs");
+  directory = blockDirectory(directory);
+  if (environment.outputDirectory !== undefined)
+    environment.outputDirectory = blockDirectory(environment.outputDirectory);
   environment.localSeeds = [...(environment.localSeeds ?? [])];
   const invocation = JSON.parse(JSON.stringify({ request, environment }));
   assert.equal(
@@ -5084,7 +5090,6 @@ async function measureProtectedBlock(request, environment, output, owner) {
     launch: comparisonIdentity(start),
     roster: roles.map(() => newRunId()),
   };
-  await mkdir(directory, { recursive: true });
   const root = await mkdtemp(join(await realpath(tmpdir()), "owlapi-block-"));
   let keepScratch = false;
   let failure, archive;
@@ -5256,13 +5261,15 @@ async function runMeasuredCampaign(request, environment, owner) {
     throw Error(
       "A measurement campaign requires an absolute attempt directory",
     );
+  const { admitBlockDirectories, createBlockDirectories } =
+    await import("../performance/block-owner.mjs");
+  await admitBlockDirectories(output, owner.directory);
   const early = environment.expectedMeasurement;
   const measurement = { ...early, launchId: randomUUID() };
   return withComparisonHostLock(async () => {
     const { preflightRuns } = await import("../performance/records.mjs");
     preflightRuns(owner.directory);
-    await mkdir(dirname(output), { recursive: true });
-    await mkdir(output);
+    await createBlockDirectories(output, owner.directory);
     await publishComparisonJson(output, "measurement-start.json", {
       plan: measurement,
       sha256: comparisonIdentity(measurement),

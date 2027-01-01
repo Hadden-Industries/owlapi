@@ -3,9 +3,17 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, readdir, readFile, realpath } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath } from "node:fs/promises";
 import { totalmem } from "node:os";
-import { basename, isAbsolute, join } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { jsonEquals } from "../../scripts/canonical-json.mjs";
 import {
   comparisonIdentity,
@@ -120,10 +128,59 @@ function same(actual, expected) {
   assert.ok(jsonEquals(actual, expected), "Changed private block evidence");
 }
 
+// Bind the spelling used by join() and the strict physical checks. Never
+// resolve through an alias or substitute the filesystem's preferred casing.
+export function blockDirectory(path) {
+  assert.ok(isAbsolute(path ?? ""), "Expected absolute block directory");
+  const directory = resolve(path);
+  if (process.platform === "win32")
+    assert.ok(
+      !directory.split(sep).some((part) => /[. ]$/u.test(part)),
+      "Ambiguous Windows block directory",
+    );
+  return directory;
+}
+
+// Both destinations can be absent, including a campaign's runs/ parent.
+// Host telemetry in the run store would invalidate its entire JSONL roster.
+export async function admitBlockDirectories(output, directory) {
+  assert.notEqual(
+    relative(output, directory),
+    "",
+    "Use distinct --output and --directory paths",
+  );
+  for (const path of [output, directory]) {
+    assert.equal(blockDirectory(path), path);
+    let parent = path;
+    while (true) {
+      try {
+        await physical(parent, true);
+        break;
+      } catch (error) {
+        if (error.code !== "ENOENT" || dirname(parent) === parent) throw error;
+        parent = dirname(parent);
+      }
+    }
+    if (path === output)
+      assert.notEqual(parent, output, "Expected a new block output directory");
+  }
+}
+
+export async function createBlockDirectories(output, directory) {
+  await mkdir(dirname(output), { recursive: true });
+  await mkdir(output);
+  await physical(output, true);
+  await mkdir(directory, { recursive: true });
+  await physical(directory, true);
+}
+
 export async function physical(path, directory = false) {
   assert.ok(isAbsolute(path));
   const file = await lstat(path);
-  assert.ok(directory ? file.isDirectory() : file.isFile() && file.nlink === 1);
+  assert.ok(
+    directory ? file.isDirectory() : file.isFile() && file.nlink === 1,
+    "Indirect or invalid block evidence",
+  );
   assert.ok((await realpath(path)) === path, "Indirect block evidence");
   return file.size;
 }
@@ -400,6 +457,7 @@ export async function reopenBlock(
   assert.match(expected, hex);
   assert.ok(Number.isSafeInteger(byteLength) && byteLength > 0);
   same(pin, { name, byteLength, sha256: expected });
+  output = blockDirectory(output);
   await physical(output, true);
   const path = join(output, privateName);
   assert.equal(await physical(path), byteLength);
