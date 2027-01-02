@@ -25,18 +25,18 @@ import {
   pilotBasis,
   pilotSelection,
   protocol,
-  readJob,
+  readStudy,
   runtime,
   slots,
   summarizePilot,
 } from "./pilot-protocol.mjs";
 import { checkHarness, measurementMethod } from "./plan.mjs";
 import { directoryPath, readLocalFile, writeEdition } from "./publication.mjs";
-import { digest, readSealedRun, runLimit } from "./records.mjs";
+import { digest, readSealedRun, runId, runLimit } from "./records.mjs";
 
 const checkout = fileURLToPath(new URL("../../", import.meta.url));
 const bytes = (value) => Buffer.from(JSON.stringify(value) + "\n");
-const receiptLimit = 9 * runLimit; // Six sealed files in Base64, plus host and digest fields.
+const receiptLimit = 5 * runLimit; // Three sealed files in Base64, plus admission metadata.
 
 export function dispatchIdentity(phase, env, system) {
   assert(
@@ -73,17 +73,20 @@ export function dispatchIdentity(phase, env, system) {
   assert.equal(env.PILOT_REVISION, code, "Dispatch revision changed");
   assert.equal(env.GITHUB_WORKFLOW_SHA, code, "Unexpected workflow revision");
   if (phase !== "prepare") assert.match(pin, /^[a-f0-9]{64}$/u);
-  if (phase === "measure")
+  if (phase === "measure") {
+    assert(["1", "2"].includes(env.PILOT_STUDY), "Unknown study number");
     assert(
       slots.some((n) => String(n) === env.PILOT_SLOT),
       "Unknown matrix slot",
     );
+  }
   return {
     phase,
     run,
     code,
     pin,
     slot: phase === "measure" ? Number(env.PILOT_SLOT) : undefined,
+    number: phase === "measure" ? Number(env.PILOT_STUDY) : undefined,
   };
 }
 
@@ -99,7 +102,15 @@ function output(root, name, value, limit) {
   const data = bytes(value);
   assert(data.length <= limit, "Oversize pilot artifact");
   writeEdition(join(root, name), [
-    { name: name === "plan" ? "pilot.json" : name + ".json", bytes: data },
+    {
+      name:
+        name === "plan"
+          ? "pilot.json"
+          : name.startsWith("study-")
+            ? "result.json"
+            : "summary.json",
+      bytes: data,
+    },
   ]);
 }
 
@@ -173,24 +184,60 @@ async function prepare(basis, scratch, root, schedule, derivation) {
   return { protocol, complete: true, jobs: plan.jobs.length };
 }
 
-function readOriginals(study, result, directory) {
+/** Only the drained controller supplies the roster. A failed rename can leave
+ * a prefix of committed members. Never recover, infer or open partial files. */
+function committedStudy(study, directory, host, { roster, processor }) {
   assert(
-    result.campaign === study.campaign &&
-      result.digest === study.digest &&
-      result.shares.length === 1,
-    "Unexpected completed pilot assignment",
+    Array.isArray(roster) &&
+      roster.length === 3 &&
+      new Set(roster).size === 3 &&
+      roster.every((id) => typeof id === "string" && runId.test(id)),
+    "Unknown pilot roster",
   );
-  const [share] = result.shares;
-  assert(share.share === 1 && share.attempt === 1 && share.paths.length === 3);
-  return share.paths.map((path) => {
+  const originals = [];
+  for (const id of roster) {
+    const path = join(directory, id + ".jsonl");
+    if (!lstatSync(path, { throwIfNoEntry: false })) break;
     const { record, bytes } = readSealedRun(path);
-    assert.equal(
-      resolve(path),
-      join(directory, record.run.run + ".jsonl"),
-      "Unexpected pilot file",
-    );
-    return { bytes, sha256: digest(bytes) };
-  });
+    assert.equal(record.run.run, id, "Wrong committed participant");
+    assert.deepEqual(record.run.roster, roster, "Wrong drained roster");
+    originals.push({ bytes, sha256: digest(bytes) });
+  }
+  if (!originals.length) return;
+  const { files } = packStudy(study, originals, host, processor);
+  return { processor, files };
+}
+
+function readCheckpoint(part, plan, pin, slot, number) {
+  assert.deepEqual(Object.keys(part).sort(), [
+    "host",
+    "number",
+    "outcome",
+    "pin",
+    "protocol",
+    "run",
+    "slot",
+  ]);
+  assert(
+    part.protocol === protocol &&
+      part.run === plan.run &&
+      part.pin === pin &&
+      part.slot === slot &&
+      part.number === number,
+    "Unexpected study checkpoint",
+  );
+  checkPilotHost(part.host);
+  const study = plan.jobs[slot - 1].studies[number - 1];
+  return readStudy(part.outcome, study, part.host);
+}
+
+function checkSameRunner(first, next) {
+  // Free memory is a snapshot and can change between the two launches.
+  assert.deepEqual(
+    { ...first, freeBytes: next.freeBytes },
+    next,
+    "Pilot runner changed",
+  );
 }
 
 async function measure(
@@ -203,81 +250,115 @@ async function measure(
   derivation,
   host,
 ) {
-  const { run, slot, pin } = context;
+  const { run, slot, pin, number } = context;
+  assert(number === 1 || number === 2, "Missing study number");
   checkPilotHost(host);
-  const outcomes = [];
-  let blocked = false,
-    delayed;
-  for (const study of plan.jobs[slot - 1].studies) {
-    const { contrast, campaign } = study;
-    if (blocked) {
-      outcomes.push({ campaign, failure: "held" });
-      continue;
-    }
-    let failure = "preparation";
-    try {
-      delayed ??= await derivation(scratch);
-      assert.equal(delayed.archive, plan.archive, "Different treatment bytes");
-      const directory = join(scratch, campaign);
-      mkdirSync(directory);
-      const file = join(scratch, campaign + ".json");
-      writeFileSync(
-        file,
-        bytes({
-          campaign,
-          plan: study.plan,
-          cases: study.cases,
-          digest: study.digest,
-        }),
-        { flag: "wx" },
-      );
-      failure = "dispatch";
-      const result = await schedule(
-        {
-          values: { plan: file, share: "1" },
-          coordinates: coordinates(basis, contrast, delayed),
-        },
-        directory,
-      );
-      failure = "readback";
-      const { files, summary } = packStudy(
-        study,
-        readOriginals(study, result, directory),
-        host,
-      );
-      outcomes.push({ campaign, files });
-      blocked = !summary.complete;
-    } catch {
-      // Never publish arbitrary exception text or reopen an uncertain writer.
-      outcomes.push({ campaign, failure });
-      blocked = true;
-    }
+  if (number === 2) {
+    const first = readDocument(join(root, "study-1/result.json"), receiptLimit);
+    const previous = readCheckpoint(first, plan, pin, slot, 1);
+    assert(previous.complete, "First study was not completed");
+    checkSameRunner(first.host, host);
   }
-  const receipt = { protocol, run, slot, pin, host, outcomes };
-  const { complete } = readJob(receipt, plan, pin, slot);
-  output(root, "result", receipt, receiptLimit);
-  return { protocol, slot, complete };
+  const study = plan.jobs[slot - 1].studies[number - 1];
+  const { contrast, campaign } = study;
+  let committed,
+    failure = "preparation";
+  try {
+    const delayed = await derivation(scratch);
+    assert.equal(delayed.archive, plan.archive, "Different treatment bytes");
+    const directory = join(scratch, campaign);
+    mkdirSync(directory);
+    const file = join(scratch, campaign + ".json");
+    writeFileSync(
+      file,
+      bytes({
+        campaign,
+        plan: study.plan,
+        cases: study.cases,
+        digest: study.digest,
+      }),
+      { flag: "wx" },
+    );
+    failure = "dispatch";
+    const result = await schedule(
+      {
+        values: { plan: file, share: "1" },
+        coordinates: coordinates(basis, contrast, delayed),
+      },
+      directory,
+      (proof) => {
+        committed = committedStudy(study, directory, host, proof);
+      },
+    );
+    failure = "readback";
+    assert(
+      result.campaign === campaign &&
+        result.digest === study.digest &&
+        result.shares.length === 1,
+    );
+    const [share] = result.shares;
+    assert(
+      share.share === 1 &&
+        share.attempt === 1 &&
+        share.paths.length === 3 &&
+        committed?.files.length === 3,
+    );
+    failure = undefined;
+  } catch {
+    // Only closed failure categories and already authenticated originals
+    // survive. An uncertain writer never supplies a drained callback.
+  }
+  const outcome = { campaign, ...committed, ...(failure && { failure }) };
+  const receipt = { protocol, run, slot, number, pin, host, outcome };
+  const { complete } = readCheckpoint(receipt, plan, pin, slot, number);
+  output(root, "study-" + number, receipt, receiptLimit);
+  return { protocol, slot, number, complete };
 }
 
 function collect(root, plan, pin) {
   const folder = join(root, "received");
   const map = new Map();
-  if (lstatSync(folder, { throwIfNoEntry: false })) {
-    const names = readdirSync(directoryPath(folder));
-    for (const name of names) {
-      const slot = slots.find(
-        (n) => name === "windows-result-" + plan.run + "-" + n,
-      );
-      assert(slot && !map.has(slot), "Unexpected pilot artifact");
+  const names = new Set(
+    lstatSync(folder, { throwIfNoEntry: false })
+      ? readdirSync(directoryPath(folder))
+      : [],
+  );
+  for (const slot of slots) {
+    const inputs = [1, 2].map((number) => {
+      const name = "windows-result-" + plan.run + "-" + slot + "-" + number;
+      if (!names.delete(name)) return;
       const dir = directoryPath(join(folder, name));
       const entries = readdirSync(dir);
       assert(
         entries.length === 1 && entries[0] === "result.json",
         "Unexpected pilot files",
       );
-      map.set(slot, readDocument(join(dir, "result.json"), receiptLimit));
+      const part = readDocument(join(dir, "result.json"), receiptLimit);
+      const summary = readCheckpoint(part, plan, pin, slot, number);
+      return { part, summary };
+    });
+    const [first, second] = inputs;
+    if (!first) {
+      assert(!second, "Missing first pilot checkpoint");
+      continue;
     }
+    if (second) checkSameRunner(first.part.host, second.part.host);
+    map.set(slot, {
+      protocol,
+      run: plan.run,
+      pin,
+      slot,
+      host: first.part.host,
+      outcomes: [
+        first.part.outcome,
+        second?.part.outcome ?? {
+          campaign: plan.jobs[slot - 1].studies[1].campaign,
+          failure: first.summary.complete ? "missing" : "held",
+        },
+      ],
+    });
   }
+  assert.equal(names.size, 0, "Unexpected pilot artifact");
   const summary = summarizePilot(plan, pin, map);
   output(root, "summary", summary, runLimit);
   return {
@@ -336,9 +417,16 @@ export async function windowsPilot(phase, lockPath) {
     join(directoryPath(env.RUNNER_TEMP), "owlapi-pilot-"),
   );
   const cache = join(scratch, "fixtures");
-  const schedule = async (request, directory) => {
+  const schedule = async (request, directory, checkpoint) => {
     await checkHarness(method);
-    return runSchedule(request, directory, cache, lockPath);
+    return runSchedule(
+      request,
+      directory,
+      cache,
+      lockPath,
+      undefined,
+      checkpoint,
+    );
   };
   return pilotJob(context, basis, root, {
     scratch,

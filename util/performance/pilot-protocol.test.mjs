@@ -26,6 +26,13 @@ import {
 } from "./pilot-protocol.mjs";
 
 const run = "90001";
+const processor = {
+  classification: "performance-only",
+  appliedMask: "0xf",
+  availableLogicalProcessors: 4,
+  totalLogicalProcessors: 4,
+  coreClasses: [{ efficiencyClass: 0, mask: "0xf" }],
+};
 const archive = digest("verified synthetic delay");
 const host = {
   label: WINDOWS.label,
@@ -92,8 +99,8 @@ beforeAll(async () => {
           return { bytes, sha256: digest(bytes) };
         }),
       );
-      const { files } = packStudy(frozenStudy, originals, host);
-      outcomes.push({ campaign, files });
+      const { files } = packStudy(frozenStudy, originals, host, processor);
+      outcomes.push({ campaign, files, processor });
     }
     jobs.set(slot, { protocol, run, pin, host, slot, outcomes });
   }
@@ -156,6 +163,21 @@ test("missing and refused jobs stay in the planned denominator", () => {
   );
 });
 test.each([
+  (j) => {
+    delete j.outcomes[0].processor;
+  },
+  (j) => {
+    j.outcomes[0].processor.appliedMask = "unavailable";
+  },
+  (j) => {
+    j.outcomes[0].processor.appliedMask = "0x1";
+  },
+  (j) => {
+    j.outcomes[0].processor.classification = "unknown";
+  },
+  (j) => {
+    j.outcomes[0].processor.extra = "untrusted";
+  },
   (j) => {
     j.slot = 2;
   },

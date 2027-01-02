@@ -394,6 +394,7 @@ export async function measureShare({
   assignment,
   prompt,
   pilot = false,
+  checkpoint,
 }) {
   requireMeasurementHost();
   assert.equal(typeof pilot, "boolean");
@@ -451,7 +452,15 @@ export async function measureShare({
       ),
     );
   }
-  return dispatchJob(request, subjects, lockPath, prompt, replay);
+  return dispatchJob(
+    request,
+    subjects,
+    lockPath,
+    prompt,
+    replay,
+    false,
+    checkpoint,
+  );
 }
 
 // Enforce the control contract on both sides of the controller handoff.
@@ -587,6 +596,7 @@ async function dispatchJob(
   prompt,
   replay,
   batchReceipt = false,
+  checkpoint,
 ) {
   const { directory, scratch } = request;
   const runs =
@@ -597,6 +607,7 @@ async function dispatchJob(
         : (request.slots ?? [request]).map((slot) => slot.run);
   const maxRunBytes = request.plan.rules.maxRunBytes;
   let consumed = false;
+  let processor;
   const envelope = await controllerSettings(request);
   if (preserve(request.plan)) {
     for (const preset of request.presets)
@@ -620,6 +631,7 @@ async function dispatchJob(
             consumed = used;
           },
           requireConsumption: Boolean(
+            request.pilot ||
             request.batchStage ||
             isNativeTrial(request.plan) ||
             request.plan.protocol === "parser-program/1" ||
@@ -633,7 +645,16 @@ async function dispatchJob(
     const result = await runVerifiedController(
       request,
       subject,
-      async () => (prepared = await dispatch()),
+      async () => {
+        const reply = await dispatch();
+        if (request.pilot) {
+          const { verifiedPilotProcessor } =
+            await import("./measurement-host.mjs");
+          processor = verifiedPilotProcessor(reply.processor);
+          prepared = reply.prepared;
+        } else prepared = reply;
+        return prepared;
+      },
       replay,
     );
     return batchReceipt
@@ -656,6 +677,12 @@ async function dispatchJob(
         prompt,
       );
     throw error;
+  } finally {
+    // The protected result is available only after the one-use controller
+    // grant has drained. Retain committed prefixes even if a later rename
+    // fails. Never discover, recover or copy a partial from this path.
+    if (request.pilot && consumed && processor)
+      checkpoint?.({ roster: runs, processor });
   }
 }
 
@@ -929,11 +956,15 @@ export async function runInstalledProtocol(
   const { plan, cases, directory, slots } = request;
   checkDispatchMode(plan, slots);
   if (!host.environment.qos) throw Error("Missing controller QoS observation");
+  let processor;
   if (request.pilot !== undefined) {
     assert.equal(request.pilot, true);
     assert.ok(slots && isCurrentLoad(plan, "scheduled"));
     const { verifyPilotHost } = await import("./measurement-host.mjs");
-    await verifyPilotHost(host, (await controllerSettings(request)).envelope);
+    processor = await verifyPilotHost(
+      host,
+      (await controllerSettings(request)).envelope,
+    );
   }
   if (slots) await checkParticipants(request);
   const trialPosition = preserveTrialPosition(request);
@@ -1031,9 +1062,10 @@ export async function runInstalledProtocol(
       first.launch,
     );
   for (const participant of participants) await participant.checkInstalled();
-  return slots
+  const prepared = slots
     ? participants.map((p) => p.writer.prepare())
     : first.writer.prepare();
+  return request.pilot ? { processor, prepared } : prepared;
 }
 
 async function installedParticipant(

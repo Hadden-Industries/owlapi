@@ -239,7 +239,7 @@ export async function makeCampaign(
         control: slot === 0,
         package: slot || 1,
         environment: pilot
-          ? { ...environment, release: "10.0.26100" }
+          ? { ...environment, release: "10.0.26100", affinity: "0xf" }
           : environment,
       };
       const path = join(directory, run.run + ".jsonl");

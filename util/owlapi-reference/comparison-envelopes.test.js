@@ -166,7 +166,7 @@ test("pilot admission and retained processor facts enforce the same affinity", a
       expect(() => verifiedPilotProcessor(invalid)).toThrow("pilot processor");
       await expect(
         verifyPilotHost(await host(invalid), envelope),
-      ).rejects.toThrow("pilot processor");
+      ).rejects.toThrow(/pilot processor|pilot Windows Job/);
     }
   });
 });

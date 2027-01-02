@@ -334,14 +334,18 @@ Never pass a private candidate, credential, cache, source tree, local seed or ar
 The following are workflow phases of the existing performance command.
 They require a hosted dispatch and are unsuitable for desktop measurement.
 
-| Phase     | Work                                                                                                                         | Artifact                   |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| `prepare` | Verify the stable npm 0.1.0 bytes and derive a test archive. Freeze eight schedules and pass the plan SHA-256 separately.    | `pilot.json`               |
-| `measure` | Verify the plan pin, rebuild the treatment and run the two assigned comparisons sequentially with independent installations. | One `result.json` per slot |
-| `collect` | Verify and reopen the originals by slot and campaign. Calculate within-job results using the existing reader.                | `summary.json`             |
+| Phase     | Work                                                                                                                      | Artifact                             |
+| --------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `prepare` | Verify the stable npm 0.1.0 bytes and derive a test archive. Freeze eight schedules and pass the plan SHA-256 separately. | `pilot.json`                         |
+| `measure` | Verify the plan pin, rebuild the treatment and run each assigned comparison sequentially with independent installations.  | One `result.json` per study and slot |
+| `collect` | Verify and reopen the originals by slot and campaign. Calculate within-job results using the existing reader.             | `summary.json`                       |
 
 Odd slots run the self-comparison first.
 Even slots start with the delayed copy.
+Each study has a separate process and immutable upload.
+The first study and its artifact transfer must succeed before the second can start.
+The controller verifies the performance-core mask before launching a worker.
+The reader checks the retained processor facts against the affinity in each original.
 Each comparison has one share, both policy controls and ten balanced rounds for SOSA, Wine, GeoNames and UO Extended under normative-v1 in compatible mode.
 Each successful public manager call in the test copy waits for an additional 30% of its measured duration.
 Only the manager source changes.
@@ -356,7 +360,7 @@ Retention is seven days.
 Save the original job, run, attempt and artifact identities and approved bytes before expiry.
 The plan carries the immutable measurement identities, dependency pins, fixture settings, shuffle seeds and job assignments.
 Results include the image and OS build, CPU, runtime, observed physical memory, controls, power and affinity settings and per-worker activity.
-Each original under `outcomes[].files` is Base64 with its own SHA-256.
+Each original under `outcome.files` is Base64 with its own SHA-256.
 Decode to the original LF bytes before checking the digest and run seal.
 Use the [record guide](../../docs/performance/performance-results.md#field-guide-to-the-original-readings) for the observation fields.
 These are diagnostic job records.
@@ -371,6 +375,9 @@ The latter requires an erroneous timing failure above the 1.20 advisory limit.
 Inspect peak working set as context, the six control series, log spread, worker losses, missing activity and inconclusive outcomes.
 Use the per-job record to distinguish an absent slot from a refused or interrupted comparison.
 The second comparison is held if the first is incomplete.
+If a drained study fails during a final rename or cleanup, keep the verified, committed files in its failure checkpoint without awarding paired credit.
+An uncertain controller cannot supply a checkpoint of readings.
+Never infer a missing participant or automatically recover a partial file.
 An invalid transfer cannot contribute a result.
 Preserve the other artifacts on failure and obtain a new decision before another attempt.
 Never pool process rounds across machines or infer a population error rate, release approval or permission to move a candidate from these four jobs.

@@ -33,6 +33,7 @@ const host = {
   freeBytes: 12 * 1024 ** 3,
 };
 const env = {
+  PILOT_STUDY: "1",
   GITHUB_ACTIONS: "true",
   GITHUB_EVENT_NAME: "workflow_dispatch",
   GITHUB_JOB: "measure",
@@ -57,6 +58,8 @@ const env = {
 const system = { platform: "win32", arch: "x64", version: runtime.node };
 
 test.each([
+  { PILOT_STUDY: "0" },
+  { PILOT_STUDY: "3" },
   { GITHUB_EVENT_NAME: "push" },
   { GITHUB_EVENT_NAME: "workflow_call" },
   { GITHUB_RUN_ATTEMPT: "2" },
@@ -174,55 +177,69 @@ test("a bad plan pin stops before staging a treatment or scheduling", async () =
   expect(await readdir(root)).toEqual(["plan"]);
 });
 
+const processor = {
+  classification: "performance-only",
+  appliedMask: "0xf",
+  availableLogicalProcessors: 4,
+  totalLogicalProcessors: 4,
+  coreClasses: [{ efficiencyClass: 0, mask: "0xf" }],
+};
+
 test("a lost job, a sanitized failure and two opposite order jobs survive collection", async () => {
   const { plan, pin } = await frozen();
   const output = await transfer(plan);
   const calls = [];
   for (const slot of [1, 2, 3]) {
-    const root = await transfer(plan),
-      scratch = await fresh();
-    const status = await pilotJob(
-      { run, phase: "measure", slot, pin },
-      basis,
-      root,
-      {
-        scratch,
-        host,
-        derivation: async () => ({ path: "diagnostic.tgz", archive }),
-        schedule: async ({ values, coordinates }, directory) => {
-          const study = JSON.parse(await readFile(values.plan));
-          const kind = coordinates[1].source === "archive" ? "delay" : "self";
-          calls.push([slot, kind]);
-          if (slot === 3)
-            throw Error("do not disclose private host or /home/person");
-          const { campaign, paths, proof } = await makeCampaign(directory, {
-            pilot: true,
-            code,
-            harness,
-            offset: slot * 3 + calls.length,
-            frozenStudy: study,
-            release: selection[kind],
-            ...(kind === "delay" && { rightLoad: () => [1300000, 650000] }),
-          });
-          expect(proof.tip).toBe(code);
-          return {
-            campaign,
-            digest: study.digest,
-            shares: [{ share: 1, attempt: 1, paths }],
-          };
+    const root = await transfer(plan);
+    for (const number of slot === 3 ? [1] : [1, 2]) {
+      const scratch = await fresh();
+      const status = await pilotJob(
+        { run, phase: "measure", slot, pin, number },
+        basis,
+        root,
+        {
+          scratch,
+          host,
+          derivation: async () => ({ path: "diagnostic.tgz", archive }),
+          schedule: async ({ values, coordinates }, directory, checkpoint) => {
+            const study = JSON.parse(await readFile(values.plan));
+            const kind = coordinates[1].source === "archive" ? "delay" : "self";
+            calls.push([slot, kind]);
+            if (slot === 3)
+              throw Error("do not disclose private host or /home/person");
+            const { campaign, paths, proof, records } = await makeCampaign(
+              directory,
+              {
+                pilot: true,
+                code,
+                harness,
+                offset: slot * 3 + calls.length,
+                frozenStudy: study,
+                release: selection[kind],
+                ...(kind === "delay" && { rightLoad: () => [1300000, 650000] }),
+              },
+            );
+            expect(proof.tip).toBe(code);
+            checkpoint({ roster: records[0].run.roster, processor });
+            return {
+              campaign,
+              digest: study.digest,
+              shares: [{ share: 1, attempt: 1, paths }],
+            };
+          },
         },
-      },
-    );
-    expect(status.complete).toBe(slot !== 3);
-    const raw = await readFile(join(root, "result/result.json"));
-    expect(raw.toString()).not.toContain("do not disclose");
-    const folder = join(
-      output,
-      "received",
-      "windows-result-" + run + "-" + slot,
-    );
-    await mkdir(folder, { recursive: true });
-    await writeFile(join(folder, "result.json"), raw);
+      );
+      expect(status.complete).toBe(slot !== 3);
+      const raw = await readFile(join(root, "study-" + number, "result.json"));
+      expect(raw.toString()).not.toContain("do not disclose");
+      const folder = join(
+        output,
+        "received",
+        "windows-result-" + run + "-" + slot + "-" + number,
+      );
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, "result.json"), raw);
+    }
   }
   expect(calls).toEqual([
     [1, "self"],
@@ -257,6 +274,113 @@ test("a lost job, a sanitized failure and two opposite order jobs survive collec
     pilotJob({ run, phase: "collect", pin }, basis, output, {}),
   ).rejects.toThrow(/already published/);
 }, 30000);
+
+test.each([0, 1, 2, 3])(
+  "retain exactly %i committed files after a drained schedule rejects",
+  async (count) => {
+    const { plan, pin } = await frozen();
+    const root = await transfer(plan);
+    const expected = [];
+    const status = await pilotJob(
+      { run, phase: "measure", slot: 1, pin, number: 1 },
+      basis,
+      root,
+      {
+        scratch: await fresh(),
+        host,
+        derivation: async () => ({ path: "diagnostic.tgz", archive }),
+        schedule: async ({ values }, directory, checkpoint) => {
+          const { paths, records } = await makeCampaign(directory, {
+            pilot: true,
+            code,
+            harness,
+            release: selection.self,
+            frozenStudy: JSON.parse(await readFile(values.plan)),
+          });
+          for (const [i, path] of paths.entries()) {
+            if (i < count)
+              expected.push((await readFile(path)).toString("base64"));
+            else await rm(path);
+          }
+          if (count) checkpoint({ processor, roster: records[0].run.roster });
+          throw Error("synthetic cleanup failure");
+        },
+      },
+    );
+    expect(status.complete).toBe(false);
+    const { outcome } = JSON.parse(
+      await readFile(join(root, "study-1/result.json")),
+    );
+    expect(outcome.failure).toBe("dispatch");
+    expect((outcome.files ?? []).map((f) => f.data)).toEqual(expected);
+    const all = await transfer(plan);
+    const received = join(all, "received", "windows-result-" + run + "-1-1");
+    await mkdir(received, { recursive: true });
+    await writeFile(
+      join(received, "result.json"),
+      await readFile(join(root, "study-1/result.json")),
+    );
+    await pilotJob({ run, pin, phase: "collect" }, basis, all, {});
+    const summary = JSON.parse(
+      await readFile(join(all, "summary/summary.json")),
+    );
+    expect(summary.jobs[0].results[0]).toMatchObject({
+      retained: count,
+      complete: false,
+    });
+    expect(summary.jobs[0].results[0].detected).toBeUndefined();
+    expect(summary.complete).toBe(0);
+  },
+);
+
+test("loss of a second process leaves its first checkpoint independently readable without job credit", async () => {
+  const { plan, pin } = await frozen();
+  const root = await transfer(plan);
+  const context = { run, pin, slot: 1, phase: "measure", number: 1 };
+  const config = {
+    scratch: await fresh(),
+    host,
+    derivation: async () => ({ path: "diagnostic.tgz", archive }),
+    schedule: async ({ values }, directory, checkpoint) => {
+      const frozenStudy = JSON.parse(await readFile(values.plan));
+      const { campaign, records, paths } = await makeCampaign(directory, {
+        pilot: true,
+        code,
+        harness,
+        release: selection.self,
+        frozenStudy,
+      });
+      checkpoint({ processor, roster: records[0].run.roster });
+      return {
+        campaign,
+        digest: frozenStudy.digest,
+        shares: [{ share: 1, attempt: 1, paths }],
+      };
+    },
+  };
+  expect((await pilotJob(context, basis, root, config)).complete).toBe(true);
+  const first = join(root, "study-1/result.json");
+  const saved = await readFile(first);
+  const received = join(root, "received", "windows-result-" + run + "-1-1");
+  await mkdir(received, { recursive: true });
+  await writeFile(join(received, "result.json"), saved);
+  await expect(
+    pilotJob({ ...context, number: 2 }, basis, root, {
+      ...config,
+      host: { ...host, cpu: "Changed CPU" },
+    }),
+  ).rejects.toThrow(/runner changed/);
+  expect((await readFile(first)).equals(saved)).toBe(true);
+  expect(
+    (await pilotJob({ run, pin, phase: "collect" }, basis, root, {})).complete,
+  ).toBe(false);
+  const { jobs, detected } = JSON.parse(
+    await readFile(join(root, "summary/summary.json")),
+  );
+  expect(jobs[0].results[0].retained).toBe(3);
+  expect(jobs[0].results[1].failure).toBe("missing");
+  expect(detected).toBe(0);
+});
 test("a collection without artifacts accounts for all four jobs", async () => {
   const { plan, pin } = await frozen();
   const output = await transfer(plan);

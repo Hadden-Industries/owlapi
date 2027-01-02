@@ -377,6 +377,43 @@ export function admitsPerformanceProcessor(processor) {
   );
 }
 
+// The native launcher can apply one 64-bit group mask. Keep only the
+// processor facts required to verify that mask after the Job drains.
+export function verifiedPilotProcessor(processor) {
+  const {
+    classification,
+    appliedMask,
+    availableLogicalProcessors,
+    totalLogicalProcessors,
+    coreClasses,
+  } = processor ?? {};
+  if (
+    typeof appliedMask !== "string" ||
+    !Number.isSafeInteger(totalLogicalProcessors) ||
+    totalLogicalProcessors > 64 ||
+    !Array.isArray(coreClasses) ||
+    coreClasses.length > totalLogicalProcessors ||
+    !coreClasses.every(
+      (core) =>
+        typeof core?.mask === "string" &&
+        Number.isSafeInteger(core.efficiencyClass) &&
+        core.efficiencyClass <= 255,
+    ) ||
+    !admitsPerformanceProcessor(processor)
+  )
+    throw Error("Unverified pilot processor");
+  return {
+    classification,
+    appliedMask,
+    availableLogicalProcessors,
+    totalLogicalProcessors,
+    coreClasses: coreClasses.map(({ efficiencyClass, mask }) => ({
+      efficiencyClass,
+      mask,
+    })),
+  };
+}
+
 function checkWindowsHost(plan, windows, host, activity, fixedReserve) {
   const events = host.observations;
   const [start, admission] = events;

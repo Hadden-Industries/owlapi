@@ -79,6 +79,19 @@ describe("repository workflow governance", () => {
     [["jobs", "measure", "steps", 7, "if"], "success()"],
     [["jobs", "measure", "steps", 7, "with", "path"], ".release/raw"],
     [["jobs", "measure", "steps", 7, "with", "retention-days"], 90],
+    [["jobs", "measure", "steps", 6, "env", "PILOT_STUDY"], "2"],
+    [["jobs", "measure", "steps", 7, "with", "compression-level"], "0"],
+    [["jobs", "measure", "steps", 8, "if"], "success()"],
+    [["jobs", "measure", "steps", 8, "env", "PILOT_STUDY"], "1"],
+    [["jobs", "measure", "steps", 8, "run"], "npm run performance -- list"],
+    [["jobs", "measure", "steps", 9, "if"], "success()"],
+    [
+      ["jobs", "measure", "steps", 9, "with", "name"],
+      "windows-result-${{ github.run_id }}-${{ matrix.slot }}-1",
+    ],
+    [["jobs", "measure", "steps", 9, "with", "path"], ".release/windows-pilot"],
+    [["jobs", "measure", "steps", 9, "with", "retention-days"], 90],
+    [["jobs", "measure", "steps", 10], { run: "echo extra" }],
     [["jobs", "collect", "if"], "always()"],
     [["jobs", "collect", "needs"], ["prepare"]],
     [["jobs", "collect", "env", "PILOT_PLAN_SHA256"], ""],
@@ -89,6 +102,19 @@ describe("repository workflow governance", () => {
   ])("rejects Windows pilot drift at %j", (path, value) => {
     const violations = mutateWorkflow("performance-windows-pilot.yml", (doc) =>
       doc.setIn(path, value),
+    );
+    expect(violations).toContain(
+      "performance-windows-pilot.yml: preserve the manual read-only Windows pilot",
+    );
+  });
+
+  test("requires the first pilot upload before the second study", () => {
+    const violations = mutateWorkflow(
+      "performance-windows-pilot.yml",
+      (doc) => {
+        const { items } = doc.getIn(["jobs", "measure", "steps"]);
+        [items[7], items[8]] = [items[8], items[7]];
+      },
     );
     expect(violations).toContain(
       "performance-windows-pilot.yml: preserve the manual read-only Windows pilot",

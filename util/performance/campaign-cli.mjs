@@ -242,6 +242,7 @@ export async function runSchedule(
   cache,
   lockPath,
   prompt,
+  pilotCheckpoint,
 ) {
   const { measurementMethod, estimateLoads } = await import("./plan.mjs");
   const { planCampaign, checkSavedSize } = await import("./campaign-plan.mjs");
@@ -343,6 +344,7 @@ export async function runSchedule(
       for (const assignment of assignments) {
         const scratch = await mkdtemp(join(root, "share-"));
         const paths = await runner.measureShare({
+          ...(pilotCheckpoint && { pilot: true, checkpoint: pilotCheckpoint }),
           plan,
           cases,
           requests,

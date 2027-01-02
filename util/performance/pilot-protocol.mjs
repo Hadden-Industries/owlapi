@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { PACKAGE_NAME } from "../../scripts/package-identity.mjs";
 import { repositoryRuntimePolicy } from "../../scripts/ubuntu-runner.mjs";
 import { WINDOWS } from "../../scripts/windows-runner.mjs";
+import { verifiedPilotProcessor } from "../owlapi-reference/comparison-measurement.mjs";
 import { checkPublicIdentities } from "./edition.mjs";
 import { checkText } from "./projection.mjs";
 import { benchmarkPolicy, expand, loadPlan, selectLoads } from "./plan.mjs";
@@ -215,9 +216,21 @@ export function checkPilotHost(host) {
   checkPublic(host);
 }
 
-export function checkedStudy(study, originals, host, seen = new Set()) {
+function checkedStudy(
+  study,
+  originals,
+  host,
+  processor,
+  incomplete,
+  seen = new Set(),
+) {
+  const admission = verifiedPilotProcessor(processor);
+  assert.deepEqual(admission, processor, "Unexpected processor fields");
   assert(
-    Array.isArray(originals) && originals.length === 3,
+    Array.isArray(originals) &&
+      originals.length > 0 &&
+      originals.length <= 3 &&
+      (incomplete || originals.length === 3),
     "Incomplete pilot roster",
   );
   const records = originals.map(({ bytes, sha256 }, position) => {
@@ -245,6 +258,11 @@ export function checkedStudy(study, originals, host, seen = new Set()) {
     assert(!seen.has(run.run), "Reused pilot participant");
     seen.add(run.run);
     const e = run.environment;
+    assert.equal(
+      e.affinity,
+      admission.appliedMask,
+      "Unverified pilot affinity",
+    );
     assert(
       e.platform === "win32" &&
         e.arch === "x64" &&
@@ -256,16 +274,95 @@ export function checkedStudy(study, originals, host, seen = new Set()) {
     checkPublic(record);
     return record;
   });
-  return { records, summary: summarizeStudy(records, study.contrast) };
+  for (const { run } of records)
+    assert.deepEqual(
+      run.roster,
+      records[0].run.roster,
+      "Mismatched pilot roster",
+    );
+  return {
+    records,
+    summary: incomplete ? null : summarizeStudy(records, study.contrast),
+  };
 }
 
-export function packStudy(study, originals, host) {
-  const { summary } = checkedStudy(study, originals, host);
+export function packStudy(study, originals, host, processor) {
+  const { summary } = checkedStudy(
+    study,
+    originals,
+    host,
+    processor,
+    originals.length !== 3,
+  );
   const files = originals.map(({ bytes, sha256 }) => ({
     sha256,
     data: bytes.toString("base64"),
   }));
-  return { summary, files };
+  return { summary, files, processor };
+}
+
+function originalsFrom(files) {
+  assert(Array.isArray(files) && files.length <= 3, "Invalid original count");
+  return files.map((file) => {
+    keys(file, "data sha256");
+    assert(
+      typeof file.data === "string" &&
+        file.data.length <= 4 * Math.ceil(runLimit / 3),
+    );
+    const bytes = Buffer.from(file.data, "base64");
+    assert.equal(
+      bytes.toString("base64"),
+      file.data,
+      "Invalid pilot transfer encoding",
+    );
+    return { bytes, sha256: file.sha256 };
+  });
+}
+
+export function readStudy(outcome, study, host, seen) {
+  assert.equal(outcome.campaign, study.campaign, "Wrong campaign order");
+  const { campaign, contrast } = study;
+  const interrupted = outcome.failure !== undefined;
+  if (interrupted) {
+    assert(
+      ["preparation", "dispatch", "readback"].includes(outcome.failure),
+      "Invalid pilot refusal",
+    );
+    if (!outcome.files) {
+      keys(outcome, "campaign failure");
+      return {
+        campaign,
+        contrast,
+        complete: false,
+        failure: outcome.failure,
+        retained: 0,
+      };
+    }
+  }
+  keys(
+    outcome,
+    interrupted
+      ? "campaign failure processor files"
+      : "campaign processor files",
+  );
+  const { records, summary } = checkedStudy(
+    study,
+    originalsFrom(outcome.files),
+    host,
+    outcome.processor,
+    interrupted,
+    seen,
+  );
+  const facts = {
+    campaign,
+    contrast,
+    processor: outcome.processor,
+    environment: records[0].run.environment,
+    retained: records.length,
+  };
+  if (interrupted)
+    return { ...facts, complete: false, failure: outcome.failure };
+  return { ...facts, ...summary };
 }
 
 /** Validate the physical slot and run before accepting the transferred
@@ -290,50 +387,30 @@ export function readJob(receipt, plan, pin, slot, seen) {
   const results = receipt.outcomes.map((outcome, index) => {
     const study = studies[index];
     assert.equal(outcome.campaign, study.campaign, "Wrong campaign order");
-    const { campaign, contrast } = study;
-    if (outcome.failure !== undefined) {
+    if (outcome.failure === "held" || outcome.failure === "missing") {
       keys(outcome, "campaign failure");
       assert(
-        blocked
-          ? outcome.failure === "held"
-          : ["preparation", "dispatch", "readback"].includes(outcome.failure),
+        index === 1 && (blocked || outcome.failure === "missing"),
         "Invalid pilot refusal",
       );
-      blocked = true;
-      return { campaign, contrast, complete: false, failure: outcome.failure };
+      return {
+        campaign: study.campaign,
+        contrast: study.contrast,
+        complete: false,
+        failure: outcome.failure,
+      };
     }
     assert(!blocked, "Study after failed admission or control");
-    keys(outcome, "campaign files");
-    assert(
-      Array.isArray(outcome.files) && outcome.files.length === 3,
-      "Incomplete pilot roster",
-    );
-    const originals = outcome.files.map((file) => {
-      keys(file, "data sha256");
-      assert(
-        typeof file.data === "string" &&
-          file.data.length <= 4 * Math.ceil(runLimit / 3),
+    const summary = readStudy(outcome, study, receipt.host, seen);
+    if (prior && summary.environment)
+      assert.deepEqual(
+        summary.environment,
+        prior,
+        "Pilot host conditions changed",
       );
-      const bytes = Buffer.from(file.data, "base64");
-      assert.equal(
-        bytes.toString("base64"),
-        file.data,
-        "Invalid pilot transfer encoding",
-      );
-      return { bytes, sha256: file.sha256 };
-    });
-    const { records, summary } = checkedStudy(
-      study,
-      originals,
-      receipt.host,
-      seen,
-    );
-    const environment = records[0].run.environment;
-    if (prior)
-      assert.deepEqual(environment, prior, "Pilot host conditions changed");
-    prior = environment;
+    prior = summary.environment;
     blocked = !summary.complete;
-    return { campaign, ...summary, environment };
+    return summary;
   });
   return {
     slot,

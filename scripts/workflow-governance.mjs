@@ -6078,7 +6078,7 @@ const validateArtifactTransportControls = (
               (runtime) => runtime.platform.os === "darwin",
             ).length) +
         9 +
-        3, // Windows pilot plan, per-slot result and cohort summary.
+        4, // Windows pilot plan, two per-slot studies and cohort summary.
     "Artifact transport must cover the complete producer recovery inventory, including support verification, browser proofs, public observations, material decisions, and the signed advisory decision",
   );
   add(
@@ -6470,11 +6470,29 @@ function validateWindowsPilot(workflow, violations) {
             {
               run: `npm run record:runner -- --expected-os Windows --expected-arch X64 --label ${WINDOWS.label} --shell pwsh --output "$env:RUNNER_TEMP/runner.json"`,
             },
-            { id: "measurement", run: `${command} measure` },
+            {
+              id: "measurement",
+              env: { PILOT_STUDY: "1" },
+              run: `${command} measure`,
+            },
+            {
+              id: "checkpoint",
+              ...retain(
+                result + "${{ matrix.slot }}-1",
+                `${root}/study-1/result.json`,
+                "measurement",
+              ),
+            },
+            {
+              id: "measurement2",
+              if: "${{ success() && steps.measurement.outcome == 'success' && steps.checkpoint.outcome == 'success' }}",
+              env: { PILOT_STUDY: "2" },
+              run: `${command} measure`,
+            },
             retain(
-              result + "${{ matrix.slot }}",
-              `${root}/result/result.json`,
-              "measurement",
+              result + "${{ matrix.slot }}-2",
+              `${root}/study-2/result.json`,
+              "measurement2",
             ),
           ],
         },

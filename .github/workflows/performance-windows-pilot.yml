@@ -93,12 +93,26 @@ jobs:
           path: .release/windows-pilot/plan
       - run: npm run record:runner -- --expected-os Windows --expected-arch X64 --label windows-2025-vs2026 --shell pwsh --output "$env:RUNNER_TEMP/runner.json"
       - id: measurement
+        env:
+          PILOT_STUDY: "1"
+        run: npm run performance -- windows-pilot --phase measure
+      - id: checkpoint
+        uses: ./.github/actions/retain-artifact
+        if: ${{ !cancelled() && (steps.measurement.outcome == 'success' || steps.measurement.outcome == 'failure') && hashFiles('.release/windows-pilot/study-1/result.json') != '' }}
+        with:
+          name: windows-result-${{ github.run_id }}-${{ matrix.slot }}-1
+          path: .release/windows-pilot/study-1/result.json
+          retention-days: 7
+      - id: measurement2
+        if: ${{ success() && steps.measurement.outcome == 'success' && steps.checkpoint.outcome == 'success' }}
+        env:
+          PILOT_STUDY: "2"
         run: npm run performance -- windows-pilot --phase measure
       - uses: ./.github/actions/retain-artifact
-        if: ${{ !cancelled() && (steps.measurement.outcome == 'success' || steps.measurement.outcome == 'failure') && hashFiles('.release/windows-pilot/result/result.json') != '' }}
+        if: ${{ !cancelled() && (steps.measurement2.outcome == 'success' || steps.measurement2.outcome == 'failure') && hashFiles('.release/windows-pilot/study-2/result.json') != '' }}
         with:
-          name: windows-result-${{ github.run_id }}-${{ matrix.slot }}
-          path: .release/windows-pilot/result/result.json
+          name: windows-result-${{ github.run_id }}-${{ matrix.slot }}-2
+          path: .release/windows-pilot/study-2/result.json
           retention-days: 7
 
   collect:
