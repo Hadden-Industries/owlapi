@@ -541,16 +541,16 @@ function identities(files, read) {
 // Follow the discriminant, not the spelling of a local variable. Unknown
 // expressions remain guarded. The transport selector normalizes a capability
 // through a literal mapping before falling back to the requested transport.
+const capabilityFields = [
+  "syntax",
+  "format",
+  "transport",
+  "sourceTransport",
+  "platform",
+  "os",
+];
 function capability(value, definition, seen = new Set()) {
-  const field = (name) =>
-    [
-      "syntax",
-      "format",
-      "transport",
-      "sourceTransport",
-      "platform",
-      "os",
-    ].includes(name);
+  const field = (name) => capabilityFields.includes(name);
   if (!value || seen.has(value) || seen.size >= 48) return false;
   const check = (child) =>
     capability(child, definition, new Set(seen).add(value));
@@ -709,8 +709,16 @@ function fixtureFlow(scopeKey, inRole, owners) {
       .map((name) => owners.get(name))
       .filter(Boolean),
   );
+  const discriminants = new Set([
+    ...capabilityFields,
+    "status",
+    "detailStatus",
+  ]);
   const projected = (field) =>
-    field === "source" || field === "method" || field === "purpose";
+    discriminants.has(field) ||
+    field === "source" ||
+    field === "method" ||
+    field === "purpose";
 
   // A field named source by itself is ambiguous inside a loader. Require
   // a package record, coordinate or profile selection at that boundary.
@@ -784,10 +792,101 @@ function fixtureFlow(scopeKey, inRole, owners) {
     return read?.module === "fs/promises" && read.name === "readFile";
   }
 
+  // Bind projected facts to their declared producers. An observation can
+  // concern a selected fixture without its outcome depending on the ID.
+  // Never apply this to the record as a whole or to arbitrary call results.
+  function observedField(source, value, field, definition, resolve) {
+    const call = value.type === "AwaitExpression" ? value.argument : value;
+    if (call?.type !== "CallExpression") return false;
+    const callee = call.callee;
+    const [file, name] = (resolve(callee) ?? "").split("#");
+    if (field === "platform")
+      return name === "reopenBlock" && inRole(file, "block-observation");
+    if (field === "sourceTransport")
+      return name === "measureComparisonWorker" && file === owners.get(name);
+    if (field === "syntax") {
+      // Profile selection forwards its one catalogue lookup unchanged.
+      const body = definition(callee)?.node.body?.body;
+      if (
+        file === source &&
+        inRole(source, "profile-trial") &&
+        body?.length === 1 &&
+        body[0].type === "ReturnStatement" &&
+        body[0].argument?.type === "CallExpression"
+      ) {
+        const [owner, operation] = (
+          resolve(body[0].argument.callee) ?? ""
+        ).split("#");
+        return operation === "measurementCases" && inRole(owner, "catalogue");
+      }
+      return name === "measurementCases" && inRole(file, "catalogue");
+    }
+    if (field !== "status") return false;
+    if (file && file === owners.get("createRun"))
+      return name === "readSelectedRuns";
+    if (name === "readIsolatedObservation" && inRole(file, "block-observation"))
+      return true;
+    // Parsing JSON is not an origin. Only the native receipt read and
+    // the sampler's iteration over worker stdout supply these observations.
+    if (
+      callee.object?.name === "JSON" &&
+      !definition(callee.object) &&
+      property(callee) === "parse" &&
+      call.arguments.length === 1
+    ) {
+      const input = definition(call.arguments[0]);
+      if (input?.parent?.kind !== "const") return false;
+      if (
+        inRole(source, "legacy-controller") &&
+        within(call, "verifyNativeObservations")
+      ) {
+        const read = definition(input.node.init?.argument?.callee);
+        return (
+          read?.type === "ImportBinding" &&
+          read.parent.source.value === "node:fs/promises" &&
+          read.node.imported?.name === "readFile"
+        );
+      }
+      const loop = input.parent.parent;
+      return (
+        inRole(source, "worker-sampler") &&
+        loop.type === "ForOfStatement" &&
+        loop.await &&
+        definition(loop.right)?.node.init?.arguments?.[0]?.properties?.some(
+          (p) => p.key?.name === "input" && property(p.value) === "stdout",
+        )
+      );
+    }
+    if (file === source)
+      return (
+        (name === "observeWindow" && source === owners.get(name)) ||
+        (name === "readEvidence" && inRole(source, "legacy-controller")) ||
+        (name === "readCompletedComparisonFile" &&
+          inRole(source, "legacy-evidence")) ||
+        (inRole(source, "profile-trial") &&
+          definition(callee)?.node.body?.body?.some(
+            (statement) =>
+              statement.type === "ReturnStatement" &&
+              statement.argument?.properties?.some(
+                (p) => p.key?.name === "status" && p.value.type === "Literal",
+              ),
+          ))
+      );
+    return (
+      inRole(source, "record-write") &&
+      property(callee) === "at" &&
+      property(callee.object) === "workers" &&
+      definition(callee.object.object)?.node.init?.properties?.some(
+        (p) => p.key?.name === "workers" && p.value.type === "ArrayExpression",
+      )
+    );
+  }
+
   function origins(
     source,
     value,
     definition,
+    resolve,
     seen = new Set(),
     projection = "",
   ) {
@@ -795,8 +894,16 @@ function fixtureFlow(scopeKey, inRole, owners) {
     if (seen.has(value)) return [];
     if (!value || seen.size >= 48) return ["unknown"];
     seen.add(value);
-    const trace = (node) => origins(source, node, definition, seen, projection);
+    const trace = (node) =>
+      origins(source, node, definition, resolve, seen, projection);
     if (value.type === "Literal") return [];
+    if (discriminants.has(projection) && value.type === "SpreadElement")
+      return trace(value.argument);
+    if (
+      discriminants.has(projection) &&
+      observedField(source, value, projection, definition, resolve)
+    )
+      return ["observation"];
     // Lexical choices still pass through the loader and call-flow checks.
     if (
       value.type === "ArrowFunctionExpression" ||
@@ -808,7 +915,11 @@ function fixtureFlow(scopeKey, inRole, owners) {
       return ["local"];
     // An argv list containing a fixture does not set an object's source.
     // Preserve source fields of coordinate objects within a list.
-    if (projected(projection) && value.type === "ArrayExpression")
+    if (
+      projected(projection) &&
+      !discriminants.has(projection) &&
+      value.type === "ArrayExpression"
+    )
       return value.elements.flatMap((entry) => {
         const element =
           entry?.type === "SpreadElement" ? entry.argument : entry;
@@ -830,6 +941,21 @@ function fixtureFlow(scopeKey, inRole, owners) {
     )
       return ["local", ...value.arguments.flatMap(trace)];
     if (value.type === "ChainExpression") return trace(value.expression);
+    if (value.type === "UnaryExpression" && value.operator === "typeof")
+      return ["local"];
+    if (
+      value.type === "MemberExpression" &&
+      (!projection || projection === "selector") &&
+      discriminants.has(property(value))
+    )
+      return origins(
+        source,
+        value.object,
+        definition,
+        resolve,
+        seen,
+        property(value),
+      );
     // Project the package discriminator, including saved/CLI alternatives.
     // The surrounding request can also carry a fixture. A fixture passed
     // as the source must still reach the predicate via the source edge.
@@ -847,6 +973,7 @@ function fixtureFlow(scopeKey, inRole, owners) {
         source,
         value.object,
         definition,
+        resolve,
         seen,
         value.property.name,
       );
@@ -886,13 +1013,24 @@ function fixtureFlow(scopeKey, inRole, owners) {
             : protocolField(entry.key.name ?? literal(entry.key)))
         )
           return [];
-        return origins(
+        if (
+          discriminants.has(projection) &&
+          !entry.computed &&
+          entry.value.type === "CallExpression" &&
+          !resolve(entry.value.callee)
+        )
+          return ["unresolved"];
+        const supplied = origins(
           source,
           entry.value,
           definition,
+          resolve,
           new Set(seen),
           projected(projection) ? "selector" : "",
         );
+        return discriminants.has(projection) && !entry.computed
+          ? supplied.map((k) => (k === "unknown" ? "unresolved" : k))
+          : supplied;
       });
     if (value.type === "ObjectExpression")
       return value.properties.flatMap((entry) =>
@@ -901,18 +1039,29 @@ function fixtureFlow(scopeKey, inRole, owners) {
     if (value.type !== "Identifier") return ["unknown"];
     const binding = definition(value);
     if (!binding && value.name === "undefined") return [];
+    if (
+      !binding &&
+      !identity(value.name) &&
+      capabilityFields.includes(projection)
+    )
+      return ["local"];
     if (!binding) return [identity(value.name) ? "fixture" : "unknown"];
     const pattern = binding.name.parent;
     const field =
       pattern.type === "AssignmentPattern" ? pattern.parent : pattern;
     if (
-      projection === "selector" &&
+      (!projection || projection === "selector") &&
       field.type === "Property" &&
       !field.computed &&
-      (field.key.name === "source" ||
+      (discriminants.has(field.key.name) ||
+        (projection && field.key.name === "source") ||
         (field.key.name === "method" && profileOwners.has(source)))
     ) {
-      if (pattern.type === "AssignmentPattern" && trace(pattern.right).length)
+      if (
+        pattern.type === "AssignmentPattern" &&
+        !capability(pattern.right, definition) &&
+        trace(pattern.right).length
+      )
         return ["unknown"];
       projection = field.key.name;
     }
@@ -933,9 +1082,40 @@ function fixtureFlow(scopeKey, inRole, owners) {
     }
     if (binding.type === "ImportBinding" && property(value.parent) === "length")
       return ["local"];
+    // The isolated worker normalizes its outcome after measurement.
+    // Account for every reassignment, including a conflicting replacement.
+    if (
+      projection === "status" &&
+      binding.parent?.kind === "let" &&
+      inRole(source, "isolated-worker") &&
+      resolve(binding.node.init?.argument?.callee?.object?.callee) ===
+        source + "#measure"
+    ) {
+      const writes = definition
+        .references(value)
+        .filter((ref) => ref.isWrite() && !ref.init);
+      return writes.flatMap(({ identifier }) => {
+        const rhs = identifier.parent.right;
+        const [file, name] = (resolve(rhs?.callee) ?? "").split("#");
+        return (name === "verifiedRejection" &&
+          inRole(file, "reading-validation")) ||
+          (name === "withNetworkEvidence" && file === source)
+          ? ["local"]
+          : trace(rhs);
+      });
+    }
     if (binding.parent?.kind === "const") {
       const loop = binding.parent.parent;
       const init = binding.node.init;
+      if (
+        projection === "status" &&
+        field.type === "Property" &&
+        field.key.name === "workers" &&
+        init?.type === "AwaitExpression" &&
+        init.argument.type === "CallExpression" &&
+        resolve(init.argument.callee) === owners.get("createRun") + "#readRun"
+      )
+        return ["observation"];
       if (
         value.parent.type === "MemberExpression" &&
         ["includes", "has"].includes(property(value.parent)) &&
@@ -1024,7 +1204,7 @@ function fixtureFlow(scopeKey, inRole, owners) {
   }
 
   return {
-    call(source, node, caller, called, name, definition, imported) {
+    call(source, node, caller, called, name, definition, imported, resolve) {
       if (loader.test(name)) loaders.add(caller);
       if (!called) return;
       // Other commands use method for the harness revision. Only track the
@@ -1036,24 +1216,29 @@ function fixtureFlow(scopeKey, inRole, owners) {
         const key = called + ":" + index;
         function connect(keys, target) {
           for (const origin of keys) {
-            if (origin === "unknown" || origin === "local") continue;
+            if (
+              origin === "unknown" ||
+              origin === "local" ||
+              origin === "observation"
+            )
+              continue;
             if (!edges.has(origin)) edges.set(origin, new Set());
             edges.get(origin).add(target);
           }
         }
-        const keys = origins(source, value, definition);
+        const keys = origins(source, value, definition, resolve);
         connect(keys, key);
         if (decodedRequest(source, value, definition, imported))
           connect(["decoded"], key + ":protocol");
-        if (keys.some((k) => k === "fixture" || k.includes(":")))
-          for (const field of fields)
+        if (keys.length || value.type === "ObjectExpression")
+          for (const field of [...fields, ...discriminants])
             connect(
-              origins(source, value, definition, new Set(), field),
+              origins(source, value, definition, resolve, new Set(), field),
               key + ":" + field,
             );
       });
     },
-    guard(source, selector, definition, line, imported) {
+    guard(source, selector, definition, line, imported, resolve) {
       if (catalogueRole(selector, definition, imported)) return false;
       if (optionName(selector, definition, imported)) return false;
       const protocol =
@@ -1069,14 +1254,20 @@ function fixtureFlow(scopeKey, inRole, owners) {
         source,
         selector,
         definition,
+        resolve,
         new Set(),
         protocol ? "protocol" : "selector",
       );
-      // An explicit fixture origin still wins over a capability field,
-      // e.g. a local object initialized with { platform: row.id }.
-      if (capability(selector, definition)) return keys.includes("fixture");
-      if (!keys.length || keys.includes("unknown") || keys.includes("fixture"))
-        return true;
+      // Defer all projected selectors until callers in later files have
+      // supplied their arguments. A single mixed input vetoes the exemption.
+      const independent =
+        capability(selector, definition) ||
+        (keys.length &&
+          keys.every(
+            (k) =>
+              k === "observation" ||
+              (inRole(source, "reading-validation") && k.endsWith(":status")),
+          ));
       const scope = enclosingFunction(selector);
       const provenance =
         keys.every((key) => key.endsWith(":source")) &&
@@ -1086,7 +1277,8 @@ function fixtureFlow(scopeKey, inRole, owners) {
         line,
         keys,
         loaderName: loader.test(implementation(scope)),
-        scope: provenance ? undefined : scopeKey(source, scope),
+        independent,
+        scope: provenance || independent ? undefined : scopeKey(source, scope),
       });
       return false;
     },
@@ -1098,14 +1290,24 @@ function fixtureFlow(scopeKey, inRole, owners) {
         return flow;
       }
       const flow = reachable("fixture");
+      const unknown = reachable("unresolved", "unknown");
       const decoded = reachable("decoded");
       const methods = reachable(
         ...["profileObservation", "runProtectedProfile"].map(
           (name) => owners.get(name) + "#" + name + ":0:method",
         ),
       );
-      for (const { source, line, keys, scope, loaderName } of predicates)
+      for (const {
+        source,
+        line,
+        keys,
+        scope,
+        loaderName,
+        independent,
+      } of predicates)
         if (
+          (!independent && !keys.length) ||
+          keys.some((k) => unknown.has(k)) ||
           (scope &&
             (loaderName ||
               (loaders.has(scope) && !keys.every((key) => decoded.has(key)))) &&
@@ -1487,7 +1689,7 @@ function dispatchChecks(rows, complete, scopeKey, callTarget) {
   return { observe, verify };
 }
 
-function decisionChecks(files, read, owners, rows, scopeKey) {
+function decisionChecks(files, read, owners, rows, scopeKey, callTarget) {
   const parserInputs = new Map();
   for (const row of rows)
     if (
@@ -1715,6 +1917,8 @@ function decisionChecks(files, read, owners, rows, scopeKey) {
             definition,
             node.loc.start.line,
             imported,
+            (callee) =>
+              callTarget(source, callee, imported, definition, evaluate),
           ),
       ) &&
       !(
@@ -2565,7 +2769,14 @@ export function checkProducerInventory(
       ? measuredCoverage(files, read, regularFile, roots, owners, rows)
       : undefined;
   const boundary = commandBoundary(scripts, rows, delegates, complete);
-  const checks = decisionChecks(files, read, owners, rows, scopeKey);
+  const checks = decisionChecks(
+    files,
+    read,
+    owners,
+    rows,
+    scopeKey,
+    callTarget,
+  );
   const targets = new Map();
   const callers = new Map();
   const timed = new Set();
@@ -3024,7 +3235,17 @@ export function checkProducerInventory(
                   target: called + ":" + index,
                 });
             });
-          checks.call(source, node, caller, called, name, definition, imported);
+          checks.call(
+            source,
+            node,
+            caller,
+            called,
+            name,
+            definition,
+            imported,
+            (callee) =>
+              callTarget(source, callee, imported, definition, evaluate),
+          );
           dispatch.observe(
             source,
             node,

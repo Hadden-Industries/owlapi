@@ -1543,6 +1543,7 @@ describe("native dependency graph contract", () => {
       "archive",
       "v8-stages",
       "jfr-method-trace",
+      "completed",
     );
     (data.fixtures[0].aliases ??= []).push(
       "root",
@@ -1597,6 +1598,22 @@ describe("native dependency graph contract", () => {
       tree.set(file, mutation);
       expect(scan).toThrow("Ontology identity branch:" + line + " via " + api);
       tree.set(file, read(file));
+    }
+    // The same declared field can carry a capability or a fixture ID.
+    // Include a sibling ID and a clean caller even in the mixed case.
+    const helper =
+      '\nfunction loadChoice({ syntax }) { return syntax === "turtle"; }';
+    const clean =
+      "loadChoice({ id: entry.input.id, syntax: entry.input.syntax });";
+    tree.set(api, read(api) + helper + clean);
+    expect(scan).not.toThrow();
+    for (const value of ["entry.input.id", "unresolved", "opaque()"]) {
+      tree.set(
+        api,
+        read(api) + helper + clean + `loadChoice({ syntax: ${value} });`,
+      );
+      const at = read(api).split("\n").length + 1;
+      expect(scan).toThrow("Ontology identity branch:" + at + " via " + api);
     }
     const methodPredicate = 'method === "v8-stages"';
     const observation = "util/performance/profile-observation.mjs";
@@ -1705,6 +1722,22 @@ describe("native dependency graph contract", () => {
     // Exercise the forwarded method separately. A direct fixture input to
     // the same predicate could otherwise mask a broken call edge.
     const forwarded = new Map([
+      [
+        "util/owlapi-reference/compare-java-js.mjs",
+        [
+          "native = JSON.parse(bytes);",
+          "native = JSON.parse(JSON.stringify({ javaLoad: { status: entry.input.id } }));",
+          'native.javaLoad.status === "completed"',
+        ],
+      ],
+      [
+        "util/performance/cli.mjs",
+        [
+          "const [worker] = workers;",
+          "const [worker] = [{status:input.id}];",
+          'worker.status !== "completed"',
+        ],
+      ],
       [
         observation,
         [
