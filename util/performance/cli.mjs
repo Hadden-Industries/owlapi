@@ -466,8 +466,20 @@ export async function performanceCommand(
   const method = command === "measure" ? await measurementMethod() : undefined;
   const { like } = values;
   const local = like && runId.test(like);
+  const native =
+    values.source === "java-release" && values.test === "ontology.load";
+  const { "dry-run": dryRun, ...options } = values;
+  delete options.directory;
+  if (native) delete options.cache;
   return withRunDirectory(directory, lockPath, execute, {
     preflight: async () => {
+      if (native) {
+        const { preflightNativeTrial } = await import("./native-trial.mjs");
+        await preflightNativeTrial(options);
+      } else if (values.test === "api.batch") {
+        const { preflightBatchTrial } = await import("./batch-plan.mjs");
+        await preflightBatchTrial(options);
+      }
       if (local)
         return planMeasurement(
           values,
@@ -483,10 +495,7 @@ export async function performanceCommand(
   });
   async function execute(prepared) {
     if (command === "list") return listRuns(directory);
-    if (values.source === "java-release" && values.test === "ontology.load") {
-      const { "dry-run": dryRun, ...options } = values;
-      delete options.directory;
-      delete options.cache;
+    if (native) {
       const runner = dryRun ? undefined : await import("./runner.mjs");
       runner?.requireMeasurementHost();
       const { planNativeTrial } = await import("./native-trial.mjs");
@@ -510,8 +519,6 @@ export async function performanceCommand(
       });
     }
     if (values.test === "api.batch") {
-      const { "dry-run": dryRun, ...options } = values;
-      delete options.directory;
       const runner = dryRun ? undefined : await import("./runner.mjs");
       runner?.requireMeasurementHost();
       if (!options.source) throw Error("Batch trials require --source");
@@ -685,7 +692,8 @@ export async function batchSuiteCommand(
   { directory: requested, lockPath, javascript, owners, prompt, publish },
 ) {
   const directory = runDirectory({ directory: requested });
-  const { batchMode, checkBatchSelection } = await import("./batch-plan.mjs");
+  const { batchMode, checkBatchSelection, checkMissingBatchSize } =
+    await import("./batch-plan.mjs");
   const comparison = javascript?.source === "comparison";
   if (comparison && typeof publish !== "function")
     throw Error("Missing comparison receipt publisher");
@@ -731,6 +739,8 @@ export async function batchSuiteCommand(
           fixture,
         });
         checkBaselineRows(entries, javaSuite, mode);
+        if (mode === "missing")
+          await checkMissingBatchSize(javaSuite, fixture, parameters, intent);
       },
     },
   );

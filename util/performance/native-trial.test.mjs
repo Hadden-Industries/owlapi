@@ -49,6 +49,12 @@ jest.unstable_mockModule(
   "../owlapi-reference/comparison-performance.mjs",
   () => ({ ...performanceModule, measureComparisonWorker: measure }),
 );
+const oracleModule = await import("../owlapi-reference/comparison-oracle.mjs");
+const admit = jest.fn(oracleModule.admitBenchmarkReference);
+jest.unstable_mockModule("../owlapi-reference/comparison-oracle.mjs", () => ({
+  ...oracleModule,
+  admitBenchmarkReference: admit,
+}));
 const { prepareNativeLoad } = await import("./native-load.mjs");
 const { oracleVersion, ontologyRequestBytes } =
   await import("../owlapi-reference/comparison-oracle.mjs");
@@ -70,6 +76,7 @@ beforeEach(async () => {
   documentFault = undefined;
   verified.length = 0;
   dispatch.mockReset();
+  admit.mockReset().mockImplementation(oracleModule.admitBenchmarkReference);
 });
 afterEach(async () => {
   jest.restoreAllMocks();
@@ -96,6 +103,48 @@ function command(...extra) {
     join(directory, "lock.sqlite"),
   );
 }
+
+test("native capacity reserves replacements, activity and recovery before launch", async () => {
+  const fixture = [
+    "foaf",
+    "goodrelations",
+    "muto",
+    "obo-ado",
+    "obo-agro",
+    "obo-aism",
+    "obo-aro",
+    "obo-bto",
+    "obo-cdno",
+    "obo-chmo",
+  ];
+  admit.mockRejectedValue(Error("Premature Java admission"));
+  const options = { ...values(), fixture, rounds: "30" };
+  const refused = /Run exceeds size limit/u;
+  // At 30 rounds even the workers alone need 320 * (3072 + 256) bytes.
+  // At 27 the workers fit, but the activity polls and outcomes do not.
+  for (const rounds of ["30", "27"])
+    await expect(
+      planNativeTrial({ ...options, rounds }, directory, directory),
+    ).rejects.toThrow(refused);
+  expect(verified).toEqual([]);
+  expect(dispatch).not.toHaveBeenCalled();
+  const partial = join(directory, newRunId() + ".partial.jsonl");
+  await writeFile(partial, "pending");
+  const args = Object.entries(options).flatMap(([key, value]) =>
+    [value].flat().flatMap((item) => ["--" + key, item]),
+  );
+  await expect(
+    performanceCommand(
+      ["measure", "--dry-run", "--directory", directory, ...args],
+      join(directory, "lock.sqlite"),
+    ),
+  ).rejects.toThrow(refused);
+  expect(await readFile(partial, "utf8")).toBe("pending");
+  const { preflightNativeTrial } = await import("./native-trial.mjs");
+  const result = await preflightNativeTrial({ ...options, rounds: "26" });
+  expect(result.cases).toHaveLength(10);
+  expect(admit).not.toHaveBeenCalled();
+}, 60_000);
 
 test("dry-run admits the ordered release without exposing private coordinates", async () => {
   for (const option of ["profile", "parsing-mode", "version", "archive"])

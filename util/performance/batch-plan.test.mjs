@@ -234,6 +234,64 @@ beforeEach(async () => {
 });
 afterEach(async () => rm(scratch, { recursive: true, force: true }));
 
+test("timed API capacity precedes recovery, acquisition and fixture work", async () => {
+  const { checkBatchSelection } = await import("./batch-plan.mjs");
+  const request = {
+    action: "run",
+    suite: "api-benchmarks",
+    input: [second],
+    profile: js.profile[0],
+  };
+  const select = (runCount) =>
+    checkBatchSelection(
+      request,
+      {
+        benchmarkMode: "frozen",
+        benchmarkParameters: { runCount },
+      },
+      false,
+    );
+  // One JS group alone needs 2,048 + 256 + 96 * 11,000 bytes.
+  const refused = /Invalid API batch definition or size/u;
+  await expect(select(11000)).rejects.toThrow(refused);
+  for (const options of [js, java])
+    await expect(
+      planBatchTrial(
+        { ...options, fixture: [second], repetitions: "11000" },
+        scratch,
+      ),
+    ).rejects.toThrow(refused);
+  // A malformed partial would fail first if recovery had begun.
+  const runs = join(scratch, "runs");
+  await mkdir(runs);
+  const partial = join(runs, "20270101T000000Z-00000001.partial.jsonl");
+  await writeFile(partial, "pending");
+  await expect(
+    command(
+      "--test",
+      "api.batch",
+      "--fixture",
+      second,
+      "--source",
+      "archive",
+      "--archive",
+      "local.tgz",
+      "--profile",
+      js.profile[0],
+      "--repetitions",
+      "11000",
+      "--dry-run",
+    ),
+  ).rejects.toThrow(refused);
+  expect(await readFile(partial, "utf8")).toBe("pending");
+  expect(install).not.toHaveBeenCalled();
+  expect(reference).not.toHaveBeenCalled();
+  await expect(select(10300)).resolves.toMatchObject({
+    fixture: [second],
+    parameters: { runCount: 10300 },
+  });
+}, 30_000);
+
 test("refuse mixed subjects, duplicate groups and invalid counts before acquisition", async () => {
   for (const options of [
     { ...js, profile: [] },

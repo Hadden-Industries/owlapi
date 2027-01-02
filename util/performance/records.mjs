@@ -352,6 +352,30 @@ export function nativeWorker(
 const nativeOutcomeBytes = 1024;
 const nativeWorkerBytes = (plan) => 3072 + jvmBytes(plan);
 
+function nativeReservation(plan, count) {
+  const attempts = count * (plan.rounds + 2);
+  const poll = launchBytes("activity", {
+    n: attempts,
+    outside: widestReading(schema.$defs.outside.anyOf[1]),
+  });
+  const size =
+    count * nativeOutcomeBytes + attempts * (nativeWorkerBytes(plan) + poll);
+  return { size, attempts };
+}
+
+/** Include every possible replacement, activity poll and interrupted seal. */
+export function checkNativeSize(plan, cases) {
+  const { size, attempts } = nativeReservation(plan, cases.length);
+  const bytes = minimumRunBytes(
+    plan,
+    cases,
+    cases.length * plan.rounds,
+    attempts,
+  );
+  if (bytes + size > plan.rules.maxRunBytes)
+    throw Error("Run exceeds size limit");
+}
+
 // Check only the launch window. Protocols own their measurement precision.
 function checkWorkerWindow({ n, start, ms }, run, advance) {
   const issue = clockIssue([{ n, start, ms }], [run.run], advance);
@@ -456,10 +480,7 @@ function requiredFields({ required, properties }) {
 
 // Bound each record before constructing any sample schedule. Only known or
 // unavoidable bytes count here. The writer reserves the actual header and seal.
-export function checkBatchMemorySize(plan, definition, memory) {
-  const { workloadIds } = definition;
-  const { coldSamples } = memory.protocol;
-  const planned = coldSamples * workloadIds.length;
+function minimumRunBytes(plan, cases, planned, recorded = planned) {
   const defs = schema.$defs;
   const rows = [
     {
@@ -470,22 +491,7 @@ export function checkBatchMemorySize(plan, definition, memory) {
       ],
       ...plan,
     },
-    {
-      ...requiredFields(defs.memoryCase),
-      definition: {
-        ...requiredFields(defs.batchDefinition),
-        engine: plan.engine,
-        ...definition,
-      },
-      memory: {
-        ...requiredFields(defs.batchMemory),
-        ...memory,
-        protocol: {
-          ...requiredFields(defs.batchMemory.properties.protocol),
-          ...memory.protocol,
-        },
-      },
-    },
+    ...cases,
     {
       ...requiredFields(defs.run),
       environment: requiredFields(defs.environment),
@@ -494,10 +500,56 @@ export function checkBatchMemorySize(plan, definition, memory) {
       ...requiredFields(defs.end),
       state: "interrupted",
       planned,
-      recorded: planned,
+      recorded,
     },
   ];
-  const framing = Buffer.byteLength(rows.map(line).join(""));
+  return Buffer.byteLength(rows.map(line).join(""));
+}
+
+/** Reserve a complete timed reply without acquiring the package or generating fixtures. */
+export function checkBatchTimeSize(plan, definition) {
+  const row = {
+    ...requiredFields(schema.$defs.batchCase),
+    definition: {
+      ...requiredFields(schema.$defs.batchDefinition),
+      engine: plan.engine,
+      ...definition,
+    },
+  };
+  if (
+    minimumRunBytes(plan, [row], 1) + batchReplyLimit(definition, plan) >
+    plan.rules.maxRunBytes
+  )
+    throw Error("Invalid API batch definition or size");
+}
+
+export function checkBatchMemorySize(plan, definition, memory) {
+  const { workloadIds } = definition;
+  const { coldSamples } = memory.protocol;
+  const planned = coldSamples * workloadIds.length;
+  const defs = schema.$defs;
+  const framing = minimumRunBytes(
+    plan,
+    [
+      {
+        ...requiredFields(defs.memoryCase),
+        definition: {
+          ...requiredFields(defs.batchDefinition),
+          engine: plan.engine,
+          ...definition,
+        },
+        memory: {
+          ...requiredFields(defs.batchMemory),
+          ...memory,
+          protocol: {
+            ...requiredFields(defs.batchMemory.properties.protocol),
+            ...memory.protocol,
+          },
+        },
+      },
+    ],
+    planned,
+  );
   if (
     !Number.isSafeInteger(coldSamples) ||
     coldSamples < 1 ||
@@ -3091,17 +3143,8 @@ function begin(plan, cases, run) {
   const nativeClock = native && workerClock();
   let nextNative;
   if (native) {
-    const attempts = selected.length * (rounds + 2);
-    const poll = launchBytes("activity", {
-      n: attempts,
-      outside: widestReading(schema.$defs.outside.anyOf[1]),
-    });
-    reserve(
-      bytes +
-        selected.length * nativeOutcomeBytes +
-        attempts * (nativeWorkerBytes(plan) + poll),
-      attempts,
-    );
+    const { size, attempts } = nativeReservation(plan, selected.length);
+    reserve(bytes + size, attempts);
   }
   if (trial) reserve(bytes + 2 * preserveBytes(2) + 512, 2);
   function beforeLaunch(number, round, globalN) {

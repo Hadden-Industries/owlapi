@@ -10,10 +10,11 @@ import {
   measurementMethod,
 } from "./plan.mjs";
 import { selectNativeLoads, resolveNativeLoads } from "./native-load.mjs";
-import { planDigest, workerJvmLimits } from "./records.mjs";
+import { checkNativeSize, planDigest, workerJvmLimits } from "./records.mjs";
 import { verifyInputs } from "./verify-inputs.mjs";
 
-async function select(values, scratch, method) {
+/** Check the selected cases before recovery or Java acquisition. */
+export async function preflightNativeTrial(values) {
   for (const key of Object.keys(values))
     assert.ok(
       [
@@ -30,14 +31,11 @@ async function select(values, scratch, method) {
       "Unexpected Java option " + key,
     );
   assert.equal(values.envelope ?? "standard", "standard");
-  await checkHarness(method);
   const policy = await benchmarkPolicy();
   const rounds = count("rounds", values.rounds ?? policy.rules.rounds);
   assert.ok(rounds <= policy.rules.maxRounds, "Too many --rounds");
   const selection = await selectNativeLoads(values, policy.rules);
-  const identity = await javaIdentity(selection.environment, scratch);
-  assert.equal(identity.jars, 64, "Expected the locked Java release");
-  const plan = {
+  const base = {
     t: "plan",
     schema: 3,
     envelope: "standard",
@@ -45,13 +43,9 @@ async function select(values, scratch, method) {
     engine: "java",
     protocol: "ontology-load/1",
     jvmProof: 1,
-    packages: [identity],
-    code: method.code,
-    harness: method.harness,
-    rounds,
-    shares: 1,
-    ...policy,
   };
+  const schedule = { rounds, shares: 1, ...policy };
+  const plan = { ...base, ...schedule };
   const {
     memoryBudgetMiB: windowsJobMiB,
     nodeHeapMiB,
@@ -71,6 +65,23 @@ async function select(values, scratch, method) {
     "Unexpected native JVM policy",
   );
   const cases = selection.selected.map(({ row }) => row);
+  checkNativeSize(plan, cases);
+  return { base, schedule, cases, selection };
+}
+
+async function select(values, scratch, method) {
+  await checkHarness(method);
+  const { base, schedule, cases, selection } =
+    await preflightNativeTrial(values);
+  const identity = await javaIdentity(selection.environment, scratch);
+  assert.equal(identity.jars, 64, "Expected the locked Java release");
+  const plan = {
+    ...base,
+    packages: [identity],
+    code: method.code,
+    harness: method.harness,
+    ...schedule,
+  };
   return { plan, cases, selection, digest: planDigest(plan, cases) };
 }
 

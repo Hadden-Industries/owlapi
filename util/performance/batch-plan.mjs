@@ -6,6 +6,7 @@ import { canonicalJson, jsonEquals } from "../../scripts/canonical-json.mjs";
 import { PACKAGE_NAME } from "../../scripts/package-identity.mjs";
 import {
   BENCHMARK_DEFINITIONS,
+  findMissingJavaBaselineIds,
   prepareSharedFixtureDirectory,
   sharedFixtureInputs,
 } from "../benchmark-owlapi-java-parity.mjs";
@@ -39,6 +40,7 @@ import { requireBenchmarkWitness } from "./block-observation.mjs";
 import {
   checkBatchCounts,
   checkBatchMemorySize,
+  checkBatchTimeSize,
   planDigest,
   verifyBatchPlan,
   verifyBatchSubject,
@@ -500,9 +502,20 @@ export async function checkBatchSelection(request, options, comparison) {
   const intent = comparison
     ? await comparisonIntent(options, fixture)
     : undefined;
+  const policy = await benchmarkPolicy();
+  for (const role of mode === "refresh" ? ["java", ...roles] : roles)
+    checkTimedSelection(
+      {
+        ...parameters,
+        workloadIds: fixture,
+        engine: role === "java" ? "java" : "javascript",
+        ...(role !== "java" && { behaviorProfileId: role }),
+      },
+      intent,
+      policy,
+    );
   if (mode === "live") {
     const coldSamples = benchmarkColdSamples(options, mode);
-    const policy = await benchmarkPolicy();
     for (const role of roles)
       checkBatchMemorySize(
         {
@@ -532,6 +545,41 @@ export async function comparisonIntent(options, inputs) {
     [inputs].flat(),
   );
   return { options: originalMemoryOptions(options), memory };
+}
+
+function checkTimedSelection(definition, intent, policy) {
+  checkBatchTimeSize(
+    {
+      engine: definition.engine,
+      protocol: "api-batch/1",
+      ...batchLimits(intent?.memory),
+      ...policy,
+    },
+    definition,
+  );
+}
+
+/** Only absent baseline groups produce a new Java record. */
+export async function checkMissingBatchSize(
+  javaSuite,
+  fixture,
+  parameters,
+  intent,
+) {
+  const workloadIds = findMissingJavaBaselineIds(javaSuite, fixture);
+  if (workloadIds.length)
+    checkTimedSelection(
+      { engine: "java", workloadIds, ...parameters },
+      intent,
+      await benchmarkPolicy(),
+    );
+}
+
+/** Plan before CLI recovery and recheck at independent trial acquisition. */
+export async function preflightBatchTrial(values, comparison = false, intent) {
+  const definition = select(values, comparison);
+  checkTimedSelection(definition, intent, await benchmarkPolicy());
+  return definition;
 }
 
 // The command obtains the original comparison observation. A portable
@@ -585,7 +633,7 @@ async function planTrial(
   install,
   intent,
 ) {
-  const definition = select(values, !!digestPin);
+  const definition = await preflightBatchTrial(values, !!digestPin, intent);
   const settings = await envelope(
     values,
     definition,
