@@ -29,8 +29,12 @@ jest.unstable_mockModule("node:fs/promises", () => ({
 jest.unstable_mockModule("../performance/process-qos.mjs", () => ({
   observeProcessQos: async () => "test",
 }));
-const { measurementHost, preserveLoadWorkerFlags } =
-  await import("../performance/measurement-host.mjs");
+const {
+  measurementHost,
+  preserveLoadWorkerFlags,
+  verifiedPilotProcessor,
+  verifyPilotHost,
+} = await import("../performance/measurement-host.mjs");
 
 function observe(admission, tail = []) {
   observations = [
@@ -114,6 +118,56 @@ test("refuse substituted hosts, packages, protocols and manual overrides", async
       await expect(
         selectPreserveLoadEnvelope({ ...request, ...change }),
       ).rejects.toThrow("Expected guarded");
+  });
+});
+
+test("pilot admission and retained processor facts enforce the same affinity", async () => {
+  await withHost({}, async () => {
+    const { envelope } = await selectComparisonEnvelope({}, []);
+    const processor = {
+      classification: "performance-only",
+      appliedMask: "0x1",
+      totalLogicalProcessors: 2,
+      availableLogicalProcessors: 1,
+      coreClasses: [
+        { efficiencyClass: 0, mask: "0x2" },
+        { efficiencyClass: 1, mask: "0x1" },
+      ],
+    };
+    const raw = {
+      ...processor,
+      smt: false,
+      coreClasses: processor.coreClasses.map((row) => ({
+        ...row,
+        coreCount: 1,
+      })),
+    };
+    const host = (value) =>
+      observe({
+        kind: "admission",
+        schemaVersion: 1,
+        status: "admitted",
+        budgetMiB: 4096,
+        reserveBytes: 2 ** 31,
+        availableRamBytes: 2 ** 32,
+        commitHeadroomBytes: 2 ** 32,
+        processor: value,
+      });
+    await verifyPilotHost(await host(raw), envelope);
+    expect(verifiedPilotProcessor(raw)).toStrictEqual(processor);
+    for (const invalid of [
+      null,
+      { ...raw, appliedMask: "0x2" },
+      { ...raw, appliedMask: ["0x1"] },
+      { ...raw, classification: "unknown" },
+      { ...raw, totalLogicalProcessors: 65 },
+      { ...raw, coreClasses: Array(65).fill(raw.coreClasses[1]) },
+    ]) {
+      expect(() => verifiedPilotProcessor(invalid)).toThrow("pilot processor");
+      await expect(
+        verifyPilotHost(await host(invalid), envelope),
+      ).rejects.toThrow("pilot processor");
+    }
   });
 });
 

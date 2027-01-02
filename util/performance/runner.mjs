@@ -393,8 +393,11 @@ export async function measureShare({
   attempt,
   assignment,
   prompt,
+  pilot = false,
 }) {
   requireMeasurementHost();
+  assert.equal(typeof pilot, "boolean");
+  if (pilot) assert.ok(isCurrentLoad(plan, "scheduled"));
   planDigest(plan, cases);
   if (
     (!isCurrentLoad(plan, "scheduled") && !preserve(plan)) ||
@@ -439,6 +442,7 @@ export async function measureShare({
     attempt,
     assignment,
     slots,
+    ...(pilot && { pilot }),
   });
   if (preserve(plan)) {
     request.presets = await Promise.all(
@@ -925,6 +929,12 @@ export async function runInstalledProtocol(
   const { plan, cases, directory, slots } = request;
   checkDispatchMode(plan, slots);
   if (!host.environment.qos) throw Error("Missing controller QoS observation");
+  if (request.pilot !== undefined) {
+    assert.equal(request.pilot, true);
+    assert.ok(slots && isCurrentLoad(plan, "scheduled"));
+    const { verifyPilotHost } = await import("./measurement-host.mjs");
+    await verifyPilotHost(host, (await controllerSettings(request)).envelope);
+  }
   if (slots) await checkParticipants(request);
   const trialPosition = preserveTrialPosition(request);
   let authorize;

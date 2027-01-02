@@ -189,7 +189,54 @@ export async function verifyProfileHost(host, envelope) {
   await checkStandardJob(host, envelope, profileProtocol);
 }
 
-async function checkStandardJob(host, controller, protocol) {
+// The native launcher can apply one 64-bit group mask. Keep only the
+// processor facts required to verify that mask after the Job drains.
+export function verifiedPilotProcessor(processor) {
+  const {
+    classification,
+    appliedMask,
+    availableLogicalProcessors,
+    totalLogicalProcessors,
+    coreClasses,
+  } = processor ?? {};
+  if (
+    typeof appliedMask !== "string" ||
+    !Number.isSafeInteger(totalLogicalProcessors) ||
+    totalLogicalProcessors > 64 ||
+    !Array.isArray(coreClasses) ||
+    coreClasses.length > totalLogicalProcessors ||
+    !coreClasses.every(
+      (core) =>
+        typeof core?.mask === "string" &&
+        Number.isSafeInteger(core.efficiencyClass) &&
+        core.efficiencyClass <= 255,
+    ) ||
+    !admitsPerformanceProcessor(processor)
+  )
+    throw Error("Unverified pilot processor");
+  return {
+    classification,
+    appliedMask,
+    availableLogicalProcessors,
+    totalLogicalProcessors,
+    coreClasses: coreClasses.map(({ efficiencyClass, mask }) => ({
+      efficiencyClass,
+      mask,
+    })),
+  };
+}
+
+export async function verifyPilotHost(host, envelope) {
+  if (envelope.name !== "standard") throw Error("Expected standard pilot Job");
+  await checkStandardJob(host, envelope, "pilot", verifiedPilotProcessor);
+}
+
+async function checkStandardJob(
+  host,
+  controller,
+  protocol,
+  acceptsProcessor = admitsPerformanceProcessor,
+) {
   const admission = await admissions.get(host)?.();
   const reserve = admission?.reserveBytes;
   if (
@@ -200,7 +247,7 @@ async function checkStandardJob(host, controller, protocol) {
     process.env.NODE_OPTIONS !==
       comparisonNodeHeapFlag(controller.nodeHeapMiB) ||
     admission?.budgetMiB !== controller.windowsJobMiB ||
-    !admitsPerformanceProcessor(admission.processor) ||
+    !acceptsProcessor(admission.processor) ||
     // Use the native physical-memory calculation within its standard bounds.
     // The protected javaRdfLoad switch has a different Job and 1 GiB reserve.
     !Number.isSafeInteger(reserve) ||

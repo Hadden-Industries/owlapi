@@ -42,7 +42,9 @@ jest.unstable_mockModule("./verify-inputs.mjs", () => ({
   },
 }));
 const flags = jest.fn();
+const { verifyPilotHost } = await import("./measurement-host.mjs");
 jest.unstable_mockModule("./measurement-host.mjs", () => ({
+  verifyPilotHost,
   measurementHost: () => {
     throw Error("Unexpected native controller");
   },
@@ -244,6 +246,16 @@ async function fixture(refusal = false, root = false, count = 2) {
     );
   return { request, subjects, launches, dispatch };
 }
+
+test("a pilot cannot use a copied environment as live Job admission", async () => {
+  const { request, launches, dispatch } = await fixture();
+  request.pilot = true;
+  const before = readdirSync(directory);
+  await expect(dispatch()).rejects.toThrow("No matching pilot Windows Job");
+  expect(installed).not.toHaveBeenCalled();
+  expect(launches).toEqual([]);
+  expect(readdirSync(directory)).toEqual(before);
+});
 
 test("a paired share seals alternating workers and retries the whole group after one instrument loss", async () => {
   const { request, subjects, launches, dispatch } = await fixture();
