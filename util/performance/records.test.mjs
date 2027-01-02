@@ -139,7 +139,7 @@ const cases = [
     share: 1,
   },
 ];
-test("the plan binds canonical registry occurrences, including nested aliases", () => {
+function registryOccurrences() {
   const slot = {
     slots: ["@fixture/alias"],
     name: "fixture-real",
@@ -148,6 +148,11 @@ test("the plan binds canonical registry occurrences, including nested aliases", 
   };
   const nested = { ...slot, slots: ["@fixture/alias", "fixture-real"] };
   delete nested.name;
+  return [slot, nested];
+}
+
+test("the plan binds canonical registry occurrences, including nested aliases", () => {
+  const [slot, nested] = registryOccurrences();
   const bind = (dependencies) =>
     planDigest(
       {
@@ -927,8 +932,8 @@ it("uses the actual default heap in bytes, independently of controller limits", 
   replay();
 });
 
-it("checks each grouped cold launch against its own effective maximum", async () => {
-  const { header, receipt } = await batchExample("java");
+async function coldExample(engine = "java") {
+  const { header, receipt } = await batchExample(engine);
   header.plan.envelope = "comparisonJob";
   header.plan.comparisonMemory = diagnosticMemory("grouped");
   header.plan.protocol = "api-memory/1";
@@ -965,12 +970,21 @@ it("checks each grouped cold launch against its own effective maximum", async ()
       status: "completed",
       ...identity,
       input: turn.input,
-      javaVersion: "21",
-      owlapiVersion: header.plan.packages[0].version,
+      ...(engine === "java"
+        ? { javaVersion: "21", owlapiVersion: header.plan.packages[0].version }
+        : {
+            behaviorProfileId: turn.role,
+            nodeVersion: program.definition.node,
+          }),
       verificationCount: 40,
-      checkpoints: javaCheckpoints(),
+      checkpoints: engine === "java" ? javaCheckpoints() : checkpoints,
     },
   };
+  return { header, row };
+}
+
+it("checks each grouped cold launch against its own effective maximum", async () => {
+  const { header, row } = await coldExample();
   const replay = () => replayWorker(header, row);
   expect(replay).toThrow(/worker JVM/);
   row.jvm = observedJvm;
@@ -4392,8 +4406,7 @@ function preserveReading(header, round) {
   };
 }
 
-it("accepts signed source identity without archive fields and checks its pins", async () => {
-  const { plan, cases } = await preserveHeader();
+function useSignedSources(plan) {
   plan.packages = plan.packages.map(
     ({ installed, name, version, dependencies }, i) => ({
       source: "signed-source",
@@ -4416,6 +4429,11 @@ it("accepts signed source identity without archive fields and checks its pins", 
       ],
     }),
   );
+}
+
+it("accepts signed source identity without archive fields and checks its pins", async () => {
+  const { plan, cases } = await preserveHeader();
+  useSignedSources(plan);
   expect(planDigest(plan, cases)).toHaveLength(64);
   for (const change of [
     { archive: digest("no") },
@@ -9832,3 +9850,972 @@ test("diagnostic profile rejects source substitution and Java loader options", a
   };
   expect(() => planDigest(java.header.plan, java.header.cases)).toThrow();
 });
+
+// Sealed inputs for identity mutations. Independent examples reuse fixed run
+// IDs, so keep their files separate even when testing them in a single table.
+async function identityExamples() {
+  const examples = [];
+  const save = (label, path) =>
+    examples.push({ label, bytes: readFileSync(path) });
+  const open = (draft) =>
+    createRun(mkdtempSync(join(directory, "identity-")), draft);
+
+  const load = structuredClone(header);
+  load.plan.packages[0].dependencies = registryOccurrences();
+  const standalone = await open(load);
+  await standalone.append(outcome);
+  for (let n = 1; n <= 5; n++) await appendReading(standalone, worker(n));
+  save("JS load", await standalone.seal());
+
+  const crashed = await open(load);
+  await crashed.append(outcome);
+  const exit = {
+    ...worker(1),
+    status: "crashed",
+    reason: "process",
+    bindingObserved: false,
+  };
+  delete exit.peak;
+  await appendReading(crashed, exit);
+  save("JS interruption", await crashed.seal("interrupted"));
+  const failedTrial = await open(load);
+  await failedTrial.append(outcome);
+  await appendReading(failedTrial, {
+    ...worker(1),
+    status: "mismatch",
+    reason: "settings",
+    ...trialEvidence([verifiedCold]),
+  });
+  save("JS mismatch", await failedTrial.seal("interrupted"));
+
+  const precheck = await open(load);
+  await precheck.append({
+    t: "outcome",
+    case: 1,
+    module: outcome.module,
+    status: "mismatch",
+    phase: "public-load",
+    outcome: digest("failed"),
+    exitAfterOperation: "timeout",
+    settingsPending: true,
+    qosIssue: "missing",
+    replayFailed: true,
+    observations: [verifiedCold],
+  });
+  save("JS precheck", await precheck.seal("interrupted"));
+
+  const failedLoad = structuredClone(load);
+  failedLoad.cases[0].metric = "both";
+  const failedLaunch = await open(failedLoad);
+  await failedLaunch.append(outcome);
+  await appendReading(failedLaunch, {
+    ...worker(1),
+    status: "refused",
+    reason: "public-load",
+    phase: "public-load",
+    attempt: 1,
+    refusalLoad: 50,
+    refusalManager: 20,
+    outcome: digest("refused"),
+    exitAfterReply: "timeout",
+    failedSettings: outcome.settings,
+  });
+  await appendReading(failedLaunch, {
+    ...worker(2),
+    status: "mismatch",
+    outcome: digest("network"),
+    load: [120, 90],
+    manager: [60, 50],
+    reason: "public-load",
+    exitAfterOperation: "timeout",
+    observations: [changedSettings],
+    coldMismatch: "settings",
+    qosIssue: "missing",
+  });
+  await appendReading(failedLaunch, {
+    ...worker(3),
+    status: "refused",
+    reason: "public-load",
+    phase: "public-load",
+    attempt: 1,
+    refusalLoad: 50,
+    refusalManager: 20,
+    outcome: digest("refused"),
+    exitAfterVerdict: "timeout",
+    qosIssue: "missing",
+    failedSettings: outcome.settings,
+  });
+  save("JS refusal", await failedLaunch.seal("interrupted"));
+
+  const scheduled = campaignHeader();
+  scheduled.run.control = true;
+  scheduled.run.run = scheduled.run.roster[0];
+  const control = await open(scheduled);
+  for (const number of [3, 4])
+    await control.append({ ...outcome, case: number });
+  await appendReading(control, {
+    ...worker(1),
+    n: 3,
+    case: 3,
+    ...controlClocks(3),
+  });
+  save("scheduled control", await control.seal("interrupted"));
+
+  const native = await nativeExample("both", qualifiedFixture);
+  const java = await open(native.header);
+  await java.append(native.admission);
+  await java.append(
+    nativeWorker(native.header.run, native.selected, {
+      ...native.sample,
+      jvm: { ...observedJvm, initialHeapBytes: 512 * 1024 ** 2 },
+    }),
+  );
+  await java.append({ t: "activity", n: 1, outside: null });
+  save("native load", await java.seal());
+
+  const refusal = await open(native.header);
+  await refusal.append(native.admission);
+  const failed = structuredClone(native.sample);
+  failed.levels.length = 1;
+  Object.assign(failed.levels[0], {
+    status: "failed",
+    phase: "import-acquisition",
+    category: "IOException",
+    sourceToLoadNanos: [],
+    wallNanos: [],
+    sourceToLoadRefusalNanos: [4],
+    refusalNanos: [3],
+  });
+  failed.jvm = { ...observedJvm, initialHeapBytes: 512 * 1024 ** 2 };
+  await refusal.append(
+    nativeWorker(native.header.run, native.selected, failed),
+  );
+  await refusal.append(programPoll);
+  save("native refusal", await refusal.seal());
+
+  const grouped = await batchExample("javascript");
+  const [subject] = grouped.header.plan.packages;
+  subject.source = "archive";
+  grouped.receipt.binding.subject = grouped.header.run.subject =
+    comparisonIdentity(subject);
+  Object.assign(grouped.header.plan, {
+    envelope: "comparisonJob",
+    comparisonMemory: diagnosticMemory("grouped"),
+    comparisonSubjectSha256: comparisonIdentity({
+      harnessSha256: grouped.header.plan.harness,
+      candidate: {
+        mode: "INSTALLED_CANDIDATE",
+        tarballSha256: subject.archive,
+        contentSha256: subject.installed,
+        candidate: {
+          package: { name: subject.name, version: subject.version },
+        },
+      },
+    }),
+  });
+
+  for (const [label, { header, receipt }] of [
+    ["parser", await parserExample()],
+    ["parser proofs", await familyExample("jsonld", ["--quad-budget"])],
+    ["parser depth", await familyExample("functional")],
+    ["parser translation", await familyExample("owl-to-rdf")],
+    ["parser quads", await familyExample("rdf-to-owl")],
+    ["grouped JS batch", grouped],
+    [
+      "WebVOWL reopen",
+      await profileExample("webvowl-reopen", qualifiedFixture),
+    ],
+    ["JS batch", await standaloneBatchExample("javascript")],
+    ["Java batch", await standaloneBatchExample("java")],
+    ["profile", await profileExample("v8-stages", qualifiedFixture)],
+    [
+      "Java profile",
+      await profileExample("jfr-method-trace", qualifiedFixture),
+    ],
+    ["WebVOWL profile", await profileExample("webvowl-open", qualifiedFixture)],
+  ]) {
+    const file = await open(header);
+    await file.append(receipt);
+    await file.append(programPoll);
+    save(label, await file.seal());
+  }
+
+  for (const engine of ["javascript", "java"]) {
+    const cold = await coldExample(engine);
+    if (engine === "javascript") {
+      cold.header.plan = { ...grouped.header.plan, protocol: "api-memory/1" };
+      cold.header.run.subject = cold.row.binding.subject =
+        grouped.header.run.subject;
+    }
+    const memory = await open(cold.header);
+    await memory.append({
+      ...cold.row,
+      ...(engine === "java" && { jvm: observedJvm }),
+    });
+    await memory.append(programPoll);
+    save(
+      engine === "java" ? "cold memory" : "JS cold memory",
+      await memory.seal("interrupted"),
+    );
+  }
+
+  const witness = await profileExample("v8-stages", qualifiedFixture);
+  witness.header.cases[0].definition.witnessOutputBytes = 1048576;
+  const pendingProfile = await open(witness.header);
+  save("profile header", await pendingProfile.seal("interrupted"));
+
+  const preserve = await preserveHeader();
+  useSignedSources(preserve.plan);
+  const { read } = await sealedTrials(preserve, Date.now());
+  preserve.plan.treatment.admission = comparisonIdentity(await read());
+  save(
+    "preserve trial",
+    join(directory, preserve.plan.trialRuns[0] + ".jsonl"),
+  );
+  preserve.run.package = 1;
+  preserve.run.run = preserve.run.roster[1];
+  const treatment = await open(preserve);
+  for (const number of [17, 18])
+    await treatment.append({ ...outcome, case: number });
+  await treatment.append(preserveReading(preserve, 1));
+  await treatment.append({ t: "activity", n: 1, outside: [2, 4, 100] });
+  save("preserve treatment", await treatment.seal("interrupted"));
+  const confirmation = await open(await preserveHeader(true));
+  save("preserve confirmation", await confirmation.seal("interrupted"));
+
+  for (const engine of ["js", "java"]) {
+    const draft = await isolatedExample(engine);
+    const file = await open(draft);
+    for (const i of [0, 1]) {
+      const { sample, verifiedProfiles } = isolatedOriginal(draft, i);
+      await file.append(
+        isolatedWorker(
+          draft,
+          i + 1,
+          sample,
+          verifiedProfiles,
+          engine === "java" ? observedJvm : undefined,
+        ),
+      );
+    }
+    save("isolated " + engine, await file.seal());
+  }
+
+  const { request, host, workload } = await blockCallerExample();
+  const handoffs = await runner.runBlockProtocol(request, host, workload);
+  const owners = blockHeaders(
+    request.plan,
+    request.cases,
+    request.dispatch,
+  ).map(({ run }) => run);
+  const terminals = owners.map(({ launch }) => ({
+    t: "receipt",
+    launch,
+    drained: true,
+    telemetry: digest("telemetry"),
+    reserve: "passed",
+  }));
+  const paths = commitDrainedRuns(directory, owners, handoffs, terminals);
+  save("comparison block", paths[1]);
+
+  // Verify optional case pins before any worker produces a receipt.
+  const declared = await comparisonExample();
+  const item = declared.rows[0];
+  Object.assign(item.definition, {
+    scenario: "strict-first",
+    scenarioVersion: 2,
+    observationPoint: "public-strict-then-compatible-load",
+    loadSequence: ["strict", "compatible"],
+    javaTurtle: "owlapi",
+    expectedScopedRules: {
+      sha256: digest("rules"),
+      rules: 2,
+      annotated: 1,
+      multiHead: 0,
+    },
+    syntaxCoverage: {
+      kind: "project-authored-control",
+      source: "fixtures/input.ttl",
+      mappedSyntheticImport: "urn:import",
+    },
+    expectedDifferences: {
+      kind: "model",
+      authority: "fixture",
+      oracleVersion: "5.5.1",
+      ruleIds: ["rule"],
+      structure: { count: 1, sha256: digest("structure") },
+    },
+    jsLoaderOptions: {
+      remoteImports: true,
+      remoteJsonLdContexts: false,
+      maxInputBytes: 2048,
+      maxExpandedXmlBytes: 4096,
+    },
+  });
+  item.caseId = comparisonIdentity(item.definition);
+  declared.schedule.transport = "auto";
+  const detailed = await open(
+    blockHeaders(declared.schedule, declared.rows, declared.dispatch)[1],
+  );
+  const [interrupted] = await recoverRuns(dirname(detailed.path));
+  save("declared block", interrupted);
+  const xml = await comparisonExample();
+  await selectBlockMemory(xml.schedule, "javaRdfLoad");
+  Object.assign(xml.dispatch.environment, { heapMiB: 1408, jobMiB: 2048 });
+  const first = xml.rows[0];
+  const document = { ...first.definition.input, syntax: "rdfxml" };
+  Object.assign(first.definition, {
+    input: document,
+    javaXml: "historical-idmp",
+    compareMappedModels: true,
+    originalRdfXml: {
+      document: { ...document, id: "original", sha256: digest("source") },
+      recipe: "jaxp-sax-v1",
+      limits: { entityExpansionLimit: 100, totalEntitySizeLimit: 1000 },
+    },
+  });
+  first.caseId = comparisonIdentity(first.definition);
+  const raw = await open(blockHeaders(xml.schedule, xml.rows, xml.dispatch)[1]);
+  const [unsealed] = await recoverRuns(dirname(raw.path));
+  save("declared XML", unsealed);
+
+  const { schedule, rows, dispatch } = await comparisonExample(true);
+  const { balancedLoadPlan } = await import("./pairing.mjs");
+  await selectBlockMemory(schedule, "standard");
+  schedule.sourceTiming = {
+    ...schedule.performanceProtocol,
+    clock: "source-through-load",
+    jsTransport: "lazy-stream",
+    javaTransport: "file-stream",
+  };
+  const nativeHeader = blockHeaders(schedule, rows, dispatch)[2];
+  const sourceWriter = await open(nativeHeader);
+  const turns = blockDispatch(schedule, rows);
+  const started = Date.now();
+  for (const { n, role, slot } of turns) {
+    if (role !== "java") continue;
+    const source = slot.clock === "source-through-load";
+    const refused = source && slot.mode !== "cold";
+    const sample = {
+      caseId: slot.caseId,
+      executionId: rows[0].executionId,
+      sampleId: slot.sampleId,
+      kind: "sample",
+      networkAttempts: 0,
+      workerWindow: {
+        startedAtMs: started + n * 100,
+        finishedAtMs: started + n * 100 + 10,
+      },
+      checkpoints: slot.mode === "cold" ? javaCheckpoints() : [],
+      ...(refused
+        ? {
+            status: "failed",
+            phase: "public-load",
+            category: "IOException",
+            refusalNanos: [8],
+            wallNanos: [],
+          }
+        : { status: "completed", wallNanos: [12], axioms: 6 }),
+      ...(source && {
+        clock: slot.clock,
+        clockSource: "System.nanoTime",
+        sourceTransport: { root: "file-stream", imports: [] },
+        sourceToLoadNanos: refused ? [] : [15],
+        sourceToLoadRefusalNanos: refused ? [12] : [],
+      }),
+    };
+    await sourceWriter.append(
+      blockWorker(nativeHeader, n, sample, 0, turns, {
+        ...observedJvm,
+        initialHeapBytes: 512 * 1024 ** 2,
+      }),
+    );
+  }
+  const [sourcePath] = await recoverRuns(dirname(sourceWriter.path));
+  save("source block", sourcePath);
+  schedule.pilot = digest("pilot execution");
+  schedule.balanced = balancedLoadPlan({
+    kind: "js-java",
+    mode: "confirmation",
+    metric: "sourceToLoadNanos",
+    blocks: 2,
+    processes: 1,
+    repetitions: 1,
+    warmups: 0,
+    maxBlocks: 2,
+    delta: 0.1,
+  });
+  const retry = blockHeaders(schedule, rows, {
+    ...dispatch,
+    attempt: 2,
+    predecessor: ["control", "js", "java"].map(digest),
+  });
+  const folder = mkdtempSync(join(directory, "retry-"));
+  for (const draft of retry) await createRun(folder, draft);
+  await recoverRuns(folder);
+  save("balanced Java retry", join(folder, retry[2].run.run + ".jsonl"));
+  return examples;
+}
+
+// Recompute both independent seals even when the changed field is inside the
+// plan. Only the seal being challenged is deliberately left inconsistent.
+function resealIdentity(rows, challenge = "") {
+  const opening = rows.findIndex((r) => Object.hasOwn(r, "environment"));
+  const prefix = rows.slice(0, opening).map(rowLine).join("");
+  const first = { ...rows[opening] };
+  if (challenge !== "run.plan") first.plan = digest(prefix);
+  const body =
+    rowLine(first) +
+    rows
+      .slice(opening + 1, -1)
+      .map(rowLine)
+      .join("");
+  const { sha256, ...end } = rows.at(-1);
+  const seal =
+    challenge === "end.sha256" ? sha256 : digest(body + rowLine(end));
+  return Buffer.from(prefix + body + rowLine({ ...end, sha256: seal }));
+}
+
+function substitute(value) {
+  if (value === null) return "20261224T181501Z-87654321";
+  if (typeof value === "boolean") return !value;
+  if (typeof value === "number") return value + 1;
+  if (value === "completed") return "failed";
+  if (value === "complete") return "interrupted";
+  if (value === "interrupted") return "complete";
+  if (value === "preserve") return "compatible";
+  if (value === "compatible") return "preserve";
+  if (value === "normative-v1") return "java-owlapi-5.5.1";
+  if (value === "java-owlapi-5.5.1") return "normative-v1";
+  if (/^sha512-/u.test(value))
+    return "sha512-" + Buffer.alloc(64, 2).toString("base64");
+  return value.slice(0, -1) + (value.endsWith("1") ? "2" : "1");
+}
+
+function* fieldsOf(row, key = row.t, variant = "") {
+  for (const [member, value] of Object.entries(row)) {
+    const field = Array.isArray(row) ? key + "[]" : key + "." + member;
+    // Distinguish array roles (including both sides of a comparison and
+    // both fields of a patch tuple) without expanding repeated samples.
+    const place =
+      Array.isArray(row) &&
+      [
+        "plan.packages",
+        "run.roster",
+        "run.predecessor",
+        "plan.trialRuns",
+        "plan.packages[].patches[]",
+        "plan.controls",
+      ].includes(key)
+        ? variant + "[" + member + "]"
+        : variant;
+    if (value && typeof value === "object")
+      yield* fieldsOf(value, field, place);
+    else yield { field, row, member, value, place };
+  }
+}
+
+// Independent values can be reported by a single file without being proven
+// by it. This table is local to decoding one record. At a boundary with
+// independent evidence none of these claims may replace the trusted input.
+// Each entry names a field, rather than exempting an entire object or row.
+function informationalAtDecode(label, field, place) {
+  const standalone = [
+    "JS load",
+    "JS interruption",
+    "JS mismatch",
+    "JS precheck",
+    "JS refusal",
+  ].includes(label);
+  const ordinary = standalone || label === "scheduled control";
+  const isolated = label.startsWith("isolated ");
+  const retry = label === "balanced Java retry";
+  const sourceBlock = label === "source block";
+  const declared = label.startsWith("declared ");
+  const block =
+    sourceBlock || declared || label === "comparison block" || retry;
+  const confirmation = label === "preserve confirmation";
+  const nativeRefusal = label === "native refusal";
+  const preserve = label.startsWith("preserve ");
+  const oneSource = ordinary || preserve || block;
+
+  // Frozen coordinates with no independent copy inside this record. The
+  // launcher, original clearance and peer roster supply their own pins.
+  if (field === "plan.code")
+    return !label.startsWith("parser") && !label.startsWith("native ");
+  if (field === "plan.harness") return !label.startsWith("native ");
+  if (field === "plan.seed") return oneSource;
+  if (
+    ordinary &&
+    [
+      "case.fixture",
+      "case.profile",
+      "case.parsingMode",
+      "case.input",
+      "case.loaderOptions.remoteImports",
+    ].includes(field)
+  )
+    return true;
+  if (
+    oneSource &&
+    ["plan.packages[].version", "plan.packages[].installed"].includes(field)
+  )
+    return true;
+  if (
+    (ordinary || block || confirmation) &&
+    field === "plan.packages[].archive"
+  )
+    return true;
+  if (
+    ordinary &&
+    [
+      "plan.packages[].dependencies[].name",
+      "plan.packages[].dependencies[].version",
+      "plan.packages[].dependencies[].integrity",
+    ].includes(field)
+  )
+    return true;
+  // The trial binds its own position. The other position is verified with
+  // its sibling. Patch integrity is declared here and checked on installation.
+  if (
+    preserve &&
+    field === "plan.packages[].patches[][]" &&
+    place.endsWith("[1]")
+  )
+    return true;
+  if (
+    label === "preserve trial" &&
+    field === "plan.trialRuns[]" &&
+    place === "[1]"
+  )
+    return true;
+  if (
+    (label === "JS cold memory" || label === "grouped JS batch") &&
+    field === "plan.comparisonSubjectSha256"
+  )
+    return true;
+  if (
+    preserve &&
+    [
+      "plan.packages[].commit",
+      "plan.packages[].tree",
+      "plan.packages[].sourceSha256",
+      "plan.packages[].packageLockSha256",
+      "plan.packages[].developmentPinsSha256",
+      "plan.packages[].sourceNode",
+    ].includes(field)
+  )
+    return true;
+
+  // Host labels are observations. Live rotation peers, package runtimes
+  // and named settings independently constrain the applicable subset.
+  if (
+    [
+      "run.environment.release",
+      "run.environment.cpu",
+      "run.environment.affinity",
+      "run.environment.power",
+      "run.environment.qos",
+    ].includes(field)
+  )
+    return true;
+  if (field === "run.environment.runtime")
+    return (
+      ordinary ||
+      block ||
+      isolated ||
+      [
+        "native load",
+        "native refusal",
+        "Java batch",
+        "Java profile",
+        "cold memory",
+      ].includes(label)
+    );
+  if (field === "run.environment.arch") return ordinary || isolated || block;
+
+  // A participant alone cannot authorize a dispatch, an interrupted
+  // assignment, a continuation, a semantic witness or a private attachment.
+  if (field === "run.run")
+    return standalone || isolated || label === "profile header";
+  if (["run.campaign", "run.follows", "run.roster[]"].includes(field))
+    return (
+      label === "scheduled control" ||
+      label === "preserve treatment" ||
+      confirmation ||
+      block
+    );
+  if (
+    label === "scheduled control" &&
+    ["run.attempt", "worker.case"].includes(field)
+  )
+    return true;
+  if (
+    (label === "preserve treatment" || confirmation) &&
+    ["plan.trialRuns[]", "plan.treatment.admission"].includes(field)
+  )
+    return true;
+  if (
+    label === "JS precheck" &&
+    [
+      "outcome.observations[].axioms",
+      "outcome.observations[].imports",
+      "outcome.observations[].settings",
+      "outcome.observations[].importCounts",
+    ].includes(field)
+  )
+    return true;
+  if (
+    label === "JS refusal" &&
+    [
+      "worker.refusalLoad",
+      "worker.refusalManager",
+      "worker.outcome",
+      "worker.observations[].axioms",
+      "worker.observations[].imports",
+      "worker.observations[].settings",
+      "worker.observations[].importCounts",
+    ].includes(field)
+  )
+    return true;
+  if (label === "JS interruption" && field === "worker.bindingObserved")
+    return true;
+  if (
+    label === "profile header" &&
+    [
+      "case.definition.producerSha256",
+      "case.definition.selectionSha256",
+      "case.definition.load.fixture",
+      "case.definition.load.input",
+      "case.definition.runCount",
+      "case.definition.timeoutMs",
+      "case.definition.gc",
+    ].includes(field)
+  )
+    return true;
+  if (
+    declared &&
+    [
+      "case.executionId",
+      "run.launch",
+      "plan.performanceProtocol.warmups",
+      "plan.performanceProtocol.repetitions",
+    ].includes(field)
+  )
+    return true;
+  if (
+    (confirmation || retry || declared || sourceBlock) &&
+    field === "run.environment.resolvedModule"
+  )
+    return true;
+  if (
+    confirmation &&
+    [
+      "plan.confirmation.predecessor.plan",
+      "plan.confirmation.predecessor.runs[]",
+    ].includes(field)
+  )
+    return true;
+  // This retry has only an interrupted header. A qualified result also
+  // needs the preceding campaign and the original balanced selection.
+  if (
+    (retry || sourceBlock) &&
+    [
+      "plan.packages[].lockSha256",
+      "plan.packages[].orderedIdentity",
+      "plan.packages[].jdkSha256",
+      "run.launch",
+    ].includes(field)
+  )
+    return true;
+  if (
+    sourceBlock &&
+    [
+      "worker.observation.sample.sourceToLoadNanos[]",
+      "worker.observation.sample.categoryHash",
+      "worker.observation.sample.refusalNanos[]",
+      "worker.observation.sample.sourceToLoadRefusalNanos[]",
+    ].includes(field)
+  )
+    return true;
+  if (
+    retry &&
+    [
+      "plan.pilot",
+      "plan.balanced.warmups",
+      "plan.balanced.repetitions",
+      "plan.balanced.maxBlocks",
+      "plan.balanced.delta",
+      "case.executionId",
+      "run.attempt",
+      "run.predecessor[]",
+    ].includes(field)
+  )
+    return true;
+  if (
+    nativeRefusal &&
+    [
+      "outcome.observation.identity",
+      "outcome.observation.axioms",
+      "outcome.observation.closure",
+      "outcome.observation.requests",
+      "outcome.observation.imports",
+      "worker.refusal.category",
+      "worker.refusal.requests",
+      "worker.refusal.imports",
+      "worker.refusalLoad",
+      "worker.refusalManager",
+    ].includes(field)
+  )
+    return true;
+  if ((block || isolated) && field === "case.admission") return true;
+  if (
+    block &&
+    [
+      "case.semantic",
+      "receipt.telemetry",
+      "worker.observation.sample.networkAttempts",
+      "worker.observation.sample.axioms",
+    ].includes(field)
+  )
+    return true;
+  if (
+    isolated &&
+    [
+      "plan.performanceProtocol.warmups",
+      "plan.performanceProtocol.repetitions",
+      "run.launch",
+      "worker.observation.isolated.witness.ontologyAnnotations",
+      "worker.observation.isolated.witness.importCount",
+      "worker.observation.isolated.witness.identitySha256",
+      "worker.observation.isolated.witness.witnessSha256",
+      "worker.observation.isolated.profiles[].sha256",
+      "worker.observation.isolated.profiles[].byteLength",
+    ].includes(field)
+  )
+    return true;
+  if (
+    preserve &&
+    [
+      "worker.observation.model",
+      "worker.observation.settings",
+      "worker.observation.acquisition",
+      "worker.observation.members[].ontologyIRI",
+      "worker.observation.members[].versionIRI",
+      "worker.observation.members[].axioms",
+      "worker.observation.members[].annotations",
+    ].includes(field)
+  )
+    return true;
+  if (
+    [
+      "outcome.outcome",
+      "outcome.settings",
+      "outcome.importCounts",
+      "outcome.axioms",
+      "outcome.imports",
+    ].includes(field)
+  )
+    return oneSource || label === "native load" || nativeRefusal;
+
+  // Original samples and telemetry are the source facts. Replacing an
+  // untimed observation, shortening a complete record to interrupted or
+  // changing a reading must never pass its independent original clearance.
+  return (
+    [
+      "worker.start",
+      "worker.ms",
+      "worker.peak[]",
+      "worker.load[]",
+      "worker.manager[]",
+      "worker.idleRetries",
+      "activity.outside[]",
+      "worker.phases[].verificationCount",
+      "worker.phases[].firstUseWallMs",
+      "worker.sample.verificationCount",
+      "worker.observation.sample.workerWindow.startedAtMs",
+      "worker.observation.sample.workerWindow.finishedAtMs",
+      "worker.observation.sample.wallNanos[]",
+      "end.state",
+    ].includes(field) ||
+    /^(?:worker\.phases\[\]\.(?:samples|measurements)\[\]|worker\.measurement)\.(?:wallMs|maxEventLoopDelayMs|peakHeapBytes|peakHeapDeltaBytes|sampledHeapDeltaBytes|retainedHeapDeltaBytes)$/u.test(
+      field,
+    ) ||
+    /^worker\.(?:(?:observation\.)?sample\.checkpoints\[\]|observation\.isolated\.materialized)\.(?:rssBytes|peakRssBytes|heapUsedBytes|heapTotalBytes|externalBytes|arrayBufferBytes)$/u.test(
+      field,
+    )
+  );
+}
+
+// Give every input an ordinary current filename. Check the original before
+// any negative case to prevent a bad fixture from counting as a refusal.
+test("independently resealed identities and provenance agree at reader boundaries", async () => {
+  const { decodeSealedRun, readSelectedRuns, preflightRecovery } =
+    await import("./records.mjs");
+  const samples = await identityExamples();
+  const schema = JSON.parse(
+    readFileSync(
+      new URL(
+        "../../docs/performance/readings/run-3.schema.json",
+        import.meta.url,
+      ),
+    ),
+  );
+  const { default: Ajv2020 } = await import("ajv/dist/2020.js");
+  const { default: addFormats } = await import("ajv-formats");
+  const ajv = addFormats(new Ajv2020({ strict: true })).addSchema(
+    schema,
+    "wire",
+  );
+  const missing = new Map(
+    schema.anyOf.map(({ $ref }) => [$ref, ajv.getSchema("wire" + $ref)]),
+  );
+  const unexpected = [];
+  // Detect new alternatives and scalar names without a second copy of the
+  // active schema. The examples above supply the actual nested bindings.
+  const uncovered = new Set();
+  function survey(node, key) {
+    if (!node) return;
+    if (node.$ref)
+      return survey(
+        node.$ref
+          .slice(2)
+          .split("/")
+          .reduce((obj, name) => obj[name], schema),
+        key,
+      );
+    for (const [name, value] of Object.entries(node.properties ?? {}))
+      survey(value, name);
+    for (const branch of ["oneOf", "anyOf", "allOf", "prefixItems"])
+      for (const choice of node[branch] ?? []) survey(choice, key);
+    if (node.items) survey(node.items, key);
+    if (
+      key &&
+      ((node.type && !["object", "array"].includes(node.type)) ||
+        Object.hasOwn(node, "const") ||
+        node.enum)
+    )
+      uncovered.add(key);
+  }
+  for (const ref of schema.anyOf) survey(ref);
+  for (const { label, bytes } of samples) {
+    const rows = bytes
+      .toString("utf8")
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    for (const entry of rows)
+      for (const [ref, accept] of missing)
+        if (accept(entry)) missing.delete(ref);
+    expect(resealIdentity(rows)).toEqual(bytes);
+    const original = decodeSealedRun(bytes);
+    const id = original.run.run;
+    const dir = mkdtempSync(join(directory, "wire-"));
+    const file = join(dir, id + ".jsonl");
+    const pending = join(
+      mkdtempSync(join(directory, "pending-")),
+      id + ".partial.jsonl",
+    );
+    writeFileSync(file, bytes);
+    writeFileSync(pending, bytes);
+    const originalDigest = digest(bytes);
+    const selected = () => readSelectedRuns(dir, [id])[0];
+    const prefix = () => preflightRecovery(dirname(pending));
+    expect(selected().end).toEqual(original.end);
+    expect(prefix().pending.has(pending)).toBe(true);
+    validateAppend(bytes, id);
+    const seen = new Set();
+    for (const entry of rows)
+      for (const { field, row, member, value, place } of fieldsOf(entry)) {
+        const kind = entry.control
+          ? "control"
+          : entry.t === "worker" && entry.observation?.sample?.clock
+            ? "source"
+            : entry.t;
+        const key = (kind === entry.t ? "" : kind + ".") + field + place;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        uncovered.delete(field.replace(/\[\]/gu, "").split(".").at(-1));
+        row[member] = substitute(value);
+        const changed = resealIdentity(rows, field);
+        row[member] = value;
+        if (changed.equals(bytes)) throw Error("unchanged " + field);
+        const testCase = label + " " + key;
+        let reason;
+        try {
+          decodeSealedRun(changed);
+        } catch (e) {
+          if (
+            /Invalid (plan|run) digest/u.test(e.message) &&
+            !["run.plan", "end.sha256"].includes(field)
+          )
+            throw e;
+          reason = e.message;
+        }
+        const valid = reason === undefined;
+        const descriptive =
+          kind !== "control" || entry.t !== "case"
+            ? informationalAtDecode(label, field, place)
+            : false;
+        if (valid && !descriptive) unexpected.push(testCase);
+        // A changed claim cannot retain the original seal.
+        if (
+          field !== "end.sha256" &&
+          JSON.parse(changed.toString().trimEnd().split("\n").at(-1)).sha256 ===
+            original.end.sha256
+        )
+          throw Error("unchanged seal " + testCase);
+        writeFileSync(file, changed);
+        writeFileSync(pending, changed);
+        // For incoherent input, rebuild the projection framing too. A stale
+        // checksum or missing attachment must not explain the rejection.
+        // For self-consistent changes, retain the independently cleared digest.
+        const sha256 = digest(changed);
+        const proof = clearanceFixture([file], original.plan, {
+          originals: [
+            { size: changed.length, sha256: valid ? originalDigest : sha256 },
+          ],
+        });
+        // Compare the actual reader gates. The renamed/selected file and the
+        // pending file additionally have an immutable local run name.
+        const readers = [
+          ["append", () => validateAppend(changed, id)],
+          ["selected", selected],
+          ["recovery", prefix],
+          ["public input", () => projectRuns([file], proof)],
+          [
+            "public replay",
+            () => replayProjection([{ bytes: changed, sha256 }], proof),
+          ],
+        ];
+        for (const [reader, read] of readers) {
+          const advisory =
+            valid &&
+            descriptive &&
+            field !== "run.run" &&
+            !reader.startsWith("public");
+          try {
+            read();
+            if (!advisory) unexpected.push(testCase + " via " + reader);
+          } catch (e) {
+            if (
+              !e.message ||
+              e instanceof TypeError ||
+              e instanceof ReferenceError
+            )
+              throw e;
+            if (
+              reader === "public replay" &&
+              e.message !== (reason ?? "Uncleared original")
+            )
+              unexpected.push(testCase + " via " + reader + " " + e.message);
+          }
+        }
+      }
+    expect(resealIdentity(rows)).toEqual(bytes);
+    expect(seen.size).toBeGreaterThan(0);
+  }
+  expect([...uncovered]).toEqual([]);
+  expect([...missing.keys()]).toEqual([]);
+  expect(unexpected).toEqual([]);
+}, 120000);
