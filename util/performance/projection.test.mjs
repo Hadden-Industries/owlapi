@@ -1,14 +1,27 @@
-/** Independent compact wire fixtures. No installation, live clocks, run files or launches. */
+/** Independent compact wire fixtures. No installation, live clocks or launches. */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { canonicalJson } from "../../scripts/canonical-json.mjs";
 import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
 import { resolveComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 import { boundMemoryProtocol } from "./block-observation.mjs";
-import { privateIsolatedReceipt } from "./block-receipts.mjs";
+import { verifyProfileObservation } from "./profile-observation.mjs";
+import {
+  privateIsolatedReceipt,
+  restoreBlockSample,
+} from "./block-receipts.mjs";
 import { benchmarkPolicy } from "./plan.mjs";
-import { replayProjection } from "./projection.mjs";
+import { projectRuns, replayProjection } from "./projection.mjs";
 import {
   blockHeaders,
+  blockContext,
+  decodeSealedRun,
+  verifyBatchMemoryLinks,
+  verifyBatchSubject,
+  verifyBlockRuns,
+  verifyProfileFiles,
   blockDispatch,
   isolatedWorker,
   verifyIsolatedRun,
@@ -67,6 +80,58 @@ function proof(plan, originals, extras = [], missing = []) {
 const part = (bytes) => ({ bytes, sha256: digest(bytes) });
 function single(plan, bytes, extras = []) {
   return replayProjection([part(bytes)], proof(plan, [bytes], extras));
+}
+
+// These compact families fit in one part. Reclear every proposed original,
+// never the private evidence. Local decoding must succeed before testing
+// the specialist reader and both public projection entry points.
+function challenge(originals, extras, alternatives) {
+  const traces = extras.map(([, , bytes]) => digest(bytes));
+  function check(files, verify, reason, refusal) {
+    const records = files.map((bytes) => decodeSealedRun(bytes));
+    const [{ plan, cases }] = records;
+    const prefix = Buffer.byteLength([plan, ...cases].map(line).join(""));
+    const parts = [
+      part(
+        Buffer.concat(files.map((bytes, i) => bytes.subarray(i ? prefix : 0))),
+      ),
+    ];
+    const clearance = proof(plan, files, extras);
+    const directory = mkdtempSync(join(tmpdir(), "owlapi-projection-"));
+    try {
+      const paths = files.map((bytes, i) => {
+        const path = join(directory, records[i].run.run + ".jsonl");
+        writeFileSync(path, bytes, { flag: "wx" });
+        return path;
+      });
+      const project = () => projectRuns(paths, clearance);
+      const replay = () => replayProjection(parts, clearance);
+      if (refusal) {
+        if (verify) expect(() => verify(records)).toThrow(reason);
+        expect(project).toThrow(refusal);
+        expect(replay).toThrow(refusal);
+      } else {
+        verify?.(records);
+        expect(project().map((entry) => entry.sha256)).toEqual(
+          parts.map((entry) => entry.sha256),
+        );
+        expect(replay().originals.map(digest)).toEqual(files.map(digest));
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+  for (const {
+    changed,
+    verify,
+    reason,
+    refusal = /^Invalid private projection attachments$/,
+  } of alternatives) {
+    check(originals, verify);
+    expect(changed.map(digest)).not.toEqual(originals.map(digest));
+    check(changed, verify, reason, refusal);
+    expect(extras.map(([, , bytes]) => digest(bytes))).toEqual(traces);
+  }
 }
 
 const sha = "a".repeat(64);
@@ -235,6 +300,33 @@ test.each([1, 2])(
     );
   },
 );
+
+test("fresh clearance cannot reorder an intact scheduled family", async () => {
+  const header = await example(true);
+  const originals = header.run.roster.map((run, i) =>
+    seal(
+      { ...header, run: { ...header.run, run, package: i || 1, control: !i } },
+      [],
+      [4, 6, 2][i],
+      "interrupted",
+    ),
+  );
+  const [control, a, b] = originals;
+  challenge(
+    originals,
+    [],
+    [
+      {
+        changed: [control, b, a],
+        refusal: /^Missing or reordered dispatch evidence$/,
+      },
+      {
+        changed: [control, a],
+        refusal: /^Missing or reordered dispatch evidence$/,
+      },
+    ],
+  );
+});
 
 test("one independent JS run never gets paired credit", async () => {
   const header = await example(false);
@@ -588,6 +680,25 @@ test("profile manifest binds every private original without copying its contents
     return { bytes, extras };
   }
   const { bytes, extras } = bind(json(report));
+  const files = Object.fromEntries(
+    extras.map(([, role, data]) => [role, data]),
+  );
+  // A second plausible window still needs the original JFR report. Rebind
+  // the trace to the altered phase so the manifest itself continues to pass.
+  observation.samples[0].windowMs = 14;
+  const alternate = bind(json(report)).bytes;
+  observation.samples[0].windowMs = 12;
+  bind(json(report));
+  challenge([bytes], extras, [
+    {
+      changed: [alternate],
+      verify: ([record]) => {
+        verifyProfileFiles(record.workers[0], files);
+        verifyProfileObservation(record, files);
+      },
+      reason: /^Profile attachment disagrees with sealed observation$/,
+    },
+  ]);
   const replay = single(header.plan, bytes, extras);
   expect(JSON.stringify(replay)).not.toContain("C:/private");
   expect(replay.originals[0].includes("C:/private")).toBe(false);
@@ -828,7 +939,35 @@ test.each([
         /attachments/,
       );
     }
-    const full = single(header.plan, seal(header, rows, 4), extras);
+    const cold = seal(header, rows, 4);
+    const full = single(header.plan, cold, extras);
+    const alternate = structuredClone(header);
+    alternate.run.environment.cpu += " alternate";
+    const timedRecord = decodeSealedRun(batch);
+    const verify = ([record]) =>
+      verifyBatchMemoryLinks(record, timedRecord, witness, binding);
+    challenge([cold], extras, [
+      {
+        changed: [seal(alternate, rows, 4)],
+        verify,
+        reason: /Different timed and cold environments/,
+      },
+      ...["batchSha256", "witnessSha256"].map((field) => {
+        const substituted = structuredClone(header);
+        const [replacement] = substituted.cases;
+        const pin = digest("substituted " + field);
+        replacement.memory[field] = pin;
+        const rebound = structuredClone(rows);
+        for (const row of rebound)
+          if (row.binding)
+            row.binding.program = comparisonIdentity(replacement);
+        return {
+          changed: [seal(substituted, rebound, 4)],
+          verify,
+          reason: new RegExp(pin),
+        };
+      }),
+    ]);
     expect(full.records[0].workers.map((w) => w.slot)).toEqual(
       js ? [2, 1, 2, 1] : [0, 2, 0, 2],
     );
@@ -1186,8 +1325,8 @@ test("isolated JS samples retain private witnesses", async () => {
   const header = await isolatedExample("js");
   tagComparison(header, "isolated");
   const extras = [];
-  const rows = [0, 1].map((i) => {
-    const original = isolatedOriginal(header, i);
+  const samples = [0, 1].map((i) => isolatedOriginal(header, i));
+  const rows = samples.map((original, i) => {
     const { sample, verifiedProfiles } = original;
     extras.push([
       header.run.run,
@@ -1206,6 +1345,22 @@ test("isolated JS samples retain private witnesses", async () => {
   const bytes = seal(header, rows, 2);
   const replay = single(header.plan, bytes, extras);
   expect(replay.records[0].workers).toEqual(rows);
+  const verify = ([record]) => verifyIsolatedRun(record, header, samples);
+  challenge(
+    [bytes],
+    extras,
+    ["identitySha256", "witnessSha256"].map((field) => {
+      const changed = structuredClone(rows);
+      changed[0].observation.isolated.witness[field] = digest(
+        "another " + field,
+      );
+      return {
+        changed: [seal(header, changed, 2)],
+        verify,
+        reason: /^Invalid isolated load observation$/,
+      };
+    }),
+  );
   expect(bytes.includes("urn:private")).toBe(false);
   expect(() => single(header.plan, bytes, extras.slice(0, -1))).toThrow(
     /attachments/,
@@ -1320,7 +1475,7 @@ async function signedProjection() {
     ]);
   };
   expect(replay().records[0].workers[0].phases).toEqual(receipt.phases);
-  return { replay, plan, subject };
+  return { replay, plan, subject, header, receipt, identity };
 }
 
 test("grouped projection binds the measured harness to SOURCE", async () => {
@@ -1332,9 +1487,25 @@ test("grouped projection binds the measured harness to SOURCE", async () => {
 test.each(["installed", "packageLockSha256"])(
   "grouped projection binds %s to SOURCE",
   async (field) => {
-    const { replay, subject } = await signedProjection();
+    const { header, receipt, identity, subject } = await signedProjection();
+    const original = seal(header, [receipt, programPoll], 1);
     subject[field] = digest("substituted " + field);
-    expect(replay).toThrow(/attachments/u);
+    header.run.subject = receipt.binding.subject = comparisonIdentity(subject);
+    receipt.binding.installed = subject.installed;
+    challenge(
+      [original],
+      [[header.run.run, "subject", json(identity)]],
+      [
+        {
+          changed: [seal(header, [receipt, programPoll], 1)],
+          verify: ([record]) => verifyBatchSubject(record.plan, identity),
+          reason:
+            field === "installed"
+              ? /Different signed batch installation/
+              : /Different signed batch package lock/,
+        },
+      ],
+    );
   },
 );
 
@@ -1620,6 +1791,35 @@ async function blockFixture(mixed, adverse) {
   );
   return { empty, replay, retry, first: () => attempt(dispatch) };
 }
+
+test("an intact block dispatch cannot authenticate a substituted JS sample", async () => {
+  const { first } = await blockFixture(true, "none");
+  const { bodies, extras, sealAttempt } = first();
+  const originals = sealAttempt();
+  const { n, observation } = bodies[1].find((row) => row.observation);
+  const [, , bytes] = extras.find(([, purpose]) => purpose === "block-" + n);
+  const { attachment, sampleSha256 } = JSON.parse(bytes);
+  const dispatchSha256 = comparisonIdentity(decodeSealedRun(originals[0]).run);
+  observation.sample.wallNanos[0]++;
+  challenge(originals, extras, [
+    {
+      changed: sealAttempt(),
+      verify: (records) => {
+        verifyBlockRuns(records);
+        const record = records[1];
+        const turn = blockDispatch(record.plan, record.cases)[n - 1];
+        const worker = record.workers.find((row) => row.n === n);
+        restoreBlockSample(
+          worker.observation,
+          blockContext(record, turn, 0),
+          attachment,
+          { dispatchSha256, sampleSha256 },
+        );
+      },
+      reason: /^Invalid private block receipt$/,
+    },
+  ]);
+});
 
 test("projection requires a possible global precheck prefix before retry", async () => {
   const { replay, retry, first } = await blockFixture(true, "none");
