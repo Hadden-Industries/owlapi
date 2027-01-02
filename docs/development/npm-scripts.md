@@ -12,6 +12,8 @@ Use `npm run report:java-js -- --check` for a read-only comparison.
 The Markdown summary is maintained by hand.
 
 Use [`npm run performance`](../../util/performance/README.md#choose-a-workload) for new observations on Windows.
+The [Windows hosting pilot](../../util/performance/README.md#windows-hosting-pilot) is a separate manual experiment with the public 0.1.0 package.
+Only its approved workflow may use the `windows-pilot` phases.
 For a paired corpus, follow the [harness guide](../../util/owlapi-reference/README.md#measure-a-subject-in-the-checkout) to prepare inputs with `npm run compare:java-js -- prepare` and run `npm run performance -- schedule --test comparison-load` with the same selection.
 For grouped API calls use `npm run performance -- measure --test api.batch` with a subject and workload.
 
