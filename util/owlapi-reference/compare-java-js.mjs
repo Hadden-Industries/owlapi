@@ -2951,6 +2951,7 @@ async function executePinnedSourceComparison(request, options, entries) {
 }
 
 async function executeComparison(request, environment = {}) {
+  if (request.loadOnly) assertIsolatedRoute(request);
   const links =
     request.action === "verify" && request.suite === "api-benchmarks"
       ? await import("../performance/batch-links.mjs")
@@ -3025,7 +3026,6 @@ async function executeSelectedComparison(request, environment = {}, block) {
     throw new Error(
       "Java timing baseline controls require the api-benchmarks suite",
     );
-  if (request.loadOnly) assertIsolatedRoute(request);
   if (request.loadOnly && !request.input)
     throw new Error(
       "Phase-isolated measurements require an explicit direct-load input",
@@ -3079,10 +3079,13 @@ async function executeSelectedComparison(request, environment = {}, block) {
         "Registry evidence requires an absolute output directory",
       );
     assertRegistryQualificationOutputDirectory(environment.outputDirectory);
-    return executeComparisonCases(request, environment, entries, block);
+    return executeComparisonCases(request, environment, { entries, block });
   }
   if (block)
-    return executeComparisonCases(request, environment, block.entries, block);
+    return executeComparisonCases(request, environment, {
+      entries: block.entries,
+      block,
+    });
   if (
     request.suite === "format-performance" ||
     request.scenario === "format-performance"
@@ -3598,9 +3601,7 @@ function isolatedDiagnostic(entry, engines) {
   };
 }
 
-/** Internal selection shared by the owner and the protected Job. */
-export async function selectIsolatedInvocation(request, settings) {
-  assert.equal(request.action, "run");
+function isolatedCases(request, catalogue) {
   assert.equal(request.loadOnly, true);
   assertIsolatedRoute(request);
   for (const key of Object.keys(request)) {
@@ -3632,6 +3633,28 @@ export async function selectIsolatedInvocation(request, settings) {
   for (const key of ["materializeAxioms", "allocationProfile"])
     if (request[key] !== undefined)
       assert.equal(typeof request[key], "boolean");
+  const selected = measurementCases(request, catalogue);
+  const isolatedLoad = isolatedSelection(request, selected);
+  const entries = selected.map((entry) =>
+    isolatedDiagnostic(entry, isolatedLoad.engines),
+  );
+  assert.ok(
+    entries.length &&
+      entries.every(
+        ({ definition }) =>
+          !definition.originalRdfXml &&
+          !definition.loadSequence &&
+          definition.syntaxCoverage?.pairing !== "unsupported" &&
+          definition.oracle?.kind !== "pinned-source",
+      ),
+  );
+  return { entries, isolatedLoad };
+}
+
+/** Internal selection shared by the owner and the protected Job. */
+export async function selectIsolatedInvocation(request, settings) {
+  assert.equal(request.action, "run");
+  const { entries, isolatedLoad } = isolatedCases(request);
   assert.ok(!usesJavaRdfLoad(request, settings));
   if (settings.memoryGuard !== undefined)
     assert.equal(settings.memoryGuard, true);
@@ -3669,21 +3692,6 @@ export async function selectIsolatedInvocation(request, settings) {
       "Unexpected isolated option " + key,
     );
   }
-  const selected = measurementCases(request);
-  const isolatedLoad = isolatedSelection(request, selected);
-  const entries = selected.map((entry) =>
-    isolatedDiagnostic(entry, isolatedLoad.engines),
-  );
-  assert.ok(
-    entries.length &&
-      entries.every(
-        ({ definition }) =>
-          !definition.originalRdfXml &&
-          !definition.loadSequence &&
-          definition.syntaxCoverage?.pairing !== "unsupported" &&
-          definition.oracle?.kind !== "pinned-source",
-      ),
-  );
   const memory = await resolveComparisonMemory(
     request,
     settings,
@@ -4315,7 +4323,11 @@ export async function measureProtectedIsolated(
   });
 }
 
-async function executeComparisonCases(request, environment, available, block) {
+async function executeComparisonCases(
+  request,
+  environment,
+  { entries: available, isolatedLoad, block },
+) {
   if (
     !block &&
     request.action === "run" &&
@@ -4326,7 +4338,6 @@ async function executeComparisonCases(request, environment, available, block) {
   const entries = planned
     ? available.filter(({ caseId }) => planned.has(caseId))
     : available;
-  const isolatedLoad = isolatedSelection(request, entries);
   if (planned && (entries.length === 0 || entries.length !== planned.size))
     throw new Error(
       "The frozen corpus shard differs from the selected case registry",
@@ -5319,11 +5330,12 @@ async function runMeasuredCampaign(request, environment, owner) {
 // Preview and prepare the same mapped closure that public dispatch freezes.
 // Semantic comparisons and historical verification retain their own case IDs.
 function selectedLoadCases(request, environment) {
+  if (request.loadOnly) return isolatedCases(request, environment.catalogue);
   const select =
     selectsPublicLoad(request) && ["list", "prepare"].includes(request.action)
       ? measurementCases
       : comparisonCases;
-  return select(request, environment.catalogue);
+  return { entries: select(request, environment.catalogue) };
 }
 
 function measuresPublicLoad(request) {
@@ -5424,7 +5436,9 @@ export async function runComparison(request, environment = {}, directory) {
     const inputs =
       grouped && request.action === "verify"
         ? [request.input ?? []].flat()
-        : selectedLoadCases(request, environment).map(({ input }) => input.id);
+        : selectedLoadCases(request, environment).entries.map(
+            ({ input }) => input.id,
+          );
     environment = await selectComparisonEnvelope(environment, inputs);
   }
   balancedSelection(request, environment);

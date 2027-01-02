@@ -20,7 +20,7 @@ jest.unstable_mockModule("../owlapi-reference/comparison-fixtures.mjs", () => ({
           : fixture,
     ),
   },
-  resolveComparisonFixture: (fixture, environment, prepare) =>
+  resolveComparisonFixture: jest.fn((fixture, environment, prepare) =>
     fixtures.resolveComparisonFixture(
       {
         ...fixture,
@@ -30,13 +30,18 @@ jest.unstable_mockModule("../owlapi-reference/comparison-fixtures.mjs", () => ({
       environment,
       prepare,
     ),
+  ),
 }));
 jest.unstable_mockModule("../owlapi-reference/comparison-oracle.mjs", () => ({
   ...java,
-  admitReleasedClasspath: async () => ({ identity: {} }),
+  admitReleasedClasspath: jest.fn(async () => ({ identity: {} })),
 }));
-const { printComparisonCommand, runComparison, runComparisonWorker } =
-  await import("../owlapi-reference/compare-java-js.mjs");
+const {
+  printComparisonCommand,
+  runComparison,
+  runComparisonWorker,
+  selectIsolatedInvocation,
+} = await import("../owlapi-reference/compare-java-js.mjs");
 const { comparisonCases } =
   await import("../owlapi-reference/comparison-cases.mjs");
 const { selectBlockControls } = await import("./block-plan.mjs");
@@ -151,6 +156,101 @@ test("format preparation keeps report aliases separate from verified offline see
     await rm(cacheDirectory, { recursive: true, force: true });
   }
 });
+
+test.each(["list", "prepare"])(
+  "isolated %s refuses unresolved imports and unsuccessful engines before acquisition",
+  async (action) => {
+    const request = {
+      action,
+      loadOnly: true,
+      scenario: "direct-load",
+      input: ["gleif-lei/00"],
+      imports: "mapped",
+      profile: "java-owlapi-5.5.1",
+      parsingMode: "strict",
+    };
+    const { resolveComparisonFixture } =
+      await import("../owlapi-reference/comparison-fixtures.mjs");
+    const { admitReleasedClasspath } =
+      await import("../owlapi-reference/comparison-oracle.mjs");
+    resolveComparisonFixture.mockClear();
+    admitReleasedClasspath.mockClear();
+    const options = { offline: true };
+    await expect(runComparison(request, options)).rejects.toThrow(
+      /Missing mapped import/,
+    );
+    await expect(
+      runComparison(
+        {
+          ...request,
+          input: ["w3c-skos"],
+          imports: "recorded",
+          profile: "normative-v1",
+          loadEngine: "js",
+        },
+        options,
+      ),
+    ).rejects.toThrow(/successful load/);
+    expect(resolveComparisonFixture).not.toHaveBeenCalled();
+    expect(admitReleasedClasspath).not.toHaveBeenCalled();
+  },
+);
+
+test.each([
+  ["ontovibe", "mapped", "java-owlapi-5.5.1"],
+  ["w3c-skos", "recorded", "normative-v1"],
+])(
+  "isolated list and offline preparation bind the dispatched %s case",
+  async (input, imports, profile) => {
+    const request = {
+      input: [input],
+      imports,
+      profile,
+      parsingMode: "strict",
+      loadOnly: true,
+      scenario: "direct-load",
+      loadEngine: "java",
+    };
+    const {
+      entries: [entry],
+    } = await selectIsolatedInvocation(
+      { ...request, action: "run" },
+      { envelopeName: "standard" },
+    );
+    const { caseId, definition } = entry;
+    const semantic = { ...request, loadOnly: undefined, loadEngine: undefined };
+    const [original] = comparisonCases(semantic);
+    expect(caseId).not.toBe(original.caseId);
+    if (imports === "mapped")
+      expect(definition.requiredImportClosure).toHaveLength(2);
+    else expect(entry.behaviorControl.caseId).toBe(original.caseId);
+    const listed = await runComparison({ ...request, action: "list" });
+    expect(listed.cases).toEqual([{ caseId, ...definition }]);
+    const ordinary = await runComparison({ ...semantic, action: "list" });
+    expect(ordinary.cases).toEqual([
+      { caseId: original.caseId, ...original.definition },
+    ]);
+    const cacheDirectory = await mkdtemp(join(tmpdir(), "isolated-prepare-"));
+    const localSeeds = new Map();
+    try {
+      for (const { id } of [
+        entry.input,
+        ...entry.imports.map(([, member]) => member),
+      ]) {
+        const file = join(cacheDirectory, String(localSeeds.size));
+        await writeFile(file, id);
+        localSeeds.set(id, file);
+      }
+      const prepared = await runComparison(
+        { ...request, action: "prepare" },
+        { cacheDirectory, localSeeds, offline: true },
+      );
+      expect(prepared.cases).toEqual([{ input, caseId, status: "prepared" }]);
+    } finally {
+      await rm(cacheDirectory, { recursive: true, force: true });
+    }
+  },
+);
 
 test.each(["list", "prepare"])(
   "public %s refuses a missing mapped import before acquisition",
