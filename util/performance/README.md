@@ -113,7 +113,7 @@ An unsupported version stops the operation before recovery or measurement.
 For earlier private files, follow [historical recovery](../../docs/performance/performance-report-maintenance.md#recover-earlier-private-runs).
 A matching plan digest alone cannot establish a pair.
 Treat incomplete observations and missing verification as evidence gaps.
-Keep the publication projection private and leave the [frozen report](../../docs/performance/performance-report-maintenance.md) unchanged.
+Keep unpublished data private and leave the [frozen report](../../docs/performance/performance-report-maintenance.md) unchanged.
 Local verification leaves release checks and owner decisions in force.
 
 Use `npm run performance -- recover` with an optional absolute `--directory` to seal recoverable prefixes as interrupted under the host lock.
@@ -127,7 +127,7 @@ A `pending` row shows the verified worker count without a seal.
 Incomplete openings without a verified header produce a warning.
 Scheduled entries include the campaign ID for `--continue`, share, attempt, control flag, predecessor (`follows`) and one-based `packagePosition`.
 The control copy has position 1 and `control: true`.
-Keep local copies because publication is unverified.
+Keep local copies after publication.
 Use an absolute path for the measurement fixture `--cache` (default `~/.owlapi/cache`).
 
 Use `npm run performance -- measure --like RUN` with a current standalone JavaScript ontology load ID from `list`.
@@ -255,3 +255,65 @@ A swap restored between scans can escape detection.
 Withhold results if exclusivity is uncertain, drift occurs or verification fails.
 Stop and restart with a fresh verified installation once control is restored.
 Never fall back to unchecked resolution or reuse affected readings.
+
+## Prepare a public edition
+
+Only the owner may publish readings.
+The [public field guide](../../docs/performance/performance-results.md) defines edition 1 for self-contained, scheduled JavaScript load comparisons.
+Keep campaigns with specialist attachments private until an approved edition can preserve their full evidence.
+Never remove fields, discard failed attempts or convert an older private file to make it fit.
+
+1. Stop all writers.
+   Compare the dispatch log with `list` in every participating directory.
+   Resolve pending work explicitly.
+   Confirm all shares, attempts, controls, refusals and interruptions.
+   A deleted last attempt cannot be detected from the remaining files alone.
+2. Check the original plan, package identities, method and recorded Git ancestry independently.
+   Review every source for host names, personal information, private paths and redistribution rights.
+   A local name check cannot identify another host's private details.
+3. Prepare the separate clearance below from the reviewed inventory.
+   Record its SHA-256 independently before running the command.
+   Confirm the checkout still points at the reviewed tip.
+4. Run the command from the root, repeating `--directory` for each absolute input folder.
+   It holds the host lock, verifies the full projection and writes one new folder under `docs/performance/readings/`.
+   It stops before Git or Pages publication.
+
+```sh
+npm run performance -- publish --campaign ID --directory ABSOLUTE_FOLDER --clearance FILE --pin SHA256
+```
+
+The clearance is compact UTF-8 JSON with no trailing newline.
+Use the [edition schema](../../docs/performance/readings/publication-1.schema.json) for the exact `receipt` object.
+`tip` is the full reviewed HEAD, `ancestor` the recorded measurement commit and `harness` its verified measurement digest.
+`originals` lists each complete file's byte `size` and hexadecimal `sha256`, ordered by share, attempt and roster slot, control first.
+Include identical verified copies once.
+Set `privacy` to `cleared` only after review.
+List every undelivered `share` in `missing` with its `reason` of `not-dispatched` or `cancelled-before-start`.
+Use an empty array for `traces`.
+
+Before signing, check the attempt list again and verify the exact file digests.
+Stop for approval above twice the planned packed Git size of 38 KiB for the release comparison, 1.6 MiB for a full sweep or 0.3 MiB for the hosted pilot.
+Keep all readings off `main` during a release.
+Retain the exact staged files for publication after it ends.
+Close each campaign permanently.
+Use a new campaign with `--follows` for repeats.
+To withdraw a run, append one compact LF-terminated [withdrawal](../../docs/performance/readings/publication-1.schema.json) to `docs/performance/readings/withdrawn.jsonl` with its campaign, run ID, end seal and public reason.
+Never edit a published part, withdrawal or schema.
+
+## Check the generated site
+
+Use the exact predecessor commit on the protected branch and a fresh absolute output directory.
+The build requires full first-parent Git history.
+It reads committed editions, verifies every original and applies withdrawals before generating results.
+
+```sh
+node util/performance/build-site.mjs --before COMMIT --output ABSOLUTE_FOLDER
+node --test test/performance-site.browser.mjs
+```
+
+The browser check uses local synthetic data and the repository's Playwright Chromium installation.
+The [workflow](../../.github/workflows/performance-site.yml) builds on pushes to `main`.
+Only its isolated deployment job has Pages and identity-token write permissions.
+The owner configures Pages separately.
+A failed validation must leave the last deployed artifact intact.
+Keep the tracked HTML, its selection and their protections until the bytes delivered by the live site match the frozen report.

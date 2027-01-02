@@ -79,14 +79,14 @@ The axiom count is `0` because the document declares the ontology but adds no ax
 
 ## Performance
 
-**[Performance results](./docs/performance/performance-results.md)** show what changed since npm 0.1.0, which builds were measured and how to interpret the comparisons.
-For a published npm package, use the [performance results at its Git tag](https://github.com/Hadden-Industries/owlapi/blob/v0.2.0/docs/performance/performance-results.md).
-For a local build, use the checkout that produced it.
+**[Performance results](https://hadden-industries.github.io/owlapi/)** will show published comparisons once the repository owner activates GitHub Pages.
+[Read the performance guide](./docs/performance/performance-results.md) for measurement methods and limits.
 
-[Open the checkout report](./docs/performance/owlapi-performance-and-compatibility.html) · [Download the release report](https://github.com/Hadden-Industries/owlapi/blob/v0.2.0/docs/performance/owlapi-performance-and-compatibility.html?raw=true)
+Until then, use the last frozen HTML report.
 
-On GitHub, choose **Download raw file** and open the HTML in a browser.
-In the detailed report, choose **JavaScript versions** to compare measured builds by load time or sampled heap.
+[Download the frozen report](https://github.com/Hadden-Industries/owlapi/blob/ab29e814b1e13b508fdd9be8531711b913cdb759/docs/performance/owlapi-performance-and-compatibility.html?raw=true) · [Open the checkout report](./docs/performance/owlapi-performance-and-compatibility.html)
+
+Open the HTML in a browser and choose **JavaScript versions** to compare measured builds by load time or sampled heap.
 
 ### Compare Java and JavaScript
 

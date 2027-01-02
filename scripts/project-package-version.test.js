@@ -122,7 +122,7 @@ test("README links follow the supplied manifest inline and current source must e
   const files = sources();
   const moved = {
     ...manifest,
-    version: "0.1.7",
+    version: "0.2.1",
     repository: {
       ...manifest.repository,
       url: "git+https://github.com/example/moved.git",
@@ -133,13 +133,13 @@ test("README links follow the supplied manifest inline and current source must e
     "[Performance](#performance)",
   );
   expect(output["README.md"]).toContain(
-    "[performance results at its Git tag](https://github.com/example/moved/blob/v0.1.7/docs/performance/performance-results.md)",
+    "[Performance results](https://example.github.io/moved/)",
   );
   expect(output["README.md"]).toContain(
-    "[Download the release report](https://github.com/example/moved/blob/v0.1.7/docs/performance/owlapi-performance-and-compatibility.html?raw=true)",
+    "[Download the frozen report](https://github.com/example/moved/blob/ab29e814b1e13b508fdd9be8531711b913cdb759/docs/performance/owlapi-performance-and-compatibility.html?raw=true)",
   );
   expect(output["README.md"]).toContain(
-    "[Performance results](./docs/performance/performance-results.md)",
+    "[Read the performance guide](./docs/performance/performance-results.md)",
   );
   expect(output["README.md"]).toContain(
     "[Open the checkout report](./docs/performance/owlapi-performance-and-compatibility.html)",
@@ -148,7 +148,7 @@ test("README links follow the supplied manifest inline and current source must e
     "[Upgrade or migrate](#upgrade-or-migrate)",
   );
   expect(output["README.md"]).toContain(
-    "[read the release migration guide](https://github.com/example/moved/blob/v0.1.7/docs/migration/0.1.0-java-api-parity.md)",
+    "[read the release migration guide](https://github.com/example/moved/blob/v0.2.1/docs/migration/0.1.0-java-api-parity.md)",
   );
   expect(output["README.md"]).toContain(
     "[Browse GitHub releases](https://github.com/example/moved/releases)",

@@ -98,7 +98,8 @@ export const renderDocumentationBlocks = (manifest) => {
 
 const projectRepositoryLinks = (readme, manifest, required = false) => {
   // Older retained packages predate repository link projection.
-  if (!required && !hasRepositoryLinks(readme)) return readme;
+  const requiresSite = !/^0\.[01]\./u.test(manifest.version);
+  if (!required && !requiresSite && !hasRepositoryLinks(readme)) return readme;
   if (readme.split(repositoryLinksMarker).length !== 2)
     fail("LINK", "README.md", "missing or duplicate repository-links marker");
 
@@ -123,6 +124,16 @@ const projectRepositoryLinks = (readme, manifest, required = false) => {
     "how to contribute": `${source}/CONTRIBUTING.md`,
     "private vulnerability reporting process": `${source}/SECURITY.md#privately-report-a-vulnerability`,
   };
+  // Pages serves all published comparisons. The frozen fallback must also
+  // survive tag creation and eventual removal of the HTML from main.
+  if (requiresSite || readme.includes("[Download the frozen report](")) {
+    const [owner, project] = new URL(repository).pathname.slice(1).split("/");
+    links["Performance results"] =
+      `https://${owner.toLowerCase()}.github.io/${project}/`;
+    links["Download the frozen report"] =
+      repository +
+      "/blob/ab29e814b1e13b508fdd9be8531711b913cdb759/docs/performance/owlapi-performance-and-compatibility.html?raw=true";
+  }
   const releaseTree =
     repository +
     "/blob/" +

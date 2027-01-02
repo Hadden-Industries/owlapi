@@ -199,8 +199,14 @@ test("README to GoodRelations, keyboard, offline and damaged readings", async (t
       ? route.continue()
       : route.abort(),
   );
-  // Render the project link against loopback. Never visit Pages.
-  const path = "/owlapi/";
+  // Use the actual README destination, replacing its origin with loopback.
+  const readme = await readFile(join(repository, "README.md"), "utf8");
+  const link =
+    /\[Performance results\]\((https:\/\/hadden-industries\.github\.io\/owlapi\/)\)/u.exec(
+      readme,
+    );
+  assert.ok(link);
+  const path = new URL(link[1]).pathname;
   await page.setContent(`<a href="${origin}${path}">Performance results</a>`);
   await activate(page, page.getByRole("link", { name: "Performance results" }));
   const open = page.getByRole("button", { name: "Open comparison" });

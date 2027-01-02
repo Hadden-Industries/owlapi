@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import {
   documentationManifest as manifest,
   documentationSources as sources,
@@ -15,6 +16,48 @@ const coordinate = `${manifest.name}@${manifest.version}`;
 const installAlias = `npm install --save-exact "owlapi@npm:${coordinate}"`;
 const installScoped = `npm install --save-exact ${coordinate}`;
 const releaseHeading = `\n## ${manifest.version}\n`;
+
+const resultsLink =
+  "[Performance results](https://hadden-industries.github.io/owlapi/)";
+const frozenLink =
+  "[Download the frozen report](https://github.com/Hadden-Industries/owlapi/blob/ab29e814b1e13b508fdd9be8531711b913cdb759/docs/performance/owlapi-performance-and-compatibility.html?raw=true)";
+
+test("the documentation index and candidate point to the same project site", () => {
+  expect(
+    readFileSync(new URL("../docs/README.md", import.meta.url), "utf8"),
+  ).toContain(resultsLink);
+  expect(sources()["README.md"]).toContain(resultsLink);
+});
+
+test.each([
+  resultsLink,
+  frozenLink,
+  "<!-- release-documentation:repository-links -->",
+])("current packages require %s", (link) => {
+  const files = sources();
+  expect(files["README.md"]).toContain(link);
+  files["README.md"] = files["README.md"].replace(link, "");
+  expect(() => inspectReleaseDocumentation(archive(files), manifest)).toThrow(
+    /DOCUMENTATION_LINK/u,
+  );
+});
+
+test("retained 0.1.0 report and study links still follow their original tag layout", () => {
+  const historical = { ...manifest, version: "0.1.0" };
+  const current = sources()["README.md"];
+  const readme = current
+    .replace(resultsLink, "[Download the release report](old)")
+    .replace(frozenLink, "[Read the release study](old)");
+  const projected = projectReadmeDocumentation(readme, historical);
+  expect(projected).toContain(
+    "[Download the release report](https://github.com/Hadden-Industries/owlapi/blob/v0.1.0/docs/performance/java-js-comparison/index.html?raw=true)",
+  );
+  expect(projected).toContain(
+    "[Read the release study](https://github.com/Hadden-Industries/owlapi/blob/v0.1.0/docs/performance/ontology-load-profiling/README.md)",
+  );
+  expect(projected).not.toContain(resultsLink);
+  expect(projectReadmeDocumentation(projected, historical)).toBe(projected);
+});
 
 test("current candidate construction requires a packed NOTICE with its original version link", () => {
   const current = sources();
@@ -138,6 +181,11 @@ test.each([
     "/vendor/owlapi/0.1.0-rc.1/index.js",
   ],
   ["invented export", "- `owlapi/search`", "- `owlapi/unknown`"],
+  [
+    "stale performance site",
+    resultsLink,
+    "[Performance results](https://example.github.io/owlapi/)",
+  ],
   [
     "stale repository link",
     "[Browse GitHub releases](https://github.com/Hadden-Industries/owlapi/releases)",

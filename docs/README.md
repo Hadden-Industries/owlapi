@@ -15,11 +15,12 @@ OwlAPI loads OWL documents into a structural model that you can query, edit and 
 
 ## Performance
 
-Start with the **[performance results](performance/performance-results.md)** for changes since npm 0.1.0, Java comparisons, browser bundle size and parser regressions.
+**[Performance results](https://hadden-industries.github.io/owlapi/)** will show published comparisons once the repository owner activates GitHub Pages.
+For now, use the frozen report below and the [performance guide](performance/performance-results.md).
 
 ### Compare Java and JavaScript
 
-The [detailed report](performance/owlapi-performance-and-compatibility.html) covers ontology structure, load behavior, timing and process memory.
+The [frozen report](performance/owlapi-performance-and-compatibility.html) covers ontology structure, load behavior, timing and process memory.
 Use [JavaScript versions](performance/owlapi-performance-and-compatibility.html#versions) for matched builds, or read [how the profiles differ](compatibility/behavior-profiles.md#profile-differences-on-tested-ontologies).
 On GitHub, download the raw HTML and open it in a browser.
 
