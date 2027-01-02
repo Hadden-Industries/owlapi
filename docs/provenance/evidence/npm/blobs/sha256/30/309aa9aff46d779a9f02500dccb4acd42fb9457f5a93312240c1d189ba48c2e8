@@ -1,0 +1,16 @@
+Markdown Quality third-party attribution
+
+The list-boundary recheck includes material from universal-ontology,
+copyright 2026 Hadden Industries Ltd. See LICENSES/MIT-universal-ontology.txt.
+
+The diagnostic descriptions retain the ESLint Markdown attribution in
+LICENSES/MIT-eslint-markdown.txt.
+
+Heading character categories derive from the Unicode Character Database.
+See LICENSES/Unicode-3.0.txt.
+
+The HTML named character reference table derives from the HTML Standard,
+copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
+See LICENSES/BSD-3-Clause-WHATWG.txt.
+
+See THIRD-PARTY-NOTICES.md for sources, versions and development tooling.

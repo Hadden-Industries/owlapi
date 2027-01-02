@@ -1,0 +1,67 @@
+# Third-party notices
+
+Package-owned implementation is AGPL-3.0-only.
+The original repository license is retained byte-for-byte.
+The narrow list-boundary recheck in `src/prose-diagnostics.js` adapts OwlAPI's approach at `1cdc5a33b9538cce8ced88f21af18138da7a8923`, originally from universal-ontology at `58a306013d3701f59dfe34341e96fac5a011e3ed`.
+Copyright 2026 Hadden Industries Ltd; original MIT terms are retained in `LICENSES/MIT-universal-ontology.txt`.
+The qualification tests are authored here.
+
+The repository's [Code of Conduct](https://github.com/Hadden-Industries/markdown-quality/blob/v4.0.0/CODE_OF_CONDUCT.md) adapts the [Steam Community BBCode policy](https://github.com/MaksymShostak/steam-community-bbcode/blob/9db3103d71a4b3a608b9609dba10280890d873d7/CODE_OF_CONDUCT.md), derived from OwlAPI and Contributor Covenant 3.0.
+That policy text retains CC BY-SA 4.0, its attribution and the indicated changes; it does not change the code's AGPL-3.0-only license.
+
+Version 5 has no third-party runtime packages or bundled executable dependencies.
+The consumer archive includes notices for retained data, diagnostic descriptions and the list boundary recheck.
+
+## Data and retained wording
+
+The first-party Markdown and HTML readers decode the [HTML Standard's named character references](https://html.spec.whatwg.org/entities.json).
+The generated data in `src/named-references.js` retains the [WHATWG copyright and BSD license](LICENSES/BSD-3-Clause-WHATWG.txt) under [section 7.1.1 of the WHATWG intellectual property policy](https://whatwg.org/ipr-policy#copyright-license-for-whatwg-publications).
+The development command `node scripts/generate-named-references.js --check` verifies SHA-256 `d741d877ac77c4194c4ad526b5b4a19aef8dfe411ab840a466891cdbb9f362e6` and regenerates the sorted table of 2,231 spellings and their Unicode code points in memory.
+
+Heading anchors use character categories and alphabetic properties from the [Unicode 13 character database](https://www.unicode.org/Public/13.0.0/ucd/).
+The generated ranges in `src/heading-characters.js` retain the [Unicode copyright and permission notice](LICENSES/Unicode-3.0.txt).
+The development command `node scripts/generate-heading-characters.js --check` verifies the two pinned source digests and reproduces the ranges.
+Development tests compare the results with github-slugger 2.0.0 under its ISC licence.
+ESLint 10.16.0 and ESLint Markdown 9.0.0 are MIT-licensed development tools.
+The [OpenJS Foundation notice](LICENSES/MIT-eslint-markdown.txt) covers the stable rule descriptions retained in the public diagnostic vocabulary.
+
+## Development and historical dependencies
+
+The development comparisons use the MIT-licensed Prettier, mdast, micromark and parse5 packages pinned in the lockfile.
+Their installed packages retain the original upstream notices.
+The development-only conformance fixtures in `test/fixtures/unicode/` are the unchanged Unicode `NormalizationTest.txt` files for Unicode 16.0.0 and 17.0.0, stored gzip-compressed with their original SHA-256 identities.
+
+They are © Unicode, Inc. under the Unicode License V3, retained in `test/fixtures/unicode/LICENSE-Unicode-3.0.txt`, and are not shipped in consumer archives.
+Development tests use Ajv 8.20.0 under MIT to check the package's first-party schema validator.
+Development analysis uses dependency-cruiser 18.9.0 under MIT, copyright 2016-2026 Sander Verweij.
+Its installed `LICENSE` retains the original permission and copyright notice; no analyzer source is vendored or modified.
+
+The exact developer dependency graph and its integrity identities are frozen in the lockfile, and installed transitive components retain their own upstream notices.
+The compatible developer refresh also adopts `graceful-fs` 4.2.12 under its upstream BlueOak-1.0.0 terms instead of the earlier ISC declaration; its complete `LICENSE.md` is retained in the installed archive.
+The development-only transitive dependency `bare-buffer` 3.7.4 declares Apache-2.0 and is excluded from the consumer shipment.
+Acorn 8.19.0 is explicitly declared for the conservative syntax guard; its installed MIT notice credits the contributors listed in its AUTHORS file.
+
+micromark 4.0.3 and micromark-extension-math 3.1.0 are explicitly declared for security regression tests; their installed MIT notices credit Titus Wormer.
+The source checkout retains the developer scripts and analyzer dependencies.
+The development-only Actions cache-poisoning query copies GitHub CodeQL at commit `a1575b98a8cc19bcfa7bb6cb41be688cb3dae65c` under its original MIT terms, retained in `.github/codeql/actions/LICENSE-MIT.txt`.
+
+Its stock query metadata and body are unchanged except for importing the repository's approval model; the complete stock rule inventory remains mandatory.
+This personal development adoption does not claim organizational rights clearance or change the package's AGPL-3.0-only terms.
+
+The directly adopted front-matter extensions retain their original MIT copyright and permission notices in their installed `license` files.
+Their terms permit use, modification and distribution subject to retaining those notices; development comparisons import them without vendoring or changing their source.
+The lockfile freezes their exact integrity identities.
+The producer's scoped dependency override resolves KaTeX 0.19.1, which uses Commander 15.1.0 in the lockfile.
+
+Their installed `LICENSE` files retain the original MIT terms and copyright notices: Khan Academy and other contributors (KaTeX), and TJ Holowaychuk (Commander).
+Those terms permit use and redistribution subject to retaining the notices.
+The published 4.0.1 package resolved ESLint Markdown and its dependencies through the consumer's npm lockfile.
+[KaTeX dependency advisory](https://github.com/Hadden-Industries/markdown-quality/blob/v4.0.1/docs/katex-advisory.md)
+
+Development tooling and comparison tests resolve `picomatch` to `@ryotsu/picomatch@4.0.7` from npm.
+This MIT-licensed fork retains the upstream license and patches CVE-2026-112366.
+[Fork source](https://github.com/ryotsu-kankichi/secured-picomatch/tree/ef699ef45d5ad5ad976fb30d2939b4c814b7ca01) · [Picomatch advisory](https://github.com/advisories/GHSA-fc5q-39xc-vjpf)
+
+The historical 4.x distribution included the Snapper WebAssembly formatter.
+The original [recipient notice](https://github.com/Hadden-Industries/markdown-quality/blob/v4.0.1/NOTICE), [Snapper license](https://github.com/Hadden-Industries/markdown-quality/blob/v4.0.1/assets/wasm/LICENSE.snapper) and [Rust notices](https://github.com/Hadden-Industries/markdown-quality/blob/v4.0.1/assets/wasm/THIRD_PARTY_RUST_NOTICES.txt) remain tied to that release.
+The copy in a source checkout is used for development comparisons and historical checks only.
