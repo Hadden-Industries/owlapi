@@ -45,14 +45,19 @@ function delayedManager(content) {
   return delayed;
 }
 
-/** Build only in a private, fresh job directory. Never run package scripts. */
-export async function buildTreatment(bytes, scratch) {
+export async function pilotRelease() {
   const support = await supportedRelease();
   assert.equal(support.stable, "0.1.0");
   assert.equal(
     support.tarballSha256,
     "a0f5bc5a9f1bace3e56fd2e7d835a34dbb37f57844ee47824a7a4e38ecf58351",
   );
+  return support;
+}
+
+/** Build only in a private, fresh job directory. Never run package scripts. */
+export async function buildTreatment(bytes, scratch) {
+  const support = await pilotRelease();
   assert.equal(
     sha256(bytes),
     support.tarballSha256,

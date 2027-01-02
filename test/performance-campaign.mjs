@@ -135,6 +135,7 @@ export async function makeCampaign(
     tip = code,
     shares = 1,
     pilot = false,
+    frozenStudy,
     casesPerShare = pilot ? 4 : 1,
     rightLoad = pilot ? () => [1000000, 500000] : undefined,
     packageCount = 2,
@@ -162,7 +163,7 @@ export async function makeCampaign(
     })),
     rounds: treatment.length,
     shares,
-    seed: "123456ab",
+    seed: frozenStudy?.plan.seed ?? "123456ab",
     envelope: "standard",
   };
   if (release) {
@@ -206,7 +207,7 @@ export async function makeCampaign(
   const pin = digest(prefix);
   const id = (n) =>
     "20251009T085320Z-" + (offset * 65536 + n).toString(16).padStart(8, "0");
-  const campaign = id(0);
+  const campaign = frozenStudy?.campaign ?? id(0);
   const paths = [],
     records = [],
     originals = [];
@@ -237,7 +238,9 @@ export async function makeCampaign(
         assignment,
         control: slot === 0,
         package: slot || 1,
-        environment,
+        environment: pilot
+          ? { ...environment, release: "10.0.26100" }
+          : environment,
       };
       const path = join(directory, run.run + ".jsonl");
       const bytes = seal(prefix, run, body, plan.rounds);

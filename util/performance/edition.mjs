@@ -127,8 +127,7 @@ function frame(campaign, parts, proof) {
 
 /** Refuse rather than scrub. Projection already rejects paths and contact
  * details. The operator must also clear identities from any other hosts. */
-export function encodeEdition(campaign, parts, proof) {
-  const { records } = admitted(campaign, parts, proof);
+export function checkPublicIdentities(...values) {
   const privateNames = new Set(
     [hostname(), userInfo().username].map((s) => s.toLowerCase()),
   );
@@ -147,9 +146,16 @@ export function encodeEdition(campaign, parts, proof) {
     } else if (value && typeof value === "object")
       Object.values(value).forEach(inspect);
   };
-  inspect(records[0].plan);
-  inspect(records[0].cases);
-  for (const record of records) inspect(record.run.environment);
+  for (const value of values) inspect(value);
+}
+
+export function encodeEdition(campaign, parts, proof) {
+  const { records } = admitted(campaign, parts, proof);
+  checkPublicIdentities(
+    records[0].plan,
+    records[0].cases,
+    ...records.map((record) => record.run.environment),
+  );
   // The site must be able to report every pair before we stage an edition.
   preflightCampaignReport(records);
   return frame(campaign, parts, proof);

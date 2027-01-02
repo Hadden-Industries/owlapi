@@ -2001,6 +2001,7 @@
       "role": "shared",
       "paths": [
         "util/performance/pilot-analysis.mjs",
+        "util/performance/pilot-protocol.mjs",
         "util/performance/pilot-treatment.mjs"
       ],
       "callers": "Windows pilot cohort collection",
