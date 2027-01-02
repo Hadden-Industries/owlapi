@@ -1329,11 +1329,14 @@ test("grouped projection binds the measured harness to SOURCE", async () => {
   expect(replay).toThrow(/attachments/u);
 });
 
-test("grouped projection binds installed bytes to SOURCE", async () => {
-  const { replay, subject } = await signedProjection();
-  subject.installed = digest("substituted installation");
-  expect(replay).toThrow(/attachments/u);
-});
+test.each(["installed", "packageLockSha256"])(
+  "grouped projection binds %s to SOURCE",
+  async (field) => {
+    const { replay, subject } = await signedProjection();
+    subject[field] = digest("substituted " + field);
+    expect(replay).toThrow(/attachments/u);
+  },
+);
 
 test("grouped Java checks independently pinned intent before projection", async () => {
   const { header, receipt } = await batchExample("java");

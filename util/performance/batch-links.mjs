@@ -207,6 +207,7 @@ export async function verifyLinkedComparison(
       directory,
       header.javaBasis.digest,
       environment.javaBaselinePath === undefined,
+      mode,
     );
     checkHistoricalSelection(javaBasis, entries, baseline);
   }
@@ -260,6 +261,7 @@ export async function verifyLinkedComparison(
       javaSuite = frozen.javaSuite;
     } else {
       javaSuite = await readSelectedBaseline({
+        mode,
         memoryOptions: original,
         path: baselinePath,
         implicit: environment.javaBaselinePath === undefined,
@@ -398,6 +400,13 @@ async function openLinkedEvidence(header, directory, replay) {
       jsSuites.set(role, suite);
     }
     if (!live) continue;
+    // runBatchMemory admits every participant against one controller.
+    // The pair checks separately bind each cold run to its timed sibling.
+    assert.deepEqual(
+      record.run.environment,
+      selected[0].record.run.environment,
+      "Different batch rotation environments",
+    );
     assert.equal(memory.plan.engine, engine);
     assert.deepEqual(memory.plan.comparisonMemory, comparisonMemory);
     assert.equal(memory.cases[0].memory.batchSha256, record.end.sha256);

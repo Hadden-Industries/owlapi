@@ -1115,6 +1115,15 @@ test.each(["archive", "npm"])(
       await import("../owlapi-reference/compare-java-js.mjs");
     const cacheDirectory = join(scratch, "explicit-cache");
     const grouped = { action: "run", suite: "api-benchmarks" };
+    // Report all independently repinned claims even if an earlier row passes.
+    const unbound = [];
+    async function challenge(field, pending, reason) {
+      const result = await pending.then(
+        () => "accepted",
+        (error) => error.message,
+      );
+      if (!result.includes(reason)) unbound.push({ field, result });
+    }
     const javaSelection = "25.0.5+1.2";
     const classpathFile = join(scratch, "private-classpath");
     await writeFile(classpathFile, "wrong-order");
@@ -1477,6 +1486,47 @@ test.each(["archive", "npm"])(
             access(options.javaBaselinePath + ".runs.json"),
           ).rejects.toMatchObject({ code: "ENOENT" });
         } else expect(reference).not.toHaveBeenCalled();
+        // Keep both the Java seed and the sealed JS observations fixed.
+        // Recompute the complete view as if a refresh had supplied the rows.
+        if (summary) {
+          const mode = "refresh";
+          const benchmarkSubject = jest.fn(() => ({
+            identity: header.subject,
+          }));
+          const fixtureDigest = jest.fn(() => header.fixtureSha256);
+          const changed = {
+            ...header,
+            mode,
+            viewSha256: comparisonIdentity({ ...view, mode }),
+          };
+          await challenge(
+            "mode from " + view.mode,
+            links.verifyLinkedComparison(changed, {
+              output: environment.outputDirectory,
+              entries: benchmarks.benchmarkComparisonCases(
+                request,
+                environment.benchmarkParameters,
+              ),
+              environment: {
+                ...environment,
+                benchmarkMode: mode,
+                benchmarkSubject,
+              },
+              fixtureDigest,
+              mode,
+              baselinePath: environment.javaBaselinePath,
+            }),
+            "Refresh requires a seedless Java snapshot",
+          );
+          if (
+            benchmarkSubject.mock.calls.length ||
+            fixtureDigest.mock.calls.length
+          )
+            unbound.push({
+              field: "mode from " + view.mode,
+              result: "premature acquisition",
+            });
+        }
         continue;
       }
       const runs = semantics.mock.calls.filter(
@@ -1648,6 +1698,70 @@ test.each(["archive", "npm"])(
             ]);
           }
           expect(raw.get(second).java[0].checkpoints[1].peakRssBytes).toBe(200);
+          // One controller serves the whole live rotation. Preserve each pair's
+          // own equality, the independent Java and first JS observations and
+          // all sample values. Only agreement across roles can reject this.
+          for (const [field, value] of [
+            ["cpu", "Other CPU"],
+            ["release", "10"],
+            ["affinity", "restricted"],
+            ["power", "other"],
+            ["qos", "power-throttling-control/state=1/1"],
+          ]) {
+            const changed = JSON.parse(originalHeader);
+            const timed = changed.receipts.timed[2];
+            const coldLink = changed.receipts.cold[2];
+            const originals = new Map();
+            try {
+              for (const link of [timed, coldLink]) {
+                const path = join(directory, link.run + ".jsonl");
+                const bytes = await readFile(path, "utf8");
+                originals.set(path, bytes);
+                const rows = bytes
+                  .trimEnd()
+                  .split("\n")
+                  .map((line) => JSON.parse(line));
+                const [, entry, run] = rows;
+                expect(run.environment[field]).not.toBe(value);
+                run.environment[field] = value;
+                if (link === coldLink) {
+                  entry.memory.batchSha256 = timed.sha256;
+                  for (const row of rows)
+                    if (row.t === "worker")
+                      row.binding.program = comparisonIdentity(entry);
+                }
+                const encode = (part) =>
+                  part.map((row) => JSON.stringify(row) + "\n").join("");
+                run.plan = sha256(encode(rows.slice(0, 2)));
+                link.digest = run.plan;
+                const end = rows.at(-1);
+                delete end.sha256;
+                end.sha256 = sha256(encode(rows.slice(2)));
+                link.sha256 = end.sha256;
+                await writeFile(path, encode(rows));
+                expect((await reopenRun(path)).end).toEqual(end);
+              }
+              changed.viewSha256 = comparisonIdentity({
+                ...report,
+                receipts: changed.receipts,
+              });
+              await writeFile(file, JSON.stringify(changed));
+              const reason = "Different batch rotation environments";
+              await challenge(
+                field,
+                links.reopenLinkedComparison(changed, witness),
+                reason,
+              );
+              if (!unbound.some((row) => row.field === field)) {
+                await expect(verify()).rejects.toThrow(reason);
+                untouched();
+              }
+            } finally {
+              for (const [path, bytes] of originals)
+                await writeFile(path, bytes);
+              await writeFile(file, originalHeader);
+            }
+          }
           // Round two ends in Java. Reseal the preceding JS window and
           // its view so only the cross-file order can expose the change.
           const [java, , js] = header.receipts.cold;
@@ -1840,6 +1954,7 @@ test.each(["archive", "npm"])(
         expect(row.memory).not.toHaveProperty("peakRssRatio");
       }
     }
+    expect(unbound).toEqual([]);
   },
   60000,
 );

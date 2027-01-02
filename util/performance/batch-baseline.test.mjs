@@ -236,6 +236,30 @@ test("missing rechecks retained summaries before filling an absent sibling", asy
   await expect(readFile(index)).rejects.toMatchObject({ code: "ENOENT" });
 });
 
+test.each(["seed", "extension"])(
+  "a pinned %s is valid for missing but cannot prove a refresh",
+  async (kind) => {
+    const view =
+      kind === "seed"
+        ? await readFrozenBaseline({ path, directory: root })
+        : await run();
+    const selection = {
+      path,
+      directory: root,
+      digest: view.baseline,
+      parameters,
+      fixtureSha256: "fixture",
+      reference: admission,
+    };
+    expect(
+      await readSelectedBaseline({ ...selection, mode: "missing" }),
+    ).toEqual(view.javaSuite);
+    await expect(
+      readSelectedBaseline({ ...selection, mode: "refresh" }),
+    ).rejects.toThrow("Refresh requires a seedless Java snapshot");
+  },
+);
+
 test("missing measures only absent rows and reopens every seal", async () => {
   const view = await run();
   expect(plan.mock.calls[0][0].fixture).toEqual([second]);
@@ -329,7 +353,8 @@ test("refresh selects every group and never merges the seed", async () => {
     ...(await measure.getMockImplementation()()),
     javaSha256,
   });
-  expect((await run("refresh")).javaSuite.results).toEqual(results);
+  const view = await run("refresh");
+  expect(view.javaSuite.results).toEqual(results);
   expect(replay.mock.lastCall[1]).toMatchObject({
     javaSha256,
     javaVmName: admission.javaVmName,
@@ -339,6 +364,18 @@ test("refresh selects every group and never merges the seed", async () => {
   expect(
     JSON.parse(await readFile(path + ".runs." + digest + ".json", "utf8")).seed,
   ).toBeNull();
+  replay.mockResolvedValueOnce({ results });
+  expect(
+    await readSelectedBaseline({
+      path,
+      directory: root,
+      digest,
+      mode: "refresh",
+      parameters,
+      fixtureSha256: "fixture",
+      reference: admission,
+    }),
+  ).toEqual(view.javaSuite);
   expect(await readFile(path, "utf8")).toBe(seed);
 });
 

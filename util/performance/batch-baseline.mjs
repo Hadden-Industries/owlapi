@@ -179,9 +179,18 @@ async function openSelection(path, digest, allowSeed = false) {
   return selection;
 }
 
-async function pinnedSource(path, implicit, digest) {
+async function pinnedSource(path, implicit, digest, mode) {
+  if (path === undefined && mode === "frozen")
+    return readSeed(undefined, digest);
   assert.ok(isAbsolute(path));
   const selection = await openSelection(path, digest, true);
+  // Only a seedless snapshot proves a refresh. Replay checks its full roster.
+  if (mode === "refresh")
+    assert.equal(
+      selection?.seed,
+      null,
+      "Refresh requires a seedless Java snapshot",
+    );
   if (selection) return { selection };
   // A missing-only request that already had all rows made no new links.
   if (implicit) {
@@ -209,10 +218,15 @@ export async function preflightBaselineLinks(
   directory,
   digest,
   implicit,
+  mode,
 ) {
   assert.match(digest, /^[a-f0-9]{64}$/u);
-  if (path === undefined) return readSeed(undefined, digest).javaSuite;
-  const { selection, javaSuite } = await pinnedSource(path, implicit, digest);
+  const { selection, javaSuite } = await pinnedSource(
+    path,
+    implicit,
+    digest,
+    mode,
+  );
   return selection ? replay(path, directory, selection) : javaSuite;
 }
 
@@ -354,8 +368,14 @@ export async function readSelectedBaseline({
   parameters,
   reference,
   memoryOptions,
+  mode,
 }) {
-  const { selection, javaSuite } = await pinnedSource(path, implicit, digest);
+  const { selection, javaSuite } = await pinnedSource(
+    path,
+    implicit,
+    digest,
+    mode,
+  );
   if (!selection) return javaSuite;
   const memory =
     memoryOptions === undefined

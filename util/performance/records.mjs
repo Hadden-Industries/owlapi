@@ -659,6 +659,13 @@ export function verifyBatchSubject(plan, identity) {
       comparisonIdentity(signedInstallationFiles(candidate.files)),
       "Different signed batch installation",
     );
+    assert.deepEqual(
+      candidate.files
+        .filter(({ path }) => path === "package-lock.json")
+        .map(({ sha256 }) => sha256),
+      [subject.packageLockSha256],
+      "Different signed batch package lock",
+    );
     if (reportCampaign) {
       assert.equal(candidate.sourceCommit, subject.commit);
       assert.equal(candidate.sourceLockSha256, subject.packageLockSha256);
