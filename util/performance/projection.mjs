@@ -109,7 +109,7 @@ function clearance({ receipt, pin, tip }) {
 export function checkText(value) {
   if (typeof value === "string") {
     if (
-      /[\\\p{Cc}]|(?:^|[\s=(])(?:[a-z]:|file:|~|\.\.?)?\/|[\w.+-]@[\w.-]|https?:\/\/[^/\s]*@/iu.test(
+      /[\\\p{Cc}]|(?:^|[\s=(`\p{Quotation_Mark}])(?:[a-z]:|file:|~|\.\.?)?\/|[\w.+-]@[\w.-]|https?:\/\/[^/\s]*@/iu.test(
         value,
       )
     )

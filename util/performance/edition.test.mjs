@@ -176,6 +176,19 @@ test("withdrawals identify an exact sealed participant and preserve its original
   const line = (t) => JSON.stringify(t) + "\n";
   const read = (s) => withdrawals(Buffer.from(s), known);
   expect(read(line(row))).toEqual([row]);
+  const reason = 'Recheck "universal-ontology/core" before use';
+  expect(read(line({ ...row, reason }))[0].reason).toBe(reason);
+  for (const quoted of [
+    '"/home/alex/cache"',
+    "'~/cache'",
+    "“C:/Users/alex”",
+    "‘file:///Users/alex’",
+    "`/Users/alex`",
+  ]) {
+    expect(() =>
+      read(line({ ...row, reason: "Could not read " + quoted })),
+    ).toThrow(/private text/i);
+  }
   expect(() => read(line(row) + line(row))).toThrow();
   for (const change of [
     { seal: digest("wrong") },
