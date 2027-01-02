@@ -1,6 +1,6 @@
 // Consumer checks exercise repository-owned behavior through root npm commands.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -42,6 +42,8 @@ function npm(args, root = repository) {
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "owlapi-markdown-"));
   roots.push(root);
+  // Full discovery needs Git's file selection, even in an empty fixture.
+  execFileSync("git", ["init", "--quiet", root], { windowsHide: true });
   for (const path of [
     ".markdown-quality.json",
     ".markdown-quality-execution.json",
@@ -83,18 +85,32 @@ test("root commands select maintained documents and independently exclude preser
   );
   const child = npm(["run", "inspect:markdown"]);
   assert.equal(child.status, 0, child.stderr);
-  const selection = JSON.parse(child.stdout).selection;
+  const events = child.stdout
+    .trimEnd()
+    .split(/\r?\n/u)
+    .map((line) => JSON.parse(line));
+  const terminal = events.at(-1);
+  assert.equal(terminal.type, "inspection-terminal");
+  assert.equal(terminal.operation, "inspect");
+  assert.equal(terminal.operationScope.kind, "repository");
+  assert.equal(terminal.writtenPathCount, "0");
+  const files = events
+    .filter((item) => item.type === "source")
+    .map((item) => item.path);
+  const omissions = events.filter((item) => item.type === "omission");
+  assert.equal(files.length, Number(terminal.selectedPathCount));
+  assert.equal(omissions.length, Number(terminal.omittedPathCount));
   for (const path of [
     "README.md",
     "CONTRIBUTING.md",
     "docs/development/npm-scripts.md",
   ]) {
-    assert.ok(selection.files.includes(path), path);
+    assert.ok(files.includes(path), path);
   }
   for (const path of preserved) {
-    assert.ok(!selection.files.includes(path), path);
+    assert.ok(!files.includes(path), path);
     assert.ok(
-      selection.omissions.some(
+      omissions.some(
         (item) => item.path === path && item.reason === "excluded",
       ),
       path,
