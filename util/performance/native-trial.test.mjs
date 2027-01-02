@@ -789,6 +789,10 @@ windows(
   async () => {
     controlledJob("handoff");
     await expect(command()).rejects.toThrow(/Invalid controller handoff/u);
+    await performanceCommand(
+      ["recover", "--directory", directory],
+      join(directory, "lock.sqlite"),
+    );
     const runs = await performanceCommand(
       ["list", "--directory", directory],
       join(directory, "lock.sqlite"),

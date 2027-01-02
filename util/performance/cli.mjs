@@ -77,6 +77,7 @@ const commands = {
     reference: repeated,
   },
   list: { directory: scalar },
+  recover: { directory: scalar },
   measure: {
     ...selection,
     ...batchOptions,
@@ -107,7 +108,9 @@ const commands = {
 /** Preserve package order across mixed coordinate types. */
 function argumentsFor(command, args) {
   if (!Object.hasOwn(commands, command))
-    throw Error("Expected measure or list, schedule or compare, or profile");
+    throw Error(
+      "Expected measure, list, recover, schedule, compare or profile",
+    );
   const options = commands[command];
   const { tokens, values, positionals } = parseArgs({
     args,
@@ -185,7 +188,7 @@ function runDirectory(values) {
 /** List validated local runs, oldest first. A checkout or remote-tracking ref
  * cannot prove publication. Until publication can be verified, localOnly means
  * retain the local copy, even if a matching reading exists elsewhere. */
-async function listRuns(directory) {
+async function listRuns(directory, pending) {
   const files = await readdir(directory).catch((error) => {
     if (error.code === "ENOENT") return [];
     throw error;
@@ -193,9 +196,10 @@ async function listRuns(directory) {
   const result = [];
   const now = Date.now();
   for (const file of files.sort()) {
-    if (!file.endsWith(".jsonl")) continue;
-    const id = file.slice(0, -6);
-    const { end, run, cases, plan } = await localRun(directory, id);
+    const prefix = pending.get(join(directory, file));
+    if (!prefix && !file.endsWith(".jsonl")) continue;
+    const id = prefix?.run.run ?? file.slice(0, -6);
+    const { end, run, cases, plan } = prefix ?? (await localRun(directory, id));
     const start = Date.parse(
       id
         .slice(0, 16)
@@ -210,9 +214,9 @@ async function listRuns(directory) {
       ageSeconds: Math.floor((now - start) / 1000),
       localOnly: true,
       publication: "unverified",
-      state: end.state,
-      planned: end.planned,
-      recorded: end.recorded,
+      state: prefix ? "pending" : end.state,
+      recorded: prefix ? prefix.recorded : end.recorded,
+      ...(!prefix && { planned: end.planned, sha256: end.sha256 }),
       cases: cases.length,
       package: plan.packages[run.package - 1],
       ...(plan.mode === "scheduled" && {
@@ -223,7 +227,6 @@ async function listRuns(directory) {
         follows: run.follows,
         packagePosition: run.package,
       }),
-      sha256: end.sha256,
     });
   }
   return result;
@@ -343,7 +346,7 @@ async function withProfiles(
           options,
           references,
         );
-        // Recovery can write. Reject indirect stores before touching a partial.
+        // Recheck the store after resolving references and before launch.
         await prepareProfileDirectory(directory, { create: true });
         return requests;
       },
@@ -453,7 +456,11 @@ export async function performanceCommand(
       lockPath,
       prompt,
     );
-  // Even a dry run can recover partials before planning the checkout study.
+  if (command === "recover")
+    return withComparisonHostLock(
+      () => recoverRuns(directory, reportOpening),
+      lockPath,
+    );
   if (values.source === "checkout" && values.test === "parser.program") {
     const { assertSourceQualificationOutputDirectory } =
       await import("../owlapi-reference/comparison-subject.mjs");
@@ -493,8 +500,8 @@ export async function performanceCommand(
         throw Error("Expected --like RUN with a local run ID");
     },
   });
-  async function execute(prepared) {
-    if (command === "list") return listRuns(directory);
+  async function execute(prepared, pending) {
+    if (command === "list") return listRuns(directory, pending);
     if (native) {
       const runner = dryRun ? undefined : await import("./runner.mjs");
       runner?.requireMeasurementHost();
@@ -593,7 +600,11 @@ export async function performanceCommand(
   }
 }
 
-// Admit selected evidence under the same lock as recovery and execution.
+function reportOpening(path) {
+  console.error("Unverified incomplete opening: " + path);
+}
+
+// Validate without changing earlier attempts. Only recover and schedule --continue can seal them.
 function withRunDirectory(
   directory,
   lockPath,
@@ -602,13 +613,9 @@ function withRunDirectory(
 ) {
   return withComparisonHostLock(async () => {
     const prepared = await preflight?.();
-    await recoverRuns(
-      directory,
-      (path) => console.error("Unverified incomplete opening: " + path),
-      undefined,
-      validate,
-    );
-    return operation(prepared);
+    const { pending } = preflightRecovery(directory, reportOpening);
+    validate?.();
+    return operation(prepared, pending);
   }, lockPath);
 }
 

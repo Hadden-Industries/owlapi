@@ -14,6 +14,7 @@ import {
   newRunId,
   missingSelection,
   preflightRuns,
+  preflightRecovery,
   requireCurrentPlan,
   planDigest,
   preflightRoster,
@@ -159,19 +160,26 @@ async function resume(values, directory, method) {
       run: { campaign, plan: saved.digest, follows: saved.follows ?? null },
     };
   }
-  if (!values.follows)
+  function validate(records) {
+    if (records.some(({ plan }) => !isCurrentLoad(plan, "scheduled")))
+      throw Error("Only current scheduled campaigns can be continued");
+    validateCampaign(records, { prior });
+    checkSavedMethod(prior?.plan ?? records[0]?.plan, method);
+  }
+  let records = [];
+  if (values.continue) {
     await recoverRuns(
       directory,
       (path) => console.error("Unverified incomplete opening: " + path),
       campaign,
-      (records) => {
-        if (records.some(({ plan }) => !isCurrentLoad(plan, "scheduled")))
-          throw Error("Only current scheduled campaigns can be continued");
-        validateCampaign(records, { prior });
-        checkSavedMethod(prior?.plan ?? records[0]?.plan, method);
-      },
+      validate,
     );
-  const records = campaign ? campaignRecords([directory], campaign) : [];
+    records = campaignRecords([directory], campaign);
+  } else if (values.plan) {
+    // A pending share reserves its assignment even without a committed run.
+    records = preflightRecovery(directory, undefined, campaign).records;
+    validate(records);
+  }
   if (campaign) {
     prior ??= records[0];
     if (!prior)
@@ -232,7 +240,8 @@ export async function runSchedule(
     // Preserve originals and confirmations always start fresh. Never recover
     // or resume an interrupted attempt on this path.
     const preserve = values.test === "preserve-load";
-    if (preserve || values.follows) preflightRuns(directory);
+    if (preserve || (!values.continue && !values.plan))
+      preflightRuns(directory);
     const { campaign, prior, records, follows } = preserve
       ? {}
       : await resume(values, directory, method);

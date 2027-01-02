@@ -116,11 +116,15 @@ Treat incomplete observations and missing verification as evidence gaps.
 Keep the publication projection private and leave the [frozen report](../../docs/performance/performance-report-maintenance.md) unchanged.
 Local verification leaves release checks and owner decisions in force.
 
-JavaScript package measurement and `list` recover interrupted runs under the host lock.
+Use `npm run performance -- recover` with an optional absolute `--directory` to seal recoverable prefixes as interrupted under the host lock.
+Only `schedule --continue CAMPAIGN` can also recover runs, limited to that campaign.
+Other commands leave unfinished files in place.
 On Windows the protected writer holds a separate SQLite lock through its final result.
 After a CLI exit, the next command or participating producer waits for the writer and revokes any delayed launch before proceeding.
 Leave both lock databases in place.
 `list` validates local records and shows their state and counts oldest first.
+A `pending` row shows the verified worker count without a seal.
+Incomplete openings without a verified header produce a warning.
 Scheduled entries include the campaign ID for `--continue`, share, attempt, control flag, predecessor (`follows`) and one-based `packagePosition`.
 The control copy has position 1 and `control: true`.
 Keep local copies because publication is unverified.

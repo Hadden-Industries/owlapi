@@ -648,6 +648,15 @@ test.each([
           ),
         ).resolves.toBe("admitted");
         expect(acquire).toHaveBeenCalledTimes(1);
+        const partial = join(directory, pending + ".partial.jsonl");
+        expect(readFileSync(partial)).toEqual(
+          before[originals.indexOf(partial)],
+        );
+        expect(readdirSync(directory)).not.toContain(pending + ".jsonl");
+        await performanceCommand(
+          ["recover", "--directory", directory],
+          join(directory, "host.sqlite"),
+        );
         expect(
           (await readRun(join(directory, pending + ".jsonl"))).end.state,
         ).toBe("interrupted");
@@ -818,6 +827,9 @@ test("frozen batch admission precedes recovery and acquisition", async () => {
       await expect(select(seed, ...focus)).resolves.toBe("admitted");
       await expect(fill([row.id])).resolves.toBe("admitted");
       expect(acquire).toHaveBeenCalledTimes(3);
+      expect(readFileSync(partial)).toEqual(before[1]);
+      expect(readdirSync(directory)).not.toContain(pending + ".jsonl");
+      await performanceCommand(["recover", "--directory", directory], lock);
       const recovered = await readRun(join(directory, pending + ".jsonl"));
       expect(recovered.end.state).toBe("interrupted");
     });
@@ -3984,7 +3996,7 @@ test.each(["list", "producer", "dispatch"])(
       await writer.stop();
       const message = await result;
       if (role === "list")
-        expect(message).toMatchObject([{ state: "interrupted", recorded: 3 }]);
+        expect(message).toMatchObject([{ state: "pending", recorded: 3 }]);
       else
         expect(message).toBe(
           role === "producer" ? "entered" : "launcher failed",
@@ -3994,6 +4006,11 @@ test.each(["list", "producer", "dispatch"])(
           ["list", "--directory", directory],
           join(directory, "host.sqlite"),
         );
+      expect(readFileSync(partial, "utf8")).toBe(prefix);
+      await performanceCommand(
+        ["recover", "--directory", directory],
+        join(directory, "host.sqlite"),
+      );
       const [row] = await list();
       const file = join(directory, run.run + ".jsonl");
       expect(readFileSync(file, "utf8").startsWith(prefix)).toBe(true);
@@ -4295,10 +4312,13 @@ it("list distinguishes interrupted schedules from trial and standalone records",
   });
   const standalone = { ...header, run: { ...run, run: newRunId() } };
   const scheduled = [preserve, ...block];
-  // Leave each valid opening for list to recover and seal under the lock.
   for (const entry of [...scheduled, trial, standalone])
     await createRun(directory, entry);
 
+  await performanceCommand(
+    ["recover", "--directory", directory],
+    join(directory, "lock.sqlite"),
+  );
   const listed = await performanceCommand(
     ["list", "--directory", directory],
     join(directory, "lock.sqlite"),
@@ -5708,7 +5728,7 @@ it.each(["hard link", "partial", "committed"])(
 );
 
 test.each(["parser", "javascript", "java"])(
-  "--like refuses a current %s diagnostic before recovering another run",
+  "--like refuses a current %s diagnostic without recovering another run",
   async (engine) => {
     const example =
       engine === "parser"
@@ -5741,9 +5761,9 @@ test.each(["parser", "javascript", "java"])(
       ["list", "--directory", directory],
       lock,
     );
-    expect(listed.map(({ state }) => state)).toEqual([
+    expect(listed.map(({ state }) => state).sort()).toEqual([
       "interrupted",
-      "interrupted",
+      "pending",
     ]);
   },
 );
@@ -5848,12 +5868,12 @@ it("lists neighbouring runs across repeated commands without sealing unstarted o
     expect(result.status).toBe(0);
     return JSON.parse(result.stdout).map(({ run, state }) => [run, state]);
   };
-  expect(list()).toEqual([[run.run, "interrupted"]]);
+  expect(list()).toEqual([[run.run, "pending"]]);
   const next = "20261224T181501Z-123456ab";
   await createRun(directory, { ...header, run: { ...run, run: next } });
   expect(list()).toEqual([
-    [run.run, "interrupted"],
-    [next, "interrupted"],
+    [run.run, "pending"],
+    [next, "pending"],
   ]);
 }, 15000);
 

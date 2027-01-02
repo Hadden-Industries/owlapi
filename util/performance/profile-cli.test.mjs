@@ -166,11 +166,6 @@ test("packed selection runs each profile under one lock with fresh scratch and o
     profile,
     trace: { index },
   }));
-  recoverRuns.mockImplementationOnce((path) => {
-    expect(locked).toBe(true);
-    expect(path).toBe(directory);
-    events.push("recover");
-  });
   for (const { run, profile, trace, sha256 } of expected) {
     const path = join(directory, run + ".jsonl");
     measurePreparedProfile.mockImplementationOnce(
@@ -221,18 +216,18 @@ test("packed selection runs each profile under one lock with fresh scratch and o
   ]);
   expect(result).toStrictEqual(expected);
   expect(events).toEqual([
-    "recover",
     profiles[0],
     expected[0].run,
     profiles[1],
     expected[1].run,
   ]);
+  expect(recoverRuns).not.toHaveBeenCalled();
   expect(scratch.size).toBe(2);
   expect(acquisitions - before).toBe(1);
   expect(locked).toBe(false);
 });
 
-test("profile admits the store before preparation and still reports torn openings at recovery", async () => {
+test("profile admits the store before preparation and reports torn openings without recovery", async () => {
   const store = join(home, "mixed");
   mkdirSync(store);
   const opening = join(store, "20261231T110000Z-123456aa.opening");
@@ -264,13 +259,14 @@ test("profile admits the store before preparation and still reports torn opening
     expect(readFileSync(file, "utf8")).toBe(bytes);
     rmSync(file);
   }
-  recoverRuns.mockImplementationOnce(records.recoverRuns);
+
   const report = jest.spyOn(console, "error").mockImplementation(() => {});
   try {
     await expect(prepare()).resolves.toEqual([]);
     expect(report.mock.calls).toEqual([
       ["Unverified incomplete opening: " + opening],
     ]);
+    expect(recoverRuns).toHaveBeenCalledTimes(recovered);
     expect(readFileSync(opening, "utf8")).toBe('{"t":');
     expect(profileRequests).toHaveBeenCalledTimes(before + 1);
     expect(locked).toBe(false);

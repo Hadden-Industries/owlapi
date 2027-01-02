@@ -251,20 +251,20 @@ test("child death after the last sample retains all evidence without success", a
   expect(worker.phases.map(({ samples }) => samples.length)).toEqual([1, 6, 6]);
 }, 60_000);
 
-test("checkout parser output is admitted before planning or recovery", async () => {
+test("checkout parser output is admitted before planning or run inspection", async () => {
   const checkout = fileURLToPath(new URL("../../", import.meta.url));
   const inside = join(checkout, "util", "performance", "parser-output");
   const ignored = join(checkout, ".release", "parser-output");
   const records = await import("./records.mjs");
   const planning = await import("./plan.mjs");
   const method = jest.fn(() => ({}));
-  const recover = jest.fn(() => {
-    throw Error("Reached recovery");
+  const inspect = jest.fn(() => {
+    throw Error("Reached run inspection");
   });
   try {
     jest.unstable_mockModule("./records.mjs", () => ({
       ...records,
-      recoverRuns: recover,
+      preflightRecovery: inspect,
       defaultRunDirectory: () => inside,
     }));
     jest.unstable_mockModule("./plan.mjs", () => ({
@@ -282,13 +282,13 @@ test("checkout parser output is admitted before planning or recovery", async () 
       // Direct parser delegates use the default directory.
       await expect(run(args)).rejects.toThrow(/Git-ignored/u);
       expect(method).not.toHaveBeenCalled();
-      expect(recover).not.toHaveBeenCalled();
+      expect(inspect).not.toHaveBeenCalled();
       for (const output of [directory, ignored])
         await expect(run([...args, "--directory", output])).rejects.toThrow(
-          "Reached recovery",
+          "Reached run inspection",
         );
       await expect(run(["list", "--directory", inside])).rejects.toThrow(
-        "Reached recovery",
+        "Reached run inspection",
       );
     });
   } finally {

@@ -4382,10 +4382,28 @@ function recoveryPlan(directory, onIncompleteOpening, campaign) {
   });
 }
 
-// Check under the lock before acquiring inputs. Discard the snapshot:
-// recovery must check again and report untouched opening fragments itself.
-export function preflightRecovery(directory) {
-  recoveryPlan(directory, () => {});
+/** Inspect under the lock without committing anything. Pending summaries
+ * never expose a seal, even when the last line flushed before the crash.
+ * Actual recovery must rediscover the prefixes before writing. */
+export function preflightRecovery(
+  directory,
+  onIncompleteOpening = () => {},
+  campaign,
+) {
+  const { records, pending } = recoveryPlan(
+    directory,
+    onIncompleteOpening,
+    campaign,
+  );
+  return {
+    records,
+    pending: new Map(
+      pending.map(({ path, session }) => {
+        const { plan, run, cases, workers } = session.record;
+        return [path, { plan, run, cases, recorded: workers.length }];
+      }),
+    ),
+  };
 }
 
 /** With the host lock held, recover valid prefixes. Rename alone commits even when a complete end was flushed.

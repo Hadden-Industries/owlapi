@@ -17,6 +17,7 @@ import {
   mkdir,
   mkdtemp,
   readdir,
+  readFile,
   realpath,
   rm,
   symlink,
@@ -367,7 +368,7 @@ test("an impossible successful schedule stops before installation even for a dry
     );
 });
 
-test("list recovers a real interrupted measurement and the same plan repeats with its seed", async () => {
+test("list preserves a pending measurement until explicit recovery and the same plan repeats with its seed", async () => {
   const [, directory, , cache] = await isolate();
   const lock = join(root, "lock.sqlite");
   const identity = packageIdentity;
@@ -451,6 +452,17 @@ test("list recovers a real interrupted measurement and the same plan repeats wit
   await startRun(directory, plan, cases, id);
   const list = () =>
     performanceCommand(["list", "--directory", directory], lock);
+  const partial = join(directory, id + ".partial.jsonl");
+  const before = await readFile(partial);
+  const [pending] = await list();
+  assert.equal(pending.run, id);
+  assert.equal(pending.state, "pending");
+  assert.ok(!Object.hasOwn(pending, "sha256"));
+  assert.deepEqual(await readFile(partial), before);
+  const recover = () =>
+    performanceCommand(["recover", "--directory", directory], lock);
+  assert.deepEqual(await recover(), [join(directory, id + ".jsonl")]);
+  assert.deepEqual(await recover(), []);
   const [row] = await list();
   assert.equal(row.run, id);
   assert.equal(row.localOnly, true);

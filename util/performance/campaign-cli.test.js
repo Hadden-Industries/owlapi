@@ -284,7 +284,7 @@ test("the default isolates private originals and reports unresolved prior files"
   );
   assert.deepEqual(await snapshot(), before);
 });
-test("a valid --like reuses the saved selection and recovers pending work before installation", async () => {
+test("a valid --like reuses the saved selection without recovering unrelated work", async () => {
   const saved = await invoke(
     "measure",
     "--source",
@@ -354,14 +354,16 @@ test("a valid --like reuses the saved selection and recovers pending work before
   await rm(path);
   await copyFile(selected, copy);
   beforeInstall.mockImplementationOnce(() => {
-    assert.ok(existsSync(recovered));
+    assert.ok(existsSync(pending.path));
+    assert.ok(!existsSync(recovered));
   });
   const result = await invoke("measure", "--like", run.run, "--dry-run");
   assert.equal(result.digest, saved.digest);
   assert.deepEqual(result.cases, cases);
   assert.equal(installs.length, 1);
   assert.deepEqual(installs[0].pin, plan.packages[0]);
-  assert.equal((await readRun(recovered)).end.state, "interrupted");
+  assert.deepEqual(await readFile(pending.path), before);
+  assert.ok(!existsSync(recovered));
 });
 
 test("unsupported versions block mixed commands before recovery, acquisition and no-work returns", async () => {
@@ -383,6 +385,7 @@ test("unsupported versions block mixed commands before recovery, acquisition and
   await writeFile(old, witness);
   for (const args of [
     ["list"],
+    ["recover"],
     ["measure", "--like", id],
     ["measure", "--version", "0.1.0"],
     ["schedule", "--continue", saved.campaign],
@@ -1154,6 +1157,37 @@ test("reject an ordinary predecessor before installation for preserve confirmati
   assert.equal(installs.length, 0);
   assert.deepEqual(await snapshotRuns(), before);
 });
+
+test.each(["fresh", "frozen"])(
+  "%s schedule preserves prefixes and only continuation recovers its own campaign",
+  async (mode) => {
+    const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
+    const unrelated = await writers({ ...saved, campaign: newRunId() });
+    const snapshot = () =>
+      Promise.all(unrelated.map(({ path }) => readFile(path)));
+    const before = await snapshot();
+    const frozen = join(root, "frozen.json");
+    await writeFile(frozen, JSON.stringify(saved));
+    const replay = ["schedule", "--plan", frozen, "--dry-run"];
+    if (mode === "fresh")
+      await invoke("schedule", ...identical, ...focus, "--dry-run");
+    else await invoke(...replay);
+    assert.deepEqual(await snapshot(), before);
+
+    const selected = await writers(saved);
+    const all = await snapshotRuns();
+    installs.length = 0;
+    await assert.rejects(invoke(...replay), /use --continue/);
+    assert.equal(installs.length, 0);
+    assert.deepEqual(await snapshotRuns(), all);
+    await invoke("schedule", "--continue", saved.campaign, "--dry-run");
+    for (const { path } of selected) {
+      const sealed = path.replace(".partial.jsonl", ".jsonl");
+      assert.equal((await readRun(sealed)).end.state, "interrupted");
+    }
+    assert.deepEqual(await snapshot(), before);
+  },
+);
 
 test("independent follow-ups never recover predecessor or unrelated files", async () => {
   const saved = await invoke("schedule", ...identical, ...focus, "--dry-run");
