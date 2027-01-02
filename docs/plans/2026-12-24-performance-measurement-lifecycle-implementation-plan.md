@@ -1,6 +1,6 @@
 # Measure each package on its own, then reuse the results
 
-**OwlAPI 0.2.0 · HISEW R2 · Accepted 24–25 December 2026 · Amended 31 December 2026 and 1 January 2027**
+**OwlAPI 0.2.0 · HISEW R2 · Accepted 24–25 December 2026 · Amended 31 December 2026 and 1–2 January 2027**
 
 A saved measurement should answer later questions without being repeated.
 How fast is this package, and how much memory does it need?
@@ -28,13 +28,36 @@ It preserves the accepted performance thresholds, non-performance release gates 
 
 ## Current direction
 
+**Owner decisions of 2 January 2027.**
+The owner changed the acceptance and review procedure for the remaining work on this plan.
+The [inspected signed head](https://github.com/Hadden-Industries/owlapi/commit/a77595451c416c059f638069400ed895f6a0a099) had a clean index and working tree.
+The [preceding signed amendment](https://github.com/Hadden-Industries/owlapi/commit/2cf7f162a2cf7991a74687df577e0199bc6370d1) has plan blob `f1facc757d120a93304ae51ce8fb321aa96c2a69`.
+The tenth review through that head was adverse and did not finish examining every hunk.
+It is the last full-range review for SLICE-151A.
+Keep that limitation visible and reuse earlier coverage for unchanged work.
+Apply [consolidation acceptance](#consolidation-acceptance) to the changes and their contracts.
+
+For this plan the owner defines a finding as **critical** when a supported command on files the current tools wrote, including after a crash, could do any of the following.
+
+- Report a wrong measurement or comparison as valid.
+- Lose or alter an original reading.
+- Leave a documented job impossible with no workaround.
+
+Security or privacy exposure and every P0 or P1 remain critical until the owner lowers them.
+Fix critical findings.
+Record each other finding in a separate GitHub issue with the affected command, evidence, consequence and distinguishing check.
+Defer those repairs without blocking progression.
+Before using affected evidence in a release decision, resolve the issue or obtain the owner's explicit acceptance of it.
+Keep the separately ordered shared changes and their required reader corrections in scope.
+These decisions waive no critical finding, other acceptance check, final cumulative review or Codex Security run.
+
 **Preservation decision of 1 January 2027.**
 The owner limited the remaining consolidation work to the supported workloads, AC-151A and QA-164 through QA-168.
 The [inspected implementation](https://github.com/Hadden-Industries/owlapi/commit/e2b31296836d05250b05a5dab09a752e7ef44f5c) includes the fourth set of repairs and the three integration test corrections.
 The [previous plan amendment](https://github.com/Hadden-Industries/owlapi/commit/8a2895c9b656f8a96f35ea59c12f3b038b31cb83) governs current-only measurement records.
 The fifth full review of that implementation remains adverse.
 Keep its findings, evidence and repair counts separate from the ownership work.
-A later edit needs verification and review on its own signed revision, with the same settled SLICE-151 base.
+That decision retained the settled SLICE-151 base through the tenth review.
 
 Before SLICE-152, finish the [ownership check](#ownership-check) within SLICE-151A.
 Keep the code that already carries each obligation.
@@ -51,7 +74,7 @@ Carrying unused parsers, schema dependencies and control rules forward makes eve
 The [previous signed plan](https://github.com/Hadden-Industries/owlapi/commit/e5c76440cfc84dfd4d48b59089f8e7774213c7e1) has Git blob `f8fbcd0055f2709a3cda2305d22632c513057acf`.
 The [inspected implementation](https://github.com/Hadden-Industries/owlapi/commit/c6fa0f4ed528d1c45fe30b4e89efb669b8f200c9) includes the in-flight Java repair, with a clean index and working tree.
 The first full consolidation review covered [the earlier candidate](https://github.com/Hadden-Industries/owlapi/commit/855174c05518fbe327f67a9c0b1f2cac783d543c) and returned an adverse verdict.
-Preserve that record, address the findings against the amended contract and keep the settled SLICE-151 review base.
+Preserve that record and the coverage obtained from the settled SLICE-151 review base.
 This decision grants no new measurement, deployment, release, publication or waiver.
 
 Complete [historical custody](#dec-179--leave-old-evidence-where-it-is) first.
@@ -70,7 +93,8 @@ The comparison maintainer must consolidate the existing producers first and prov
    [SLICE-151](https://github.com/Hadden-Industries/owlapi/commit/6c0b3d65354a7ca3feb505c91c0ca93aeee8f903) is the inspected implementation base for this amendment.
 2. Start [SLICE-151A](#slice-151a--consolidate-measurement-before-publication) with the inventory and the checks that distinguish equivalent work from a changed protocol.
    Migrate the live paths and close the [blocking checks](#consolidation-acceptance) before SLICE-152 or any dependent producer work.
-3. Build the only maintained report site in SLICE-152.
+3. After consolidation, prepare SLICE-154 and ask the owner to approve the candidate and a measuring window.
+   While those decisions are pending, build the only maintained report site in SLICE-152.
    SLICE-153 reuses the same facts for the release decision.
    The site workflow requires its approvals and the owner must enable Pages with Actions as the source.
 4. Keep candidate measurements in SLICE-154, Java and API comparisons in SLICE-155, expanded coverage in SLICE-156 and the hosted pilot in SLICE-157.
@@ -292,6 +316,9 @@ Under the existing lock, preflight the selected files, participant directories, 
 Reject an unsupported version with its file, version and a route to the recorded reader.
 A malformed current file, an unresolved partial or a mixed selection must never silently disappear from the decision.
 Refuse before launching a worker, mutating evidence, joining a pair, publishing or granting release credit.
+These are the side effects covered by QA-166.
+Scratch fixtures, scratch installations and cache fills alone are outside this definition.
+Keep the separate admission, integrity and resource limits on each operation.
 There is no conversion or automatic backfill.
 
 - The `run` line holds a checksum of the shared plan, and the `end` line holds a checksum of the run's own lines.
@@ -315,6 +342,11 @@ Keep all sealed originals unchanged.
 
 **Interrupted runs.**
 Under the exclusive lock, an authorized recovery checks the complete current prefix, preserves ambiguous files and seals a recoverable partial as interrupted.
+Only the explicit `recover` command may recover the selected directory as a whole.
+Only `schedule --continue CAMPAIGN` may recover that campaign as part of another operation.
+Other commands leave partials in place, including unrelated runs in the same directory.
+Keep read-only validation of relevant claims before effects and report unresolved evidence where it affects the selection.
+QA-150 requires preservation and explicit interrupted recovery after a crash, including a crash during recovery itself.
 A read-only comparison never performs recovery.
 Check contradictions across all claimed IDs before mutation.
 `schedule --continue CAMPAIGN` starts unresolved cases at round one in a new attempt with the full controls.
@@ -872,27 +904,27 @@ These are behavioral requirements.
 The comparison maintainer owns QA-150 to QA-152, QA-154 to QA-158, QA-160 to QA-162 and QA-164 to QA-168.
 The release maintainer owns QA-153, QA-159 and QA-163.
 
-| ID     | When                                                                                                 | Then                                                                                                                                                  | Shown by                                                                                             |
-| ------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| QA-150 | The coordinator is killed after three of five workers                                                | Three verified readings survive, marked as an interrupted run that no reader treats as complete                                                       | Kill test at every write step                                                                        |
-| QA-151 | Runs are independent, including runs made on different days                                          | Both values appear as context with no interval, verdict or release credit                                                                             | Independent-run checks. The owner waived the two-real-days demonstration only.                       |
-| QA-152 | A published file has one changed byte                                                                | The page and the reader reject that file by name, and other campaigns still open                                                                      | Altered copy in a test site                                                                          |
-| QA-153 | A case failed, was inconclusive or was not measured                                                  | The draft names it before the place to sign, and the owner can still sign                                                                             | A draft for each outcome                                                                             |
-| QA-154 | The first result is unwelcome                                                                        | It stays published, and any repeat is a new linked campaign with its own rounds                                                                       | Campaign list and this repository's history                                                          |
-| QA-155 | One engine loads a document and the other refuses it                                                 | Both outcomes are shown and no ratio is formed                                                                                                        | Existing refusal fixtures                                                                            |
-| QA-156 | A new public method is added                                                                         | It appears as missing a benchmark until it has a case                                                                                                 | Temporary method in a test package                                                                   |
-| QA-157 | Two packages run on different hosted machines                                                        | They are never paired                                                                                                                                 | Two jobs with one package each                                                                       |
-| QA-158 | A renamed tool, obsolete reader, helper, workflow or documented route can restore retired behavior   | The check names the caller. Current consumers work and historical retrieval succeeds separately.                                                      | Fresh inventory, negative invocations, pinned recovery proof and retained CI mutations               |
-| QA-159 | The release catalogue is regenerated without the performance budget                                  | The resource, package-size and bundle-size budgets are still required, with "pass" as their only result                                               | The wording of the new entry, and a comparison of both catalogues that finds no other change         |
-| QA-160 | The page gets a new design, or another campaign is published                                         | A new design changes nothing under `data/`, and a new campaign changes none of the page files                                                         | Two builds compared file by file                                                                     |
-| QA-161 | A full sweep was measured on 40 machines                                                             | It is published in about one file per megabyte, and each run in it can still be checked on its own                                                    | A synthetic sweep, then the pilot                                                                    |
-| QA-162 | The control fails in one share of a campaign                                                         | Only that share's results become context, and all readings stay published                                                                             | A test share with one deliberately biased installation                                               |
-| QA-163 | A release is running                                                                                 | Its evidence comes from the signed checkpoint, and no readings are added to `main` until it is complete                                               | A release rehearsal with the campaign file in the checkpoint alone                                   |
-| QA-164 | A new supported ontology with mapped imports is added and then renamed by data alone                 | Both IDs perform equivalent work with distinct provenance. Missing imports, false pins, invalid closure and unsupported combinations fail explicitly. | Catalogue-only additions, alias and cycle examples and independent model counts                      |
-| QA-165 | A package, source, classpath or transport is replaced, or one contributor has only one engine        | No silent fallback or accidental comparison. The supported single-engine path still runs.                                                             | JS without Java, released Java without JS OWLAPI, substitutions and refusals                         |
-| QA-166 | An unsupported record, partial attempt or incompatible protocol reaches a current consumer           | Reject mixed or unsupported input before side effects. Preserve originals and ambiguous partials. No false completion, pair, conversion or credit.    | Independent version witnesses, current interruption and recovery, metrics and projection round trips |
-| QA-167 | A control is changed in a test policy, weakened in a saved file or dispatched with substituted bytes | Writer and reader follow the admitted policy. Substitutions and stale or weakened controls fail.                                                      | Policy variation plus correctly rehashed invalid examples at admission and replay                    |
-| QA-168 | A producer bypasses an owner or a retired schema, control or compatibility branch returns            | CI names the bypass. Current shared definitions, unrelated versioned policies and legitimate correctness or data-only additions pass.                 | Repository discovery, architecture mutations and end-to-end command witnesses                        |
+| ID     | When                                                                                                 | Then                                                                                                                                                  | Shown by                                                                                        |
+| ------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| QA-150 | The coordinator is killed after three of five workers                                                | Three verified readings survive, marked as an interrupted run that no reader treats as complete                                                       | Kill test at every write step                                                                   |
+| QA-151 | Runs are independent, including runs made on different days                                          | Both values appear as context with no interval, verdict or release credit                                                                             | Independent-run checks. The owner waived the two-real-days demonstration only.                  |
+| QA-152 | A published file has one changed byte                                                                | The page and the reader reject that file by name, and other campaigns still open                                                                      | Altered copy in a test site                                                                     |
+| QA-153 | A case failed, was inconclusive or was not measured                                                  | The draft names it before the place to sign, and the owner can still sign                                                                             | A draft for each outcome                                                                        |
+| QA-154 | The first result is unwelcome                                                                        | It stays published, and any repeat is a new linked campaign with its own rounds                                                                       | Campaign list and this repository's history                                                     |
+| QA-155 | One engine loads a document and the other refuses it                                                 | Both outcomes are shown and no ratio is formed                                                                                                        | Existing refusal fixtures                                                                       |
+| QA-156 | A new public method is added                                                                         | It appears as missing a benchmark until it has a case                                                                                                 | Temporary method in a test package                                                              |
+| QA-157 | Two packages run on different hosted machines                                                        | They are never paired                                                                                                                                 | Two jobs with one package each                                                                  |
+| QA-158 | A renamed tool, obsolete reader, helper, workflow or documented route can restore retired behavior   | The check names the caller. Current consumers work and historical retrieval succeeds separately.                                                      | Fresh inventory, negative invocations, pinned recovery proof and retained CI mutations          |
+| QA-159 | The release catalogue is regenerated without the performance budget                                  | The resource, package-size and bundle-size budgets are still required, with "pass" as their only result                                               | The wording of the new entry, and a comparison of both catalogues that finds no other change    |
+| QA-160 | The page gets a new design, or another campaign is published                                         | A new design changes nothing under `data/`, and a new campaign changes none of the page files                                                         | Two builds compared file by file                                                                |
+| QA-161 | A full sweep was measured on 40 machines                                                             | It is published in about one file per megabyte, and each run in it can still be checked on its own                                                    | A synthetic sweep, then the pilot                                                               |
+| QA-162 | The control fails in one share of a campaign                                                         | Only that share's results become context, and all readings stay published                                                                             | A test share with one deliberately biased installation                                          |
+| QA-163 | A release is running                                                                                 | Its evidence comes from the signed checkpoint, and no readings are added to `main` until it is complete                                               | A release rehearsal with the campaign file in the checkpoint alone                              |
+| QA-164 | A new supported ontology with mapped imports is added and then renamed by data alone                 | Both IDs perform equivalent work with distinct provenance. Missing imports, false pins, invalid closure and unsupported combinations fail explicitly. | Catalogue-only additions, alias and cycle examples and independent model counts                 |
+| QA-165 | A package, source, classpath or transport is replaced, or one contributor has only one engine        | No silent fallback or accidental comparison. The supported single-engine path still runs.                                                             | JS without Java, released Java without JS OWLAPI, substitutions and refusals                    |
+| QA-166 | An unsupported record, partial attempt or incompatible protocol reaches a current consumer           | Refuse before the five effects in DEC-170. Preserve original readings and ambiguous partials. No false completion, pair, conversion or credit.        | Version witnesses, interruption, recovery, resealed identity changes and projection round trips |
+| QA-167 | A control is changed in a test policy, weakened in a saved file or dispatched with substituted bytes | Writer and reader follow the admitted policy. Substitutions and stale or weakened controls fail.                                                      | Policy variation plus correctly rehashed invalid examples at admission and replay               |
+| QA-168 | A producer bypasses an owner or a retired schema, control or compatibility branch returns            | CI names the bypass. Current shared definitions, unrelated versioned policies and legitimate correctness or data-only additions pass.                 | Repository discovery, architecture mutations and end-to-end command witnesses                   |
 
 ## Delivery slices
 
@@ -911,7 +943,10 @@ A new digest or `--follows` cannot repair the original link.
   Settle the inventory and custody check before removing any retired format.
   Complete the current-only cutover within this milestone and recheck all outstanding findings on the surviving paths.
   No SLICE-152 implementation, workflow or site changes and no other dependent producer work may start before its acceptance.
-- After SLICE-151A, 152, 154, 155 and 157 may proceed on independent inputs when their approvals and execution prerequisites hold.
+- After SLICE-151A, prepare 154 first and request owner approval for its candidate and measuring window.
+  Work on 152 during that wait.
+  Keep measurement, site activation and publication subject to their own approvals.
+  SLICE-155 and SLICE-157 may proceed on independent inputs when their approvals and execution prerequisites hold.
   SLICE-153 requires the publishing half of 152.
   Publication of later campaign answers requires the approved route in 152 or the signed release checkpoint.
   SLICE-156 follows 152 and 157.
@@ -1043,7 +1078,7 @@ Deliver A through E in order.
 Commit each checked capability promptly.
 Carry a representative positive, refusal and interruption through the real caller at every handoff.
 The signed implementation covers A through E, including retirement of the superseded private formats.
-Acceptance still requires the affected checks and a settled review.
+Acceptance uses the owner procedure in [consolidation acceptance](#consolidation-acceptance).
 Keep one active production path per workload.
 Use deterministic current inputs for the affected checks without writing parallel live results.
 
@@ -1234,7 +1269,7 @@ Complete the following changes in checked steps, keeping the previous signed rev
    No implicit import, automatic upgrade, migration command or second reader is needed.
 5. Update the migration table, harness roster, maintained guides and CI.
    Check the real producer and reader paths, including automation and negative command examples.
-   Settle each outstanding review decision against its actual current consumer.
+   Apply the owner's critical rule at the actual current consumer and track deferred findings through release use.
 
 Keep the sealed local representation authoritative.
 Prove the [single publication projection](#dec-174--keep-one-file-per-campaign-in-this-repository) in private fixtures without publishing.
@@ -1282,10 +1317,26 @@ The following must all pass at the signed milestone.
    Reintroduce a retired schema reference, a runtime reader branch and an obsolete control path one at a time.
    Require specific failures and positive controls for current shared definitions and unrelated versioned policies.
    Require zero unexplained compatibility paths.
+   The owner freezes the scanner at these mutation obligations.
+   Preserve existing controls and restrict new fixture alias spellings in the catalogue instead of adding scanner exceptions.
+   Keep canonical IDs, existing benchmark names and IRI mappings distinct from optional selection aliases.
 5. Exercise the [affected checks](#checks), including architecture, workflow governance, lint and formatting.
-   Require the guarded full milestone review from the settled SLICE-151 head through the signed consolidation head, including all amendments and implementation and repair commits.
-   Retain that base across repairs.
-   No site or new producer can substitute for this evidence.
+   Apply the shared changes once before review, including the recovery boundary in DEC-170 and the identity checks below.
+   Run one guarded targeted review from `a77595451c416c059f638069400ed895f6a0a099` to the new signed head, including every changed contract and its affected callers.
+   Retain the verdict, actual coverage and any gaps.
+   Then run the one authorized SLICE-150 GoodRelations journey on that signed head with npm 0.1.0, five memory workers, five workers repeating the plan with `--like` and five timing workers.
+   Check all 15 workers, the original inputs, distinct seals, replay identity, samples, units and outcomes.
+   Settle SLICE-151A when this journey passes, items 1–4 hold and no critical finding remains open.
+   A failed or interrupted journey confers no retry authority.
+
+**Identity checks for QA-166 and QA-167.**
+Use one table-driven test across the current record types and every reader that consumes them.
+Starting with independently checked valid records, change each identity or provenance field separately and recompute the seals.
+Keep independent witnesses fixed and verify that the intended reader rejects the changed claim.
+List any informational field explicitly with its scope and reason.
+Do not treat an input used to grant credit as informational.
+Keep positive controls for a genuine alternate policy and legitimate differences between protocols.
+Fix failures exposed by this test in the shared reader and prove the same counterexamples there.
 
 **Interruption and rollback.**
 Migrate one verified workload at a time.
@@ -1709,9 +1760,18 @@ Preserve the valid single-pair alternative and never silently truncate results.
 **Assurance for R2.**
 The accepted plan and its dated amendments govern their respective scopes.
 Record the amendment commits, inspected revisions and affected evidence in the handoff.
-Include all amendments, consolidation code and repairs in the full ordinary range from the settled SLICE-151 head.
-Keep the original baseline for final cumulative coverage.
-Use the sibling workflow's bounded repair rules by acceptance decision across revisions.
+Preserve all earlier full ranges from the settled SLICE-151 head and the targeted consolidation follow-up in item 5.
+For each later slice the owner authorizes one guarded full review and at most two targeted follow-ups under the same critical rule.
+Proceed within that limit without waiting for another decision on the review schedule.
+If a critical finding remains after the limit, stop and give the owner options.
+Keep the history of each acceptance decision across revisions and avoid repeating an ineffective approach.
+For final cumulative review use the original baseline `0fb412f2600da367053a3840057910396f122a29` and one frozen final signed head.
+Divide the complete direct diff into parallel parts of strictly less than 1,000,000 bytes each.
+Account for every path and hunk, including deletions, and add one pass over the interfaces between parts.
+Keep guarded read-only native reviews, terminal verdicts and proof of complete coverage across the parts and their interfaces.
+The cumulative check replaces the last incremental review.
+Run final Codex Security only after integrated verification and settlement of ordinary findings under the owner's rule.
+After repairs settle ordinary review before renewing security coverage.
 The targeted follow-up for SLICE-151 covered its R3 repairs only.
 An independent native reviewer checked the historical SLICE-151 results from files alone.
 Cross-vendor verification remains unmet under the owner's no-external-review instruction.
@@ -1759,7 +1819,7 @@ Push authority for the implementation branch does not authorize merging to `main
 
 | If this happens                                         | Do this                                                                                                                                                                                                              |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A run is interrupted                                    | Validate membership before mutation. Seal a recoverable current prefix as interrupted. Preserve ambiguous and unsupported files in place. Continue only eligible work under a compatible plan.                       |
+| A run is interrupted                                    | Use `recover` or continue that campaign under DEC-170. Check membership before mutation. Preserve ambiguous and unsupported files. Seal verified prefixes as interrupted and continue only eligible work.            |
 | A migrated workload disagrees with the accepted example | Stop that cutover and block the site. Keep the last working route and original observations. Record the differing work, boundary or unit and the evidence needed to resolve it.                                      |
 | A pilot still awaits its confirmation                   | Protect the exact measured inputs and the implementation at its recorded revision. Hold changes that would invalidate the link until the owner settles the experiment.                                               |
 | A maintained consumer depends on a retired format       | Record the specific obligation and minimum support under DEC-179. Resolve the conflict with the owner before removing the needed functionality.                                                                      |
