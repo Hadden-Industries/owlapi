@@ -5423,7 +5423,8 @@ test("file projection checks every parent before decoding selected bodies", () =
   writeFileSync(copy, bytes);
   expect(projectRuns([copy, ...paths.slice(1)], proof)).toEqual(parts);
   expect(projectRuns(paths, proof)).toEqual(parts);
-  writeFileSync(first, Buffer.concat([bytes, Buffer.from("torn")]));
+  const torn = Buffer.concat([bytes, Buffer.from("torn")]);
+  writeFileSync(first, torn);
   for (const [suffix, text, reason] of [
     [".jsonl", '{"schema":2}\n', /Unsupported run version 2.*recorded reader/],
     [
@@ -5441,9 +5442,18 @@ test("file projection checks every parent before decoding selected bodies", () =
     expect(readFileSync(sibling, "utf8")).toBe(text);
     rmSync(sibling);
   }
+  // Both parents are in scope. A divergent sibling vetoes the selection
+  // before the reader reaches the torn body's final line.
+  expect(() => projectRuns(paths, proof)).toThrow(/Conflicting run copies/);
+  expect(readFileSync(first)).toEqual(torn);
+  expect(readFileSync(copy)).toEqual(bytes);
+  rmSync(copy);
   expect(() => projectRuns(paths, proof)).toThrow(/Incomplete line/);
+  expect(readFileSync(first)).toEqual(torn);
   rmSync(first);
+  writeFileSync(copy, bytes, { flag: "wx" });
   expect(() => projectRuns(paths, proof)).toThrow(/ENOENT/);
+  expect(readFileSync(copy)).toEqual(bytes);
 });
 
 test("scheduled reading and projection require a roster and original controls", async () => {
