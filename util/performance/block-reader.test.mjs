@@ -1,6 +1,7 @@
 import {
   copyFile,
   mkdir,
+  readdir,
   readFile,
   rename,
   unlink,
@@ -45,6 +46,7 @@ import {
   planDigest,
   readRun,
   recoverRuns,
+  verifyBlockPredecessor,
 } from "./records.mjs";
 
 let directory;
@@ -516,6 +518,102 @@ it.each(["launch", "predecessor", "matching"])(
   },
 );
 
+async function reseal(path, rows, start, end) {
+  const line = (row) => JSON.stringify(row) + "\n";
+  end.sha256 = sha256(rows.slice(start).map(line).join("") + line(end));
+  await writeFile(path, rows.map(line).join("") + line(end));
+  return end.sha256;
+}
+
+async function interrupt(path, omitReceipt = false) {
+  const lines = (await readFile(path, "utf8")).trimEnd().split("\n");
+  const partial = path.replace(/\.jsonl$/, ".partial.jsonl");
+  await rename(path, partial);
+  const prefix = lines.slice(0, omitReceipt ? -2 : -1).join("\n");
+  await writeFile(partial, prefix + '\n{"t":');
+}
+
+for (const scope of ["global", "campaign"]) {
+  it.each([
+    ["telemetry", "first"],
+    ["telemetry", "last"],
+    ["reserve", "first"],
+    ["reserve", "last"],
+    ["telemetry", "sealed peer"],
+    ["reserve", "sealed peer"],
+  ])(
+    scope + " recovery preserves disputed block receipts (%s, %s)",
+    async (field, order) => {
+      const paths = await example();
+      const sealed = order === "sealed peer";
+      const changed = sealed
+        ? paths[1]
+        : paths.toSorted().at(order === "first" ? 0 : -1);
+      const rows = (await readFile(changed, "utf8"))
+        .trimEnd()
+        .split("\n")
+        .map(JSON.parse);
+      const end = rows.pop();
+      delete end.sha256;
+      const receipt = rows.at(-1);
+      expect(receipt.t).toBe("receipt");
+      receipt[field] = field === "reserve" ? "failed" : digest("other host");
+      await reseal(
+        changed,
+        rows,
+        rows.findIndex(({ t }) => t === "run"),
+        end,
+      );
+
+      // Each seal is valid. Only cross-participant replay detects the dispute.
+      const [{ run }] = await Promise.all(paths.map(readRun));
+      await expect(readBlock(paths)).rejects.toThrow();
+      for (const path of paths.slice(sealed ? 1 : 0)) await interrupt(path);
+
+      // An earlier, unrelated recoverable opening must not be renamed either.
+      const { plan, cases, dispatch } = await example({ preview: true });
+      dispatch.roster[0] = "20000101T000000Z-00000001";
+      const [header] = blockHeaders(plan, cases, dispatch);
+      const sentinel = await createRun(directory, header);
+      await rename(sentinel.path, join(directory, header.run.run + ".opening"));
+      const snapshot = async () =>
+        Promise.all(
+          (await readdir(directory))
+            .sort()
+            .map(async (name) => [
+              name,
+              sha256(await readFile(join(directory, name))),
+            ]),
+        );
+      const before = await snapshot();
+      const campaign = scope === "campaign" ? run.campaign : undefined;
+      await expect(recoverRuns(directory, undefined, campaign)).rejects.toThrow(
+        /receipt|telemetry|reserve|terminal/i,
+      );
+      expect(await snapshot()).toEqual(before);
+    },
+  );
+}
+
+it.each([true, false])(
+  "recovers consistent block prefixes (second receipt present: %s)",
+  async (present) => {
+    const paths = await example();
+    await interrupt(paths[0]);
+    await interrupt(paths[1], !present);
+    expect(await recoverRuns(directory)).toHaveLength(2);
+    const records = await Promise.all(paths.map(readRun));
+    expect(records.map(({ end }) => end.state)).toEqual([
+      "interrupted",
+      "interrupted",
+    ]);
+    expect(records[0].receipt.reserve).toBe("passed");
+    if (present) expect(records[1].receipt).toEqual(records[0].receipt);
+    else expect(records[1].receipt).toBeFalsy();
+    verifyBlockPredecessor(records);
+  },
+);
+
 it("reserves the whole dispatch even against a disjoint sibling roster", async () => {
   const paths = await example();
   const { plan, cases, run } = await readRun(paths[0]);
@@ -857,10 +955,7 @@ it("checks the selected predecessor before public and private retry replay", asy
     const end = rows.pop();
     delete end.sha256;
     change?.(rows, end, i);
-    const line = (row) => JSON.stringify(row) + "\n";
-    end.sha256 = sha256(rows.slice(start).map(line).join("") + line(end));
-    await writeFile(path, rows.map(line).join("") + line(end));
-    return end.sha256;
+    return reseal(path, rows, start, end);
   }
 
   async function bind(change) {

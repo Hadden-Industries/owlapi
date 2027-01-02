@@ -2217,14 +2217,24 @@ function verifyBlockState(records, required) {
   verifyBlockWork(records, prepared);
 }
 
+// Every available terminal describes the same protected launch. Only
+// sealed replay can additionally require a complete ordered worker set.
+function checkBlockTerminal(record, expected) {
+  check(record.receipt, "receipt");
+  assert.equal(record.receipt.launch, record.run.launch);
+  if (expected)
+    assert.deepEqual(
+      record.receipt,
+      expected,
+      "Conflicting block terminal receipts",
+    );
+}
+
 function verifyBlockWork(records, prepared) {
   const { plan, cases, run } = records[0];
-  const { roster, launch } = run;
-  for (const record of records.slice(0, prepared)) {
-    check(record.receipt, "receipt");
-    assert.equal(record.receipt.launch, launch);
-    assert.deepEqual(record.receipt, records[0].receipt);
-  }
+  const { roster } = run;
+  for (const record of records.slice(0, prepared))
+    checkBlockTerminal(record, records[0].receipt);
   // With no terminal yet, recovery may retain only prechecks or a strict
   // prefix of the global worker order. Any receipt requires the whole schedule.
   if (!prepared && records.every((record) => !record.workers.length)) {
@@ -4198,6 +4208,7 @@ export function readSelectedRuns(directory, ids) {
  * preserve followers or pending recovery inputs can supply observations. */
 function discover(directories, campaign, operands, recovery, followers) {
   const trials = new Map();
+  const terminals = new Map();
   const headers = [],
     selected = [],
     pending = [],
@@ -4209,6 +4220,14 @@ function discover(directories, campaign, operands, recovery, followers) {
     )) {
       headers.push(entry);
       const { kind, run } = entry;
+      if (
+        recovery &&
+        kind !== "jsonl" &&
+        run &&
+        blockProtocol(plan) &&
+        (!campaign || run.campaign === campaign)
+      )
+        terminals.set(run.roster[0], undefined);
       if (!campaign) {
         if (kind !== "jsonl") selected.push(entry);
       } else if (run.campaign === campaign) selected.push(entry);
@@ -4219,6 +4238,12 @@ function discover(directories, campaign, operands, recovery, followers) {
     }
   }
   reconcile(selected, headers);
+  // The reconciled control ID identifies exactly one dispatch. For global
+  // recovery include its sealed siblings, but never scan unrelated bodies.
+  if (!campaign && terminals.size)
+    for (const entry of headers)
+      if (entry.kind === "jsonl" && terminals.has(entry.run.roster?.[0]))
+        selected.push(entry);
   // Only reconciled trial identities count. A lone unfinished trial still
   // reserves its target, but cannot provide a reading or a seal.
   for (const trial of trials.values()) followers.onTrial?.(trial);
@@ -4251,6 +4276,11 @@ function discover(directories, campaign, operands, recovery, followers) {
       );
       if (!jsonEquals(session.record.run, run))
         throw Error("Run changed during read");
+      const control = run.roster?.[0];
+      if (session.record.receipt && terminals.has(control)) {
+        checkBlockTerminal(session.record, terminals.get(control));
+        terminals.set(control, session.record.receipt);
+      }
       if (campaign) add({ ...session.record, end });
       if (!sealed) {
         const stem = join(dirname(path), run.run);
