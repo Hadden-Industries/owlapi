@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Performance results · OWLAPI</title>
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./page.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="label">OWLAPI / JavaScript</p>
+        <h1>Performance results</h1>
+      </header>
+      <noscript>Enable JavaScript to compare published readings.</noscript>
+      <section id="latest" aria-label="Latest campaign"></section>
+      <form id="pair" hidden>
+        <label>Baseline<select id="left" required></select></label>
+        <label>Candidate<select id="right" required></select></label>
+        <button class="primary">Open comparison</button>
+      </form>
+      <p id="status" role="status">Loading campaign index…</p>
+      <form id="retry" hidden>
+        <label
+          >Choose local readings<input type="file" multiple required
+        /></label>
+        <button>Check local files</button>
+      </form>
+      <section id="results" aria-label="Comparison"></section>
+    </main>
+    <footer>
+      <a href="./legacy/owlapi-performance-and-compatibility.html"
+        >Legacy performance report</a
+      >
+      <span id="commit"></span>
+    </footer>
+  </body>
+</html>

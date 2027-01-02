@@ -2001,13 +2001,19 @@
       "paths": [
         "util/performance/publication-history.mjs",
         "util/performance/site-data.mjs",
-        "util/performance/page/results.mjs"
+        "util/performance/page/results.mjs",
+        "util/performance/build-site.mjs",
+        "util/performance/page/main.mjs",
+        "util/performance/page/exports.mjs",
+        "util/performance/page/view.mjs",
+        "util/performance/page/style.css",
+        "util/performance/page/index.html"
       ],
       "callers": "Performance site build",
       "subject": "Protected first-parent history and closed public campaigns",
       "operation": "Check committed bytes and append-only withdrawals independently of the measurement harness",
       "metrics": "No measurements",
-      "output": "Validated publication files or refusal",
+      "output": "Validated static data, browser view, offline copy and visible rows in JSON and CSV, or refusal",
       "readers": "Site builder and publication maintainers",
       "replacement": "Keep one read-only publication path",
       "parity": "publication-history.test.mjs checks transitions and Git bytes, including changed files restored within one push.",
