@@ -471,10 +471,24 @@ export async function reopenIsolated(output, paths, pin, receipt) {
   await physical(path);
   const bytes = await readFile(path);
   assert.equal(sha256(bytes), pin, "Changed isolated private evidence");
-  const saved = JSON.parse(bytes.toString("utf8"));
-  const { input, attempt, version, receipts } = saved;
+  const malformed = path + ": Malformed isolated private evidence";
+  let saved;
+  try {
+    saved = JSON.parse(bytes.toString("utf8"));
+  } catch {
+    throw Error(malformed);
+  }
+  const version = saved?.version;
+  if (!Number.isSafeInteger(version)) throw Error(malformed);
+  if (version !== privateVersion)
+    throw Error(
+      path +
+        ": Unsupported isolated private evidence version " +
+        version +
+        ". Reopen with the reader at the recorded revision.",
+    );
+  const { input, attempt, receipts } = saved;
   if (
-    version !== privateVersion ||
     !Array.isArray(receipts) ||
     !jsonEquals(Object.keys(saved).sort(), [
       "attempt",
@@ -484,9 +498,7 @@ export async function reopenIsolated(output, paths, pin, receipt) {
       "version",
     ])
   )
-    throw Error(
-      "Unsupported isolated private evidence. Reopen with the reader at the recorded revision.",
-    );
+    throw Error(malformed);
   assert.deepEqual(
     attempt,
     JSON.parse(await readFile(join(output, "attempt.json"), "utf8")),

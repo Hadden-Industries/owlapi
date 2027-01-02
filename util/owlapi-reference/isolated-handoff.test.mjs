@@ -555,14 +555,19 @@ windows("isolated protected owner", () => {
     await expect(verifyChanged(conflict)).rejects.toThrow(
       /Invalid private block receipt/,
     );
-    for (const obsolete of [
-      { ...saved, version: 2 },
-      { ...saved, version: 3 },
-      { ...saved, samples },
-    ])
+    for (const version of [2, 3, 99]) {
+      const obsolete = { ...saved, version };
       await expect(verifyChanged(obsolete)).rejects.toThrow(
-        /Unsupported isolated private evidence.*recorded revision/,
+        privatePath +
+          ": Unsupported isolated private evidence version " +
+          version +
+          ". Reopen with the reader at the recorded revision.",
       );
+      expect(await json(privatePath)).toEqual(obsolete);
+    }
+    await expect(verifyChanged({ ...saved, samples })).rejects.toThrow(
+      privatePath + ": Malformed isolated private evidence",
+    );
     await save(privatePath, saved);
     if (engine !== "js") {
       const { input } = await json(privatePath);
