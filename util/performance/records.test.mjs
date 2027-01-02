@@ -5682,12 +5682,64 @@ test("treatment requires both original trials under their own prefix and pin", a
   const proof = clearanceFixture(pair, plan);
   const trials = { ...proof, parts: checkRoundTrip(pair, proof) };
   const approval = clearanceFixture(treatment, plan, { trialPin: trials.pin });
-  checkRoundTrip(treatment, { ...approval, trials });
+  const originalParts = checkRoundTrip(treatment, { ...approval, trials });
   expect(() => projectRuns(treatment, approval)).toThrow(/trial clearance/);
   const reversed = [...pair].reverse();
   expect(() => projectRuns(reversed, clearanceFixture(reversed, plan))).toThrow(
     /trials/,
   );
+  // Bind the treatment to the original pair independently of the outer
+  // clearance. Change the same admission on every participant so comparison
+  // of sibling plans cannot explain a refusal.
+  const baseline = treatment.map((file) => readFileSync(file));
+  const sources = pair.map((file) => readFileSync(file));
+  const changed = treatment.map((file, i) => {
+    const rows = baseline[i]
+      .toString()
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    rows[0].treatment.admission = digest("different trials");
+    const bytes = resealIdentity(rows);
+    writeFileSync(file, bytes);
+    return bytes;
+  });
+  const changedPlan = (await readRun(treatment[0])).plan;
+  const updated = {
+    ...clearanceFixture(treatment, changedPlan, { trialPin: trials.pin }),
+    trials,
+  };
+  const { readPreserveOriginal } = await import("./preserve-reader.mjs");
+  const invalid = await readPreserveOriginal({ directory, campaign });
+  expect(invalid.issues).toContain(
+    "unverified preserve admission or input pins",
+  );
+  expect(() => projectRuns(treatment, updated)).toThrow(
+    "Invalid trial admission",
+  );
+  // The SHA-256 substitution has a fixed width. Rebuild the original part
+  // boundaries with a single prefix, preserving both trial files.
+  const prefix = changed[0]
+    .toString()
+    .split("\n")
+    .findIndex((t) => JSON.parse(t).t === "run");
+  const offset = Buffer.byteLength(
+    changed[0].toString().split("\n").slice(0, prefix).join("\n") + "\n",
+  );
+  const stream = Buffer.concat(
+    changed.map((bytes, i) => (i ? bytes.subarray(offset) : bytes)),
+  );
+  let cursor = 0;
+  const reassembled = originalParts.map(({ bytes: part }) => {
+    const bytes = stream.subarray(cursor, cursor + part.length);
+    cursor += part.length;
+    return { bytes, sha256: digest(bytes) };
+  });
+  expect(cursor).toBe(stream.length);
+  expect(() => replayProjection(reassembled, updated)).toThrow(
+    "Invalid trial admission",
+  );
+  expect(pair.map((file) => readFileSync(file))).toEqual(sources);
 }, 15000);
 
 it.each([
@@ -9851,6 +9903,242 @@ test("diagnostic profile rejects source substitution and Java loader options", a
   expect(() => planDigest(java.header.plan, java.header.cases)).toThrow();
 });
 
+// The unpaired decoder has no peer witness. Give both comparison routes and
+// the continuation selector the same independently sealed, complete dispatch.
+async function checkPairedClaims() {
+  const { decodeSealedRun } = await import("./records.mjs");
+  const { compareRuns, compareCampaign, completedCases } =
+    await import("./comparison.mjs");
+  const draft = campaignHeader();
+  delete draft.plan.methods;
+  draft.plan.rounds = 6;
+  draft.run.roster = [
+    "20261224T181500Z-123456aa",
+    run.run,
+    "20261224T181500Z-123456ac",
+  ];
+  // Fixed share-one vector for seed 123456ab. Each pair reverses every
+  // round. Keep this independent of pairedRounds and its replay cursor.
+  const order = [
+    [2, 3, 4, 1],
+    [2, 4, 3, 1],
+    [1, 3, 2, 4],
+    [2, 3, 4, 1],
+    [2, 4, 1, 3],
+    [1, 2, 4, 3],
+  ];
+  const first = [
+    [2, 1],
+    [2, 1],
+    [1, 0],
+    [0, 1],
+  ];
+  const originals = draft.run.roster.map((id, position) => {
+    const assigned = [
+      [3, 4],
+      [1, 2, 3, 4],
+      [1, 2],
+    ][position];
+    const rows = [
+      draft.plan,
+      ...draft.cases,
+      { ...draft.run, run: id, package: position || 1, control: !position },
+      ...assigned.map((number) => ({ ...outcome, case: number })),
+    ];
+    let n = 0;
+    for (const [index, round] of order.entries())
+      for (const number of round) {
+        const pair = first[number - 1];
+        for (const slot of index % 2 ? [...pair].reverse() : pair) {
+          n++;
+          if (slot !== position) continue;
+          const { outside, ...reading } = worker(n);
+          rows.push(
+            {
+              ...reading,
+              start: Date.UTC(2026, 11, 24, 18, 16) + n * 1000,
+              round: index + 1,
+              case: number,
+              peak: [50000, position === 2 ? 140000 : 70000],
+              ...controlClocks(number),
+            },
+            { t: "activity", n, outside },
+          );
+        }
+      }
+    const planned = assigned.length * 6;
+    rows.push({ t: "end", state: "complete", planned, recorded: planned });
+    return resealIdentity(rows);
+  });
+  const clean = originals.map((bytes) => decodeSealedRun(bytes));
+  function change(position, edit) {
+    const rows = originals[position]
+      .toString()
+      .trimEnd()
+      .split("\n")
+      .map(JSON.parse);
+    edit(rows);
+    const files = [...clean];
+    files[position] = decodeSealedRun(resealIdentity(rows));
+    return files;
+  }
+  function reports([control, left, right]) {
+    const campaign = compareCampaign([control, left, right]);
+    expect(campaign).toHaveLength(1);
+    return [compareRuns(left, right, [control]), campaign[0]];
+  }
+  const done = new Set([1, 2]);
+  const comparable = {
+    eligibility: "comparable",
+    estimate: { ratios: [2, 2, 2, 2, 2, 2], percentDelta: 100 },
+  };
+  expect(completedCases(clean)).toEqual(done);
+  for (const { control, results } of reports(clean)) {
+    expect(control.status).toBe("pass");
+    expect(control.results).toHaveLength(6);
+    for (const row of control.results)
+      expect(row.estimate).toMatchObject({
+        geometricMean: 1,
+        control99: "pass",
+      });
+    expect(results).toMatchObject([comparable, comparable]);
+  }
+
+  // A changed semantic precheck is terminal but cannot supply an estimate.
+  // Change a dedicated control independently to exercise its veto on both cases.
+  for (const key of [
+    "settings",
+    "outcome",
+    "axioms",
+    "imports",
+    "importCounts",
+  ])
+    for (const position of [2, 0]) {
+      const files = change(position, (rows) => {
+        const claim = rows.find((row) => row.t === "outcome");
+        claim[key] = substitute(claim[key]);
+      });
+      expect(completedCases(files)).toEqual(done);
+      const refused = {
+        eligibility: "incompatible",
+        reasons: [key],
+        estimate: null,
+      };
+      for (const { control, results } of reports(files)) {
+        if (position === 2) {
+          expect(control.status).toBe("pass");
+          expect(results).toMatchObject([refused, comparable]);
+        } else {
+          expect(control.status).toBe("unavailable");
+          expect(control.results[0]).toMatchObject(refused);
+          for (const row of results)
+            expect(row).toMatchObject({
+              eligibility: "context-only",
+              estimate: null,
+              reasons: ["control unavailable"],
+            });
+        }
+      }
+    }
+
+  // Host disagreement invalidates the whole rotation, including continuation.
+  for (const key of [
+    "release",
+    "arch",
+    "cpu",
+    "runtime",
+    "affinity",
+    "power",
+    "qos",
+  ]) {
+    const files = change(2, (rows) => {
+      const { environment } = rows.find((row) => row.t === "run");
+      environment[key] = substitute(environment[key]);
+    });
+    expect(completedCases(files)).toEqual(new Set());
+    for (const report of reports(files))
+      for (const row of report.results) {
+        expect(row.reasons).toContain("different " + key);
+        expect(row).toMatchObject({
+          eligibility: "context-only",
+          estimate: null,
+        });
+      }
+  }
+
+  // These claims are individually valid. The other participants still
+  // attest to the original frozen plan, predecessor and dispatch.
+  for (const [select, keys, reason] of [
+    [(rows) => rows[0], ["code", "harness", "seed"], /frozen campaign/],
+    [
+      (rows) => rows[0].packages[1],
+      ["source", "version", "installed", "archive"],
+      /frozen campaign/,
+    ],
+    [
+      (rows) => rows[1],
+      ["fixture", "profile", "parsingMode", "input", "sourceTransport"],
+      /frozen campaign/,
+    ],
+    [
+      (rows) => rows[1].loaderOptions,
+      ["remoteImports", "missingImportHandling"],
+      /frozen campaign/,
+    ],
+    [
+      (rows) => rows.find((row) => row.t === "run"),
+      ["follows"],
+      /campaign follows/,
+    ],
+    [
+      (rows) => rows.find((row) => row.t === "run"),
+      ["attempt"],
+      /Conflicting run ID/,
+    ],
+  ])
+    for (const key of keys) {
+      const files = change(2, (rows) => {
+        const claim = select(rows);
+        claim[key] = substitute(claim[key]);
+      });
+      expect(() => compareRuns(files[1], files[2], [files[0]])).toThrow(reason);
+      expect(() => compareCampaign(files)).toThrow(reason);
+      expect(() => completedCases(files)).toThrow(reason);
+    }
+  const reordered = change(2, (rows) => {
+    rows.find((row) => row.t === "run").assignment.reverse();
+  });
+  expect(() => compareCampaign(reordered)).toThrow(/dispatch assignment/);
+  expect(() => compareRuns(reordered[1], reordered[2], [reordered[0]])).toThrow(
+    /dispatch assignment/,
+  );
+  expect(() => completedCases(reordered)).toThrow(/dispatch assignment/);
+
+  const unrelated = change(2, (rows) => {
+    rows.find((row) => row.t === "run").campaign = "20261224T181501Z-87654321";
+  });
+  // The participant still claims its original peers on another campaign.
+  expect(() => compareCampaign(unrelated)).toThrow(/Conflicting run ID/);
+  expect(() => completedCases(unrelated)).toThrow(/Conflicting run ID/);
+  for (const row of compareRuns(unrelated[1], unrelated[2], [unrelated[0]])
+    .results)
+    expect(row).toMatchObject({
+      eligibility: "context-only",
+      estimate: null,
+      reasons: ["separate measurements"],
+    });
+
+  const disputed = change(2, (rows) => {
+    rows.find((row) => row.t === "run").roster[0] = "20261224T181500Z-123456ad";
+  });
+  expect(() => completedCases(disputed)).toThrow(/conflicting dispatch roster/);
+  for (const report of reports(disputed))
+    for (const row of report.results) {
+      expect(row.reasons).toContain("conflicting dispatch roster");
+      expect(row.estimate).toBeNull();
+    }
+}
+
 // Sealed inputs for identity mutations. Independent examples reuse fixed run
 // IDs, so keep their files separate even when testing them in a single table.
 async function identityExamples() {
@@ -10121,7 +10409,33 @@ async function identityExamples() {
   // Verify optional case pins before any worker produces a receipt.
   const declared = await comparisonExample();
   const item = declared.rows[0];
+  const root =
+    "@prefix owl: <http://www.w3.org/2002/07/owl#> . " +
+    "<urn:root> a owl:Ontology ; owl:imports <urn:import> .";
+  const imported =
+    "@prefix owl: <http://www.w3.org/2002/07/owl#> . " +
+    "<urn:import> a owl:Ontology ; owl:versionIRI <urn:import:v1> .";
   Object.assign(item.definition, {
+    input: {
+      ...item.definition.input,
+      sha256: digest(root),
+      byteLength: Buffer.byteLength(root),
+    },
+    imports: [
+      {
+        id: "imported",
+        syntax: "turtle",
+        sha256: digest(imported),
+        byteLength: Buffer.byteLength(imported),
+        documentIRI: "urn:document:import",
+        ontologyIRI: "urn:import",
+      },
+    ],
+    compareMappedModels: true,
+    requiredImportClosure: [
+      { ontologyIRI: "urn:root", versionIRI: null },
+      { ontologyIRI: "urn:import", versionIRI: "urn:import:v1" },
+    ],
     scenario: "strict-first",
     scenarioVersion: 2,
     observationPoint: "public-strict-then-compatible-load",
@@ -10276,37 +10590,54 @@ function resealIdentity(rows, challenge = "") {
   return Buffer.from(prefix + body + rowLine({ ...end, sha256: seal }));
 }
 
-function substitute(value) {
+// A misspelled enum exercises only syntax. Prefer a legal competing
+// selection and hold the other participant's admitted plan fixed.
+const alternativeSelection = new Map([
+  ["lazy-stream", "eager-string"],
+  ["eager-string", "lazy-stream"],
+  ["diagnostic", "throw"],
+  ["throw", "diagnostic"],
+  ["npm", "archive"],
+  ["archive", "npm"],
+  ["normative-v1", "java-owlapi-5.5.1"],
+  ["java-owlapi-5.5.1", "normative-v1"],
+  ["preserve", "compatible"],
+  ["compatible", "preserve"],
+  ["completed", "failed"],
+  ["complete", "interrupted"],
+  ["interrupted", "complete"],
+]);
+function substitute(value, choices = []) {
+  const requested = alternativeSelection.get(value);
+  if (requested && (!choices.length || choices.includes(requested)))
+    return requested;
+  if (choices.length > 1 && choices.includes(value))
+    return choices.find((other) => other !== value);
   if (value === null) return "20261224T181501Z-87654321";
   if (typeof value === "boolean") return !value;
   if (typeof value === "number") return value + 1;
-  if (value === "completed") return "failed";
-  if (value === "complete") return "interrupted";
-  if (value === "interrupted") return "complete";
-  if (value === "preserve") return "compatible";
-  if (value === "compatible") return "preserve";
-  if (value === "normative-v1") return "java-owlapi-5.5.1";
-  if (value === "java-owlapi-5.5.1") return "normative-v1";
   if (/^sha512-/u.test(value))
     return "sha512-" + Buffer.alloc(64, 2).toString("base64");
   return value.slice(0, -1) + (value.endsWith("1") ? "2" : "1");
 }
 
+// Only repetitions of the same observation share a challenge. In particular,
+// dependency placements, tuple members, checkpoints and cold/reload positions
+// are ordered identities even when adjacent values happen to be equal.
+const repetitions = new Set([
+  "worker.phases[].samples",
+  "worker.phases[].measurements",
+  "worker.observation.sample.wallNanos",
+  "worker.observation.sample.sourceToLoadNanos",
+  "worker.observation.sample.refusalNanos",
+  "worker.observation.sample.sourceToLoadRefusalNanos",
+]);
+
 function* fieldsOf(row, key = row.t, variant = "") {
   for (const [member, value] of Object.entries(row)) {
     const field = Array.isArray(row) ? key + "[]" : key + "." + member;
-    // Distinguish array roles (including both sides of a comparison and
-    // both fields of a patch tuple) without expanding repeated samples.
     const place =
-      Array.isArray(row) &&
-      [
-        "plan.packages",
-        "run.roster",
-        "run.predecessor",
-        "plan.trialRuns",
-        "plan.packages[].patches[]",
-        "plan.controls",
-      ].includes(key)
+      Array.isArray(row) && !repetitions.has(key)
         ? variant + "[" + member + "]"
         : variant;
     if (value && typeof value === "object")
@@ -10339,6 +10670,40 @@ function informationalAtDecode(label, field, place) {
   const preserve = label.startsWith("preserve ");
   const oneSource = ordinary || preserve || block;
 
+  // These interrupted records have no successful local sample that could
+  // fix a requested metric, transport or predecessor's confirmation choice.
+  if (
+    ["JS interruption", "JS precheck", "scheduled control"].includes(label) &&
+    field === "case.metric"
+  )
+    return true;
+  if (
+    label === "profile header" &&
+    field === "case.definition.load.sourceTransport"
+  )
+    return true;
+  if (confirmation && field === "plan.confirmation.metric") return true;
+  if (declared && field === "plan.transport") return true;
+  if ((sourceBlock || retry) && field === "plan.sourceTiming.jsTransport")
+    return true;
+  // A single refusal supplies its own exit facts. The common receipt is
+  // checked across participants at recovery and block replay.
+  if (
+    label === "JS precheck" &&
+    ["outcome.phase", "outcome.exitAfterOperation"].includes(field)
+  )
+    return true;
+  if (
+    label === "JS refusal" &&
+    [
+      "worker.exitAfterReply",
+      "worker.exitAfterOperation",
+      "worker.exitAfterVerdict",
+    ].includes(field)
+  )
+    return true;
+  if (block && field === "receipt.reserve") return true;
+
   // Frozen coordinates with no independent copy inside this record. The
   // launcher, original clearance and peer roster supply their own pins.
   if (field === "plan.code")
@@ -10353,9 +10718,18 @@ function informationalAtDecode(label, field, place) {
       "case.parsingMode",
       "case.input",
       "case.loaderOptions.remoteImports",
+      "case.loaderOptions.missingImportHandling",
+      "case.sourceTransport",
     ].includes(field)
   )
     return true;
+  if (
+    ordinary &&
+    field === "plan.packages[].dependencies[].slots[]" &&
+    place === "[0][1][1]"
+  )
+    return true;
+  if (oneSource && field === "plan.packages[].source") return true;
   if (
     oneSource &&
     ["plan.packages[].version", "plan.packages[].installed"].includes(field)
@@ -10650,6 +11024,7 @@ function informationalAtDecode(label, field, place) {
 // Give every input an ordinary current filename. Check the original before
 // any negative case to prevent a bad fixture from counting as a refusal.
 test("independently resealed identities and provenance agree at reader boundaries", async () => {
+  await checkPairedClaims();
   const { decodeSealedRun, readSelectedRuns, preflightRecovery } =
     await import("./records.mjs");
   const samples = await identityExamples();
@@ -10667,46 +11042,77 @@ test("independently resealed identities and provenance agree at reader boundarie
     schema,
     "wire",
   );
-  const missing = new Map(
-    schema.anyOf.map(({ $ref }) => [$ref, ajv.getSchema("wire" + $ref)]),
-  );
+  const alternatives = schema.anyOf.map(({ $ref }) => [
+    $ref,
+    ajv.getSchema("wire" + $ref),
+  ]);
+  const missing = new Set(alternatives.map(([ref]) => ref));
   const unexpected = [];
-  // Detect new alternatives and scalar names without a second copy of the
-  // active schema. The examples above supply the actual nested bindings.
-  const uncovered = new Set();
-  function survey(node, key) {
-    if (!node) return;
-    if (node.$ref)
-      return survey(
-        node.$ref
-          .slice(2)
-          .split("/")
-          .reduce((obj, name) => obj[name], schema),
-        key,
-      );
-    for (const [name, value] of Object.entries(node.properties ?? {}))
-      survey(value, name);
-    for (const branch of ["oneOf", "anyOf", "allOf", "prefixItems"])
-      for (const choice of node[branch] ?? []) survey(choice, key);
-    if (node.items) survey(node.items, key);
-    if (
-      key &&
-      ((node.type && !["object", "array"].includes(node.type)) ||
-        Object.hasOwn(node, "const") ||
-        node.enum)
-    )
-      uncovered.add(key);
+  // Require concrete identity witnesses even if the example is accidentally
+  // replaced by a valid empty graph. Derive their members from the contract.
+  const definition = schema.$defs.blockCase.properties.definition.properties;
+  const dependencies = "plan.packages[].dependencies[]";
+  const mandatory = new Set([
+    ...definition.imports.items.required.map(
+      (key) => "declared block case.definition.imports[]." + key + "[0]",
+    ),
+    ...definition.requiredImportClosure.items.required.flatMap((key) =>
+      [0, 1].map(
+        (i) =>
+          "declared block case.definition.requiredImportClosure[]." +
+          key +
+          "[" +
+          i +
+          "]",
+      ),
+    ),
+    ...["version", "integrity"].flatMap((key) =>
+      [0, 1].map(
+        (i) => "JS load " + dependencies + "." + key + "[0][" + i + "]",
+      ),
+    ),
+    "JS load " + dependencies + ".name[0][0]",
+    ...["[0][0]", "[1][0]", "[1][1]"].map(
+      (slot) => "JS load " + dependencies + ".slots[][0]" + slot,
+    ),
+  ]);
+  // Independently enumerate the paths present in each admitted alternative.
+  // Optional members on incompatible protocols need no Cartesian product.
+  function survey(node, value, key, place, requirePath) {
+    if (!node || value === undefined) return;
+    if (node.$ref) {
+      const target = node.$ref
+        .slice(2)
+        .split("/")
+        .reduce((obj, name) => obj[name], schema);
+      survey(target, value, key, place, requirePath);
+    }
+    for (const branch of ["oneOf", "anyOf", "allOf"])
+      for (const choice of node[branch] ?? [])
+        survey(choice, value, key, place, requirePath);
+    if (Array.isArray(value)) {
+      for (const [i, child] of value.entries())
+        survey(
+          node.prefixItems?.[i] ?? node.items,
+          child,
+          key + "[]",
+          repetitions.has(key) ? place : place + "[" + i + "]",
+          requirePath,
+        );
+    } else if (value && typeof value === "object") {
+      for (const [name, property] of Object.entries(node.properties ?? {}))
+        survey(property, value[name], key + "." + name, place, requirePath);
+    } else {
+      // Some scalars (such as jobMiB) take their constraints from the host.
+      requirePath(key + place, node.enum);
+    }
   }
-  for (const ref of schema.anyOf) survey(ref);
   for (const { label, bytes } of samples) {
     const rows = bytes
       .toString("utf8")
       .trimEnd()
       .split("\n")
       .map((line) => JSON.parse(line));
-    for (const entry of rows)
-      for (const [ref, accept] of missing)
-        if (accept(entry)) missing.delete(ref);
     expect(resealIdentity(rows)).toEqual(bytes);
     const original = decodeSealedRun(bytes);
     const id = original.run.run;
@@ -10725,18 +11131,41 @@ test("independently resealed identities and provenance agree at reader boundarie
     expect(prefix().pending.has(pending)).toBe(true);
     validateAppend(bytes, id);
     const seen = new Set();
-    for (const entry of rows)
+    const expected = new Set();
+    for (const entry of rows) {
+      const accepted = alternatives.filter(([, accept]) => accept(entry));
+      expect(accepted.length).toBeGreaterThan(0);
+      const kind = entry.control
+        ? "control"
+        : entry.t === "worker" && entry.observation?.sample?.clock
+          ? "source"
+          : entry.t;
+      const role = [
+        ...accepted.map(([ref]) => ref),
+        kind,
+        entry.t === "case" ? entry.n : entry.case,
+        entry.status,
+        entry.observation?.mode,
+        entry.observation?.sample?.status,
+      ].join("/");
+      const domains = new Map();
+      for (const [ref] of accepted) {
+        missing.delete(ref);
+        survey({ $ref: ref }, entry, entry.t, "", (path, choices) => {
+          expected.add(role + " " + path);
+          if (choices?.length > 1) domains.set(path, choices);
+        });
+      }
       for (const { field, row, member, value, place } of fieldsOf(entry)) {
-        const kind = entry.control
-          ? "control"
-          : entry.t === "worker" && entry.observation?.sample?.clock
-            ? "source"
-            : entry.t;
-        const key = (kind === entry.t ? "" : kind + ".") + field + place;
+        const path = field + place;
+        const key = role + " " + path;
         if (seen.has(key)) continue;
         seen.add(key);
-        uncovered.delete(field.replace(/\[\]/gu, "").split(".").at(-1));
-        row[member] = substitute(value);
+        mandatory.delete(label + " " + path);
+        row[member] =
+          label.startsWith("parser") && field === "plan.envelope"
+            ? "constrainedHost"
+            : substitute(value, domains.get(path));
         const changed = resealIdentity(rows, field);
         row[member] = value;
         if (changed.equals(bytes)) throw Error("unchanged " + field);
@@ -10812,10 +11241,12 @@ test("independently resealed identities and provenance agree at reader boundarie
           }
         }
       }
+    }
+    expect(seen).toEqual(expected);
     expect(resealIdentity(rows)).toEqual(bytes);
     expect(seen.size).toBeGreaterThan(0);
   }
-  expect([...uncovered]).toEqual([]);
-  expect([...missing.keys()]).toEqual([]);
+  expect([...mandatory]).toEqual([]);
+  expect([...missing]).toEqual([]);
   expect(unexpected).toEqual([]);
 }, 120000);
