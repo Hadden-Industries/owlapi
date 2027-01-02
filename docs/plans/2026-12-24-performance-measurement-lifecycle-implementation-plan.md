@@ -10,7 +10,7 @@ Does the release candidate meet its limits?
 This plan delivers the [performance measurement design](../designs/performance-measurement-lifecycle/design.md), with the changes listed in its [24 December update](../designs/performance-measurement-lifecycle/design.md#24-december-update).
 It also takes over the [performance measurements still open](#open-measurements-in-one-place) in eight earlier plans, so that each one is run once and closed in one place.
 
-**Next milestone · [SLICE-151A](#slice-151a--consolidate-measurement-before-publication).**
+**Next milestone · [Windows pilot implementation](#slice-157w--prepare-the-windows-hosted-pilot).**
 The owner requires one measurement lifecycle before publication or any new producer.
 The evidence decision limits the live measurement tools to the current contract and makes recovery at the recorded revision a separate obligation.
 It preserves the accepted performance thresholds, non-performance release gates and historical observations.
@@ -27,6 +27,26 @@ It preserves the accepted performance thresholds, non-performance release gates 
 | Which published practice supports these choices?      | [Research and reuse](#research-and-reuse)                          |
 
 ## Current direction
+
+**Windows pilot decision of 2 January 2027.**
+The owner authorized this amendment, the Windows-hosted pilot implementation and the [#187 test correction](https://github.com/Hadden-Industries/owlapi/issues/187).
+Execution needs a separate owner decision.
+The owner's computer is difficult to keep quiet.
+A hosted Windows experiment can test noise and sensitivity without moving a private candidate or assuming that a fresh virtual machine is quiet.
+The [previous signed plan](https://github.com/Hadden-Industries/owlapi/commit/31645ab230f6a6b10f92001796f1915928b0955d) has Git blob `a27122ec0c533828e553415dc2eebe54d2b4ae47`.
+The [inspected implementation](https://github.com/Hadden-Industries/owlapi/commit/a7002967c767f1b8da3b29a31b548399e7dc53fb) had a clean index and working tree.
+Use it as the direct Windows milestone review base, including this amendment.
+
+SLICE-151A, 152 and 153 are settled for local progression under the owner's recorded criteria.
+Keep their signed evidence, review limitations, open issues and release-use conditions.
+The owner chose ten balanced rounds for the 28-case release set, with the three precision limits recorded in the SLICE-154 preparation.
+The private 0.2.0 archive from that inspected revision has measurement approval only.
+Keep its original digest and harness identity separate from this change.
+Do not run a pilot, upload data, move the candidate, start a measuring window, merge to `main`, change settings or publish readings under this implementation authority.
+
+The Windows pilot is additional to [SLICE-157](#slice-157--try-github-hosted-runners).
+It cannot qualify Linux, replace the reference computer, establish release eligibility, close M-9 or authorize hosted preserve or parser studies.
+Only the owner can make a later substitution decision after seeing the evidence.
 
 **Owner decisions of 2 January 2027.**
 The owner changed the acceptance and review procedure for the remaining work on this plan.
@@ -168,8 +188,9 @@ The [approval boundaries](#approvals-rollout-and-recovery) still apply to the si
 
 **Deferred until there is something to decide.**
 
-- Whether hosted results can stand in for the reference computer on the release set.
-  Reopen when the [hosted pilot](#slice-157--try-github-hosted-runners) has results.
+- Whether a hosted platform can stand in for the reference computer on the release set.
+  Reopen only for a platform with its own qualification evidence.
+  Resolve or explicitly disposition [reference-host consistency](https://github.com/Hadden-Industries/owlapi/issues/184) before using a multi-host campaign for a release decision.
 - Measurements on a Mac laptop.
   Reopen when a device is available.
 
@@ -756,6 +777,13 @@ The release set describes a release in detail.
 The sweep covers every supported call and load with four rounds and points to what deserves a closer look.
 Neither blocks a release.
 
+**Windows hosting.**
+The [Windows pilot](#slice-157w--prepare-the-windows-hosted-pilot) tests whether the existing Windows guards and paired comparisons can run on GitHub-hosted machines.
+Keep the release set together on one qualified machine if it fits.
+Parallelize independent studies or complete assignments only, keeping each case, both packages, all ten rounds and the share controls on one machine.
+Never pool measurements across jobs or compare a new hosted time directly with an old desktop time.
+The preserve and parser protocols require separate host and baseline checks.
+
 **Run the sweep on many hosted runners at once.**
 
 - Freeze the plan in a first job, and give every other job one share of it, balanced by expected time.
@@ -893,46 +921,49 @@ They guide code changes and use its [retention rule](2026-12-22-java-rdf-correct
 
 ## Acceptance
 
-| Slice      | Requirement                                                                                    | Accepted when                                                                                                                                                            | Must also hold        | Decisions                   |
-| ---------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- | --------------------------- |
-| SLICE-150  | REQ-150 · One command measures one package and keeps a complete record                         | AC-150 · The record explains itself with no other OWLAPI package or Java present                                                                                         | QA-150                | DEC-170, 171, 173           |
-| SLICE-151  | REQ-151 · Saved runs can be compared later without changing them                               | AC-151 · Known answers are reproduced, and unpaired runs get no verdict                                                                                                  | QA-151, 162           | DEC-172, 180                |
-| SLICE-151A | REQ-151A · Every live producer uses the shared current contract                                | AC-151A · One writer and reader, independent historical recovery, zero unclassified paths, competing implementations or unexplained compatibility paths.                 | QA-164–168            | DEC-170–175, 177, 179–180   |
-| SLICE-152  | REQ-152 · One maintained site serves the promised public editions independently of page assets | AC-152 · The README opens the site. CLI, site, exports and release values agree. All promised editions remain readable.                                                  | QA-152, 154, 160, 161 | DEC-174, 175, 180           |
-| SLICE-153  | REQ-153 · The owner sees the measured facts from saved runs before signing a release           | AC-153 · A draft decision states every outcome, and is produced without starting a worker                                                                                | QA-153, 163           | DEC-174, 176, 177           |
-| SLICE-154  | REQ-154 · The 0.2.0 candidate has measured answers to M-1 to M-6                               | AC-154 · Each item links to a published result with its own rule applied                                                                                                 | QA-154                | DEC-176, 178                |
-| SLICE-155  | REQ-155 · Java is measured alone and compared under declared equivalence                       | AC-155 · A Java run completes with no JavaScript OWLAPI installed, and M-7 and M-8 link to published results                                                             | QA-155                | DEC-172, 179                |
-| SLICE-156  | REQ-156 · Every supported call and load is accounted for                                       | AC-156 · Each one is measured, refused, unsupported or listed as missing                                                                                                 | QA-156                | DEC-178                     |
-| SLICE-157  | REQ-157 · Hosted results are trusted only as far as they have been shown to work               | AC-157 · The pilot's false-fail rate and sensitivity are measured on fresh jobs                                                                                          | QA-157                | DEC-172, 176                |
-| SLICE-158  | REQ-158 · Retire every superseded measurement path and format dependency                       | AC-158 · Zero obsolete producers, wrappers, readers, validators, tests, dangling routes or unexplained exceptions. Current gates and separate historical retrieval pass. | QA-158, 168           | DEC-170, 173, 175, 179, 180 |
-| SLICE-159  | REQ-159 · The written release rules match the owner's decision                                 | AC-159 · No current rule lets a performance result hold a release, and every other release condition is unchanged                                                        | QA-159                | DEC-176                     |
+| Slice      | Requirement                                                                                    | Accepted when                                                                                                                                                                         | Must also hold        | Decisions                   |
+| ---------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | --------------------------- |
+| SLICE-150  | REQ-150 · One command measures one package and keeps a complete record                         | AC-150 · The record explains itself with no other OWLAPI package or Java present                                                                                                      | QA-150                | DEC-170, 171, 173           |
+| SLICE-151  | REQ-151 · Saved runs can be compared later without changing them                               | AC-151 · Known answers are reproduced, and unpaired runs get no verdict                                                                                                               | QA-151, 162           | DEC-172, 180                |
+| SLICE-151A | REQ-151A · Every live producer uses the shared current contract                                | AC-151A · One writer and reader, independent historical recovery, zero unclassified paths, competing implementations or unexplained compatibility paths.                              | QA-164–168            | DEC-170–175, 177, 179–180   |
+| SLICE-152  | REQ-152 · One maintained site serves the promised public editions independently of page assets | AC-152 · The README opens the site. CLI, site, exports and release values agree. All promised editions remain readable.                                                               | QA-152, 154, 160, 161 | DEC-174, 175, 180           |
+| SLICE-153  | REQ-153 · The owner sees the measured facts from saved runs before signing a release           | AC-153 · A draft decision states every outcome, and is produced without starting a worker                                                                                             | QA-153, 163           | DEC-174, 176, 177           |
+| SLICE-154  | REQ-154 · The 0.2.0 candidate has measured answers to M-1 to M-6                               | AC-154 · Each item links to a published result with its own rule applied                                                                                                              | QA-154                | DEC-176, 178                |
+| SLICE-155  | REQ-155 · Java is measured alone and compared under declared equivalence                       | AC-155 · A Java run completes with no JavaScript OWLAPI installed, and M-7 and M-8 link to published results                                                                          | QA-155                | DEC-172, 179                |
+| SLICE-156  | REQ-156 · Every supported call and load is accounted for                                       | AC-156 · Each one is measured, refused, unsupported or listed as missing                                                                                                              | QA-156                | DEC-178                     |
+| SLICE-157W | REQ-157W · Prepare a manual Windows pilot using only public subjects                           | AC-157W · The shared command and read-only workflow enforce independent jobs, real delayed work, complete accounting and no release credit on synthetic checks. Dispatch is separate. | QA-169, 170           | DEC-170, 172, 176–178       |
+| SLICE-157  | REQ-157 · Hosted results are trusted only as far as they have been shown to work               | AC-157 · The pilot's false-fail rate and sensitivity are measured on fresh jobs                                                                                                       | QA-157                | DEC-172, 176                |
+| SLICE-158  | REQ-158 · Retire every superseded measurement path and format dependency                       | AC-158 · Zero obsolete producers, wrappers, readers, validators, tests, dangling routes or unexplained exceptions. Current gates and separate historical retrieval pass.              | QA-158, 168           | DEC-170, 173, 175, 179, 180 |
+| SLICE-159  | REQ-159 · The written release rules match the owner's decision                                 | AC-159 · No current rule lets a performance result hold a release, and every other release condition is unchanged                                                                     | QA-159                | DEC-176                     |
 
 **Conditions that must hold when something goes wrong.**
 These are behavioral requirements.
-The comparison maintainer owns QA-150 to QA-152, QA-154 to QA-158, QA-160 to QA-162 and QA-164 to QA-168.
+The comparison maintainer owns QA-150 to QA-152, QA-154 to QA-158, QA-160 to QA-162 and QA-164 to QA-170.
 The release maintainer owns QA-153, QA-159 and QA-163.
 
-| ID     | When                                                                                                 | Then                                                                                                                                                  | Shown by                                                                                        |
-| ------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| QA-150 | The coordinator is killed after three of five workers                                                | Three verified readings survive, marked as an interrupted run that no reader treats as complete                                                       | Kill test at every write step                                                                   |
-| QA-151 | Runs are independent, including runs made on different days                                          | Both values appear as context with no interval, verdict or release credit                                                                             | Independent-run checks. The owner waived the two-real-days demonstration only.                  |
-| QA-152 | A published file has one changed byte                                                                | The page and the reader reject that file by name, and other campaigns still open                                                                      | Altered copy in a test site                                                                     |
-| QA-153 | A case failed, was inconclusive or was not measured                                                  | The draft names it before the place to sign, and the owner can still sign                                                                             | A draft for each outcome                                                                        |
-| QA-154 | The first result is unwelcome                                                                        | It stays published, and any repeat is a new linked campaign with its own rounds                                                                       | Campaign list and this repository's history                                                     |
-| QA-155 | One engine loads a document and the other refuses it                                                 | Both outcomes are shown and no ratio is formed                                                                                                        | Existing refusal fixtures                                                                       |
-| QA-156 | A new public method is added                                                                         | It appears as missing a benchmark until it has a case                                                                                                 | Temporary method in a test package                                                              |
-| QA-157 | Two packages run on different hosted machines                                                        | They are never paired                                                                                                                                 | Two jobs with one package each                                                                  |
-| QA-158 | A renamed tool, obsolete reader, helper, workflow or documented route can restore retired behavior   | The check names the caller. Current consumers work and historical retrieval succeeds separately.                                                      | Fresh inventory, negative invocations, pinned recovery proof and retained CI mutations          |
-| QA-159 | The release catalogue is regenerated without the performance budget                                  | The resource, package-size and bundle-size budgets are still required, with "pass" as their only result                                               | The wording of the new entry, and a comparison of both catalogues that finds no other change    |
-| QA-160 | The page gets a new design, or another campaign is published                                         | A new design changes nothing under `data/`, and a new campaign changes none of the page files                                                         | Two builds compared file by file                                                                |
-| QA-161 | A full sweep was measured on 40 machines                                                             | It is published in about one file per megabyte, and each run in it can still be checked on its own                                                    | A synthetic sweep, then the pilot                                                               |
-| QA-162 | The control fails in one share of a campaign                                                         | Only that share's results become context, and all readings stay published                                                                             | A test share with one deliberately biased installation                                          |
-| QA-163 | A release is running                                                                                 | Its evidence comes from the signed checkpoint, and no readings are added to `main` until it is complete                                               | A release rehearsal with the campaign file in the checkpoint alone                              |
-| QA-164 | A new supported ontology with mapped imports is added and then renamed by data alone                 | Both IDs perform equivalent work with distinct provenance. Missing imports, false pins, invalid closure and unsupported combinations fail explicitly. | Catalogue-only additions, alias and cycle examples and independent model counts                 |
-| QA-165 | A package, source, classpath or transport is replaced, or one contributor has only one engine        | No silent fallback or accidental comparison. The supported single-engine path still runs.                                                             | JS without Java, released Java without JS OWLAPI, substitutions and refusals                    |
-| QA-166 | An unsupported record, partial attempt or incompatible protocol reaches a current consumer           | Refuse before the five effects in DEC-170. Preserve original readings and ambiguous partials. No false completion, pair, conversion or credit.        | Version witnesses, interruption, recovery, resealed identity changes and projection round trips |
-| QA-167 | A control is changed in a test policy, weakened in a saved file or dispatched with substituted bytes | Writer and reader follow the admitted policy. Substitutions and stale or weakened controls fail.                                                      | Policy variation plus correctly rehashed invalid examples at admission and replay               |
-| QA-168 | A producer bypasses an owner or a retired schema, control or compatibility branch returns            | CI names the bypass. Current shared definitions, unrelated versioned policies and legitimate correctness or data-only additions pass.                 | Repository discovery, architecture mutations and end-to-end command witnesses                   |
+| ID     | When                                                                                                                    | Then                                                                                                                                                  | Shown by                                                                                        |
+| ------ | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| QA-150 | The coordinator is killed after three of five workers                                                                   | Three verified readings survive, marked as an interrupted run that no reader treats as complete                                                       | Kill test at every write step                                                                   |
+| QA-151 | Runs are independent, including runs made on different days                                                             | Both values appear as context with no interval, verdict or release credit                                                                             | Independent-run checks. The owner waived the two-real-days demonstration only.                  |
+| QA-152 | A published file has one changed byte                                                                                   | The page and the reader reject that file by name, and other campaigns still open                                                                      | Altered copy in a test site                                                                     |
+| QA-153 | A case failed, was inconclusive or was not measured                                                                     | The draft names it before the place to sign, and the owner can still sign                                                                             | A draft for each outcome                                                                        |
+| QA-154 | The first result is unwelcome                                                                                           | It stays published, and any repeat is a new linked campaign with its own rounds                                                                       | Campaign list and this repository's history                                                     |
+| QA-155 | One engine loads a document and the other refuses it                                                                    | Both outcomes are shown and no ratio is formed                                                                                                        | Existing refusal fixtures                                                                       |
+| QA-156 | A new public method is added                                                                                            | It appears as missing a benchmark until it has a case                                                                                                 | Temporary method in a test package                                                              |
+| QA-157 | Two packages run on different hosted machines                                                                           | They are never paired                                                                                                                                 | Two jobs with one package each                                                                  |
+| QA-158 | A renamed tool, obsolete reader, helper, workflow or documented route can restore retired behavior                      | The check names the caller. Current consumers work and historical retrieval succeeds separately.                                                      | Fresh inventory, negative invocations, pinned recovery proof and retained CI mutations          |
+| QA-159 | The release catalogue is regenerated without the performance budget                                                     | The resource, package-size and bundle-size budgets are still required, with "pass" as their only result                                               | The wording of the new entry, and a comparison of both catalogues that finds no other change    |
+| QA-160 | The page gets a new design, or another campaign is published                                                            | A new design changes nothing under `data/`, and a new campaign changes none of the page files                                                         | Two builds compared file by file                                                                |
+| QA-161 | A full sweep was measured on 40 machines                                                                                | It is published in about one file per megabyte, and each run in it can still be checked on its own                                                    | A synthetic sweep, then the pilot                                                               |
+| QA-162 | The control fails in one share of a campaign                                                                            | Only that share's results become context, and all readings stay published                                                                             | A test share with one deliberately biased installation                                          |
+| QA-163 | A release is running                                                                                                    | Its evidence comes from the signed checkpoint, and no readings are added to `main` until it is complete                                               | A release rehearsal with the campaign file in the checkpoint alone                              |
+| QA-164 | A new supported ontology with mapped imports is added and then renamed by data alone                                    | Both IDs perform equivalent work with distinct provenance. Missing imports, false pins, invalid closure and unsupported combinations fail explicitly. | Catalogue-only additions, alias and cycle examples and independent model counts                 |
+| QA-165 | A package, source, classpath or transport is replaced, or one contributor has only one engine                           | No silent fallback or accidental comparison. The supported single-engine path still runs.                                                             | JS without Java, released Java without JS OWLAPI, substitutions and refusals                    |
+| QA-166 | An unsupported record, partial attempt or incompatible protocol reaches a current consumer                              | Refuse before the five effects in DEC-170. Preserve original readings and ambiguous partials. No false completion, pair, conversion or credit.        | Version witnesses, interruption, recovery, resealed identity changes and projection round trips |
+| QA-167 | A control is changed in a test policy, weakened in a saved file or dispatched with substituted bytes                    | Writer and reader follow the admitted policy. Substitutions and stale or weakened controls fail.                                                      | Policy variation plus correctly rehashed invalid examples at admission and replay               |
+| QA-168 | A producer bypasses an owner or a retired schema, control or compatibility branch returns                               | CI names the bypass. Current shared definitions, unrelated versioned policies and legitimate correctness or data-only additions pass.                 | Repository discovery, architecture mutations and end-to-end command witnesses                   |
+| QA-169 | A Windows job is missing, mislabeled, incomplete or uses a different package, image family, plan or host within the job | Keep the gap in the planned denominator. Reject substitutions before credit. Never join jobs, hide a failed control or assign release authority.      | Synthetic job and cohort checks with independent ratios                                         |
+| QA-170 | A push, rerun, changed revision, private input or expanded upload could broaden the pilot                               | Refuse the changed workflow or request. No pilot runs automatically. Admit only the reviewed public artifact contents.                                | Workflow mutations, local admission refusals and disclosure checks                              |
 
 ## Delivery slices
 
@@ -946,11 +977,10 @@ A new digest or `--follows` cannot repair the original link.
 
 **Order and parallel work.**
 
-- SLICE-150 and SLICE-151 are settled locally.
-  SLICE-151A is the next mandatory milestone.
-  Settle the inventory and custody check before removing any retired format.
-  Complete the current-only cutover within this milestone and recheck all outstanding findings on the surviving paths.
-  No SLICE-152 implementation, workflow or site changes and no other dependent producer work may start before its acceptance.
+- SLICE-150 through SLICE-153, including SLICE-151A, are settled locally.
+  Preserve the consolidation gate and original acceptance evidence.
+  Deliver SLICE-157W while SLICE-154 waits for a measuring window and host decision.
+  Execution and any change to the reference environment remain separate.
 - After SLICE-151A, prepare 154 first and request owner approval for its candidate and measuring window.
   Work on 152 during that wait.
   Keep measurement, site activation and publication subject to their own approvals.
@@ -1578,6 +1608,72 @@ Settle which constructors and returned objects are supported before counting the
 **Undo.**
 Remove a case and return its call to the missing list.
 
+### SLICE-157W · Prepare the Windows-hosted pilot
+
+**After** SLICE-153 for this implementation.
+The comparison maintainer owns QA-169 and QA-170.
+This is a local implementation milestone.
+Neither an accepted patch nor a manual trigger grants permission to run it.
+
+**Deliver in order.**
+
+1. Sign this plan amendment separately.
+   Reproduce [#187](https://github.com/Hadden-Industries/owlapi/issues/187) on the inspected head.
+   Test the conflicting copy while it exists, preserve both byte sequences and test the torn original in isolation.
+   Keep the parent-header checks, identical-copy case, missing-file refusal and production refusal order.
+2. Admit only the digest-pinned public npm 0.1.0 and a distinct test archive derived from those bytes.
+   Reuse the SLICE-151 treatment.
+   Add a real wait requesting 30% of the successful public manager call in the diagnostic copy.
+   Verify the exact changed member, all other members and the dependency identities before measurement.
+   Do not change the original installation or scale observations.
+   Source construction, timer resolution and scheduling can move the observed ratio away from 1.30.
+3. Use the existing performance command, schedule planner, host lock, guarded Job, worker lifecycle, sealed v3 records, comparison reader and estimators.
+   Freeze assignments before the first measurement.
+   Use four independent fresh measurement jobs with at most four concurrent.
+   This is a feasibility study, too small to estimate a population failure bound.
+   Assign a distinct campaign to each two-package comparison, one share and one attempt per campaign.
+   Compare the release with itself and separately with the delayed archive.
+   Alternate which comparison comes first by job.
+   Each schedule uses ten balanced rounds, the standard envelope, both policy controls and four public cases of different sizes.
+   Use SOSA, Wine, GeoNames and UO Extended under normative-v1 in compatible mode, measuring cold load, reload and peak working set.
+   Do not use the control copy as the unchanged treatment.
+4. Implement a manual-only, read-only Windows workflow at `.github/workflows/performance-windows-pilot.yml` and enforce its exact contract in existing workflow governance.
+   Use the approved x64 Windows label, producer setup, verified dependency graph and existing artifact transport.
+   Require the explicit dispatch revision, the intended repository and a first attempt on GitHub-hosted Windows.
+   Keep checkout credentials disabled.
+   Grant no write, deployment, identity-token or publishing authority.
+   Do not accept user-supplied packages, cases, shell commands, paths, credentials or private seeds.
+   Preserve the guarded processor, memory reserve, heap, deadline, lock, controller drain, sampler, fixture, import, package and model checks.
+   Record the actual runner image and build, OS, CPU, runtime, power, affinity, quality of service, available memory and observed activity.
+   An unavailable resource or failed admission is evidence.
+   Never weaken a limit or select a more favorable machine.
+5. Account for all four jobs and both contrasts in the result.
+   Retain verified original samples, controls, losses, failed or missing work, reasons and job identity.
+   Keep the site and release decision out of this pilot.
+   Use only bounded, validated public pilot files and fixed failure categories in artifacts.
+   Never export installations, archives, caches, personal paths, user or host names, arbitrary logs, private diagnostics or secrets.
+   The owner reviews the exact disclosure and retention before any dispatch.
+
+**Interpretation after a separately approved run.**
+Report results per job and per case, including spread, control status, losses, incomplete and inconclusive outcomes.
+Use the common unrounded 95% paired intervals for each timing series.
+Count a delayed case as detected only if both timing lower bounds exceed 1 with complete comparable evidence and passing controls.
+Report erroneous slower directions and erroneous 1.20 failures for the unchanged copy separately.
+Report peak bytes as context for the timing intervention.
+Require every selected case for a job-level detection.
+Missing jobs never count as successes.
+Keep the four jobs separate from the 59-job Ubuntu design, the four-round sweep and release qualification.
+There is no automatic approval threshold, rerun or selection of a favorable subset.
+
+**Local acceptance and rollback.**
+Use targeted checks between signed capabilities.
+Check the one-file change against the historical member digest using authenticated archive data only.
+Exercise the shared schedule through deterministic fixtures, verify pinned controls, package and assignment identity, legitimate alternatives, refusal before effects, duplicate and cross-job evidence, absent and interrupted jobs, failed controls, eligibility and independent numeric expectations.
+Mutate triggers, privileges, pins, job counts, artifact scope and runtime admission.
+Run the applicable architecture, workflow, formatting and lint checks and the bounded guarded milestone review.
+Do not dispatch the workflow, execute the pilot workload or claim hosted qualification during implementation.
+For rollback, disable future use and revert the Windows-only additions while retaining the shared reader checks, #187 correction, prior evidence and any separately authorized pilot observations.
+
 ### SLICE-157 · Try GitHub-hosted runners
 
 **After** SLICE-151A, separate approval of a manual workflow and verified Linux measurement admission.
@@ -1823,6 +1919,7 @@ This amendment grants no new permission for a provider, performance campaign, re
 | SLICE-152  | GitHub Pages for this repository, which the owner turns on                                                                                                                                                              |
 | SLICE-152  | Remove the retired page from `.prettierignore`                                                                                                                                                                          |
 | SLICE-153  | Bind the release decision to the versioned 1.20 rule already present in `benchmark-policy.json`. Preserve the existing stage authorization.                                                                             |
+| SLICE-157W | Windows pilot command, manual-only workflow, closed governance and #187 correction. The owner retains dispatch, disclosure, platform substitution and campaign approval.                                                |
 | SLICE-157  | `.github/workflows/performance-hosted.yml`, started by hand with read-only access, and its entry in `scripts/workflow-governance.mjs`                                                                                   |
 | SLICE-158  | Remove every superseded entry point and obsolete script, workflow path, command and configuration identified by the migration table. Retain the CI guard and refresh affected generated facts.                          |
 | SLICE-159  | The entry shown in that slice for `docs/release/producer-release-policy.json`, the regenerated `producer-gates.json` and the ADR                                                                                        |
