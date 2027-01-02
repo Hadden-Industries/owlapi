@@ -37,6 +37,14 @@ It is the last full-range review for SLICE-151A.
 Keep that limitation visible and reuse earlier coverage for unchanged work.
 Apply [consolidation acceptance](#consolidation-acceptance) to the changes and their contracts.
 
+**Owner follow-up of 2 January 2027.**
+The first targeted review through [the signed test matrix](https://github.com/Hadden-Industries/owlapi/commit/d2e60a189e88b39c76bcbeeff740da304ef8403e) was adverse.
+It covered the intervening Markdown Quality 5 upgrade and found three P1 verification failures.
+The owner requires those repairs and one completion of the identity proof below, with the six noncritical reports left open.
+The [inspected repair head](https://github.com/Hadden-Industries/owlapi/commit/9f0160c2013ac6644e5fd8649394ec8f8fe59ed3) retains the signed plan in [the earlier amendment](https://github.com/Hadden-Industries/owlapi/commit/eb3c770ffc315c229e235dc11a0c486aa10ee56a).
+That plan has Git blob `57a871529011d08ab7fd030e5386b807aaf213ac`.
+The owner's bulk message approval covered only the 382 generated evidence files whose individual paths exceeded the commit message limit.
+
 For this plan the owner defines a finding as **critical** when a supported command on files the current tools wrote, including after a crash, could do any of the following.
 
 - Report a wrong measurement or comparison as valid.
@@ -1322,8 +1330,9 @@ The following must all pass at the signed milestone.
    Keep canonical IDs, existing benchmark names and IRI mappings distinct from optional selection aliases.
 5. Exercise the [affected checks](#checks), including architecture, workflow governance, lint and formatting.
    Apply the shared changes once before review, including the recovery boundary in DEC-170 and the identity checks below.
-   Run one guarded targeted review from `a77595451c416c059f638069400ed895f6a0a099` to the new signed head, including every changed contract and its affected callers.
-   Retain the verdict, actual coverage and any gaps.
+   The first guarded targeted review ran from `a77595451c416c059f638069400ed895f6a0a099` through `d2e60a189e88b39c76bcbeeff740da304ef8403e`.
+   The owner authorizes one additional guarded targeted review from that same `a7759545` base through the final signed repairs, including the contracts they touch.
+   Retain both verdicts, actual coverage and any gaps.
    Then run the one authorized SLICE-150 GoodRelations journey on that signed head with npm 0.1.0, five memory workers, five workers repeating the plan with `--like` and five timing workers.
    Check all 15 workers, the original inputs, distinct seals, replay identity, samples, units and outcomes.
    Settle SLICE-151A when this journey passes, items 1–4 hold and no critical finding remains open.
@@ -1333,6 +1342,10 @@ The following must all pass at the signed milestone.
 Use one table-driven test across the current record types and every reader that consumes them.
 Starting with independently checked valid records, change each identity or provenance field separately and recompute the seals.
 Keep independent witnesses fixed and verify that the intended reader rejects the changed claim.
+Account for schema paths and distinct array roles, including mapped imports and nested dependency slots.
+Use valid alternatives to challenge the selected source, loader and transport independently of grammar errors.
+Include a complete participant set at comparison and continuation and positive specialist projections with fixed original attachments.
+Distinguish a missing or stale clearance from a refusal by the semantic reader.
 List any informational field explicitly with its scope and reason.
 Do not treat an input used to grant credit as informational.
 Keep positive controls for a genuine alternate policy and legitimate differences between protocols.
@@ -1760,7 +1773,7 @@ Preserve the valid single-pair alternative and never silently truncate results.
 **Assurance for R2.**
 The accepted plan and its dated amendments govern their respective scopes.
 Record the amendment commits, inspected revisions and affected evidence in the handoff.
-Preserve all earlier full ranges from the settled SLICE-151 head and the targeted consolidation follow-up in item 5.
+Preserve all earlier full ranges from the settled SLICE-151 head and both targeted consolidation reviews in item 5.
 For each later slice the owner authorizes one guarded full review and at most two targeted follow-ups under the same critical rule.
 Proceed within that limit without waiting for another decision on the review schedule.
 If a critical finding remains after the limit, stop and give the owner options.
