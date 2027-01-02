@@ -487,12 +487,14 @@ const createQualityToolingFacts = () => {
     !semver.satisfies(markdown?.version, declaredRange) ||
     installed.name !== markdownName ||
     installed.version !== markdown?.version ||
-    !existsSync(resolve(markdownRoot, "assets/wasm/snapper_bg.wasm")) ||
+    markdown.bin?.["markdown-quality"] !== "src/cli.js" ||
+    installed.bin?.["markdown-quality"] !== markdown.bin["markdown-quality"] ||
+    !existsSync(resolve(markdownRoot, markdown.bin["markdown-quality"])) ||
     !markdown.resolved?.startsWith("https://registry.npmjs.org/") ||
     !markdown.integrity?.startsWith("sha512-")
   )
     throw new Error(
-      "Markdown inventory requires a matching registry declaration, lockfile resolution and installed core with its bundled Wasm formatter",
+      "Markdown inventory requires a matching registry declaration, lockfile resolution and installed JavaScript CLI",
     );
   return [
     {
@@ -510,7 +512,7 @@ const createQualityToolingFacts = () => {
         "package-lock.json",
       ],
       attribution:
-        "Copyright (c) 2026 Hadden Industries Ltd. The root registry development package bundles the Snapper WebAssembly formatter. The root lockfile pins the package version, registry URL and npm integrity. The authenticated npm inventory records the archive contents, dependencies and legal evidence. OwlAPI uses the tool for development checks. Former isolated archives, WebVOWL-derived prose examples and copied qualification mechanics are retired.",
+        "Copyright (c) 2026 Hadden Industries Ltd. The root registry development package provides the JavaScript Markdown formatter and checker. The root lockfile pins the package version, registry URL and npm integrity. The authenticated npm inventory records the archive contents, dependencies and legal evidence. OwlAPI uses the tool for development checks. Former isolated archives, WebVOWL-derived prose examples and copied qualification mechanics are retired.",
     },
     {
       id: "markdown-quality-retained-native-attribution",

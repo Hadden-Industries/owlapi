@@ -169,10 +169,11 @@ describe("third-party-material prospective generation", () => {
       const name = "@hadden-industries/markdown-quality";
       const markdownPath = `node_modules/${name}`;
       const lockedTool = lock.packages[markdownPath];
-      expect(lockedTool.dependencies).toMatchObject({
-        "@eslint/markdown": expect.any(String),
-        eslint: expect.any(String),
-      });
+      expect(lockedTool.dependencies ?? {}).toEqual({});
+      expect(lockedTool.bin["markdown-quality"]).toBe("src/cli.js");
+      const attribution = shared.attributionText.join(" ");
+      expect(attribution).toContain("JavaScript");
+      expect(attribution).not.toMatch(/snapper|webassembly|wasm/i);
       expect(prospective.package.tarballDependenciesBundled).toBe(false);
       expect(shared.versionOrRevision).toBe(lockedTool.version);
       expect(shared.evidenceFiles.map(({ path }) => path)).toEqual(
