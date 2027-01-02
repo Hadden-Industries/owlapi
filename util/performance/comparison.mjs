@@ -240,7 +240,7 @@ function replay({ files: records, roster, issue }, treatmentCount = 0) {
     issues.push("interrupted attempt");
   return result;
 }
-const metrics = (row) =>
+export const metrics = (row) =>
   row.metric === "both"
     ? ["cold", "reload", "peak"]
     : row.metric === "ontology.load"

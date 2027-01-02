@@ -2000,13 +2000,14 @@
       "id": "release-qualification",
       "role": "shared",
       "paths": [
-        "util/performance/qualification/archive.mjs"
+        "util/performance/qualification/archive.mjs",
+        "util/performance/qualification/disposition.mjs"
       ],
-      "callers": "Performance qualification for a release candidate",
+      "callers": "performance qualify for a release candidate",
       "subject": "Measured and candidate archive bytes and authenticated dependency occurrences",
       "operation": "Verify packed runtime continuity under DEC-177",
       "metrics": "No measurements",
-      "output": "Exact archive and file digests with reviewed metadata differences or a refusal",
+      "output": "Pending archive disposition, advisory measurements and byte-identical campaign parts for a public checkpoint, or refusal",
       "readers": "Release maintainer preparing the signed benchmark disposition",
       "replacement": "Use the shared release tar reader, measured installation identity and comparison decisions",
       "parity": "archive.test.mjs checks the sole allowed provider field and refuses changed runtime or dependency bytes.",

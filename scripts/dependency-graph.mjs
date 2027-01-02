@@ -284,6 +284,7 @@ const commands = performanceModules(
   "cli",
   "campaign-cli",
   "publication",
+  "qualification/disposition",
   "batch-suite",
   "batch-baseline",
   "batch-links",

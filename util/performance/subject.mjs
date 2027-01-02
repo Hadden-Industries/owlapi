@@ -150,18 +150,49 @@ function exactVersion(version) {
 }
 
 export async function checkRegistryDigest(version, digest) {
-  const support = JSON.parse(
-    await readFile(
-      new URL("../../docs/release/support-designation.json", import.meta.url),
-      "utf8",
-    ),
-  );
+  const support = await supportedRelease();
   if (version === support.stable)
     assert.equal(
       digest,
       support.tarballSha256,
       "Stable npm archive digest mismatch",
     );
+}
+
+export async function supportedRelease() {
+  return JSON.parse(
+    await readFile(
+      new URL("../../docs/release/support-designation.json", import.meta.url),
+      "utf8",
+    ),
+  );
+}
+
+/** Reopen a retained, already installed candidate without installing,
+ * resolving or running it. Bind both its lock occurrences and actual bytes. */
+export async function retainedCandidateFiles(consumer, candidate, tarball) {
+  const controls = await readConsumerControls(consumer);
+  const { packages } = JSON.parse(controls.resolved);
+  const pin = "sha512-" + createHash("sha512").update(tarball).digest("base64");
+  assert.equal(
+    packages[signedPackageLocation]?.integrity,
+    pin,
+    "Retained consumer belongs to a different archive",
+  );
+  const files = await verifiedRuntimeFiles(consumer, controls.digest);
+  const prefix = signedPackageLocation + "/";
+  const packed = files.filter(
+    ([path]) =>
+      path.startsWith(prefix) && !path.startsWith(prefix + "node_modules/"),
+  );
+  const expected = signedInstallationFiles(
+    [...candidate.files].map(([path, bytes]) => ({
+      path,
+      sha256: sha256(bytes),
+    })),
+  );
+  assertInstalledCampaignFiles(packed, expected);
+  return { files, dependencies: dependencyPins(packages) };
 }
 
 /**

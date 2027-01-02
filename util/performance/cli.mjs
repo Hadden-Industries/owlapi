@@ -62,6 +62,15 @@ const batchOptions = {
 };
 
 const commands = {
+  qualify: {
+    archive: scalar,
+    output: scalar,
+    campaign: scalar,
+    directory: scalar,
+    pin: scalar,
+    "measured-archive": scalar,
+    consumer: scalar,
+  },
   profile: {
     directory: scalar,
     cache: scalar,
@@ -115,7 +124,7 @@ const commands = {
 function argumentsFor(command, args) {
   if (!Object.hasOwn(commands, command))
     throw Error(
-      "Expected measure, list, recover, schedule, compare, publish or profile",
+      "Expected measure, list, recover, schedule, compare, publish, qualify or profile",
     );
   const options = commands[command];
   const { tokens, values, positionals } = parseArgs({
@@ -159,6 +168,7 @@ function argumentsFor(command, args) {
     );
   if (values.test !== "api.batch") {
     for (const name of Object.keys(batchOptions)) {
+      if (command === "qualify" && name === "output") continue;
       if (
         values.source === "java-release" &&
         values.test === "ontology.load" &&
@@ -427,6 +437,10 @@ export async function performanceCommand(
   const prompt = retryPrompt(interactive);
   const parsed = argumentsFor(command, args);
   const { values } = parsed;
+  if (command === "qualify") {
+    const { qualify } = await import("./qualification/disposition.mjs");
+    return qualify(values, { lockPath });
+  }
   if (command === "publish") {
     const { publishCampaign } = await import("./publication.mjs");
     return publishCampaign(values, { lockPath });

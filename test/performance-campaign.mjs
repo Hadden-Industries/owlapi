@@ -1,6 +1,6 @@
 /** Synthetic v3 publication inputs. No installed subjects, live clocks or measurements. */
 import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pairedRounds } from "../util/performance/pairing.mjs";
 import {
@@ -35,7 +35,14 @@ const environment = {
   compileCache: false,
 };
 
-function observations(plan, rows, share, assignment, failedControl) {
+function observations(
+  plan,
+  rows,
+  share,
+  assignment,
+  { failedControl, regression, inconclusive, refusal },
+) {
+  const refused = (slot, n) => refusal && slot === 2 && n === 1;
   const positions = plan.packages.map((_, i) => i + 1);
   const bodies = [0, ...positions].map(() => []);
   for (const row of rows) {
@@ -51,15 +58,32 @@ function observations(plan, rows, share, assignment, failedControl) {
       imports: 0,
     };
     for (const slot of row.control ? [0, 1] : positions)
-      bodies[slot].push(outcome);
+      bodies[slot].push(
+        refused(slot, row.n)
+          ? {
+              t: "outcome",
+              case: row.n,
+              status: "refused",
+              module: outcome.module,
+              outcome: digest("refused"),
+              phase: "public-load",
+              failedSettings: outcome.settings,
+            }
+          : outcome,
+      );
   }
   let n = 0;
   for (const group of pairedRounds(plan, rows, share, assignment)) {
     for (const slot of group.positions) {
-      // Only the control copy changes. Never change the treatment to force a verdict.
+      if (refused(slot, group.case)) continue;
+      // Separate synthetic treatment and control alternatives.
       const cold =
         slot === 2
-          ? treatment[group.round - 1]
+          ? regression && group.case === 1
+            ? 1300000
+            : inconclusive && group.case === 1
+              ? treatment[group.round - 1] + 200000
+              : treatment[group.round - 1]
           : slot === 0 && failedControl
             ? 1250000
             : 1000000;
@@ -109,6 +133,10 @@ export async function makeCampaign(
     casesPerShare = 1,
     packageCount = 2,
     failedControl = false,
+    regression = false,
+    inconclusive = false,
+    refusal = false,
+    release,
     follows = null,
     offset = 0,
   } = {},
@@ -131,6 +159,10 @@ export async function makeCampaign(
     seed: "123456ab",
     envelope: "standard",
   };
+  if (release) {
+    Object.assign(plan.packages[0], release.baseline);
+    Object.assign(plan.packages[1], release.candidate);
+  }
   // Cycle through admitted release cases for the sweep, starting with GoodRelations.
   const rosterCases = plan.rules.releaseSet;
   const first = rosterCases.findIndex((row) => row.fixture === "goodrelations");
@@ -170,7 +202,12 @@ export async function makeCampaign(
     const roster = Array.from({ length: packageCount + 1 }, (_, slot) =>
       id((packageCount + 1) * share + slot),
     );
-    const bodies = observations(plan, rows, share, assignment, failedControl);
+    const bodies = observations(plan, rows, share, assignment, {
+      failedControl,
+      regression,
+      inconclusive,
+      refusal,
+    });
     for (const [slot, body] of bodies.entries()) {
       const run = {
         t: "run",
@@ -207,4 +244,88 @@ export async function makeCampaign(
   );
   const proof = { receipt, pin: digest(receipt), tip };
   return { campaign, paths, proof, records, plan, cases };
+}
+
+/** Synthetic sealed release inputs. The expected observations above come
+ * from integer samples, never from a previous comparison or disposition. */
+export async function savedRelease(directory, options = {}) {
+  const { documentationArchive } =
+    await import("../scripts/fixtures/documentation-candidate.mjs");
+  const { captureHarnessIdentity, reportGit } =
+    await import("../util/owlapi-reference/comparison-report-git.mjs");
+  const { encodeEdition } = await import("../util/performance/edition.mjs");
+  const { projectRuns } = await import("../util/performance/projection.mjs");
+  const code = reportGit(process.cwd(), ["rev-parse", "HEAD"]).trim();
+  const harness = await captureHarnessIdentity(code);
+  const archive = join(directory, "candidate.tgz");
+  const bytes =
+    options.archiveBytes ??
+    documentationArchive({ "index.js": "export {};" }, [], {
+      name: "@hadden-industries/owlapi",
+      version: "0.2.0",
+    });
+  await writeFile(archive, bytes, { flag: "wx" });
+  const stable = JSON.parse(
+    await readFile(
+      new URL("../docs/release/support-designation.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const subject = {
+    source: "archive",
+    archive: digest(bytes),
+    ...options.candidate,
+  };
+  const originals = join(directory, "originals");
+  const c = await makeCampaign(originals, {
+    code,
+    harness,
+    casesPerShare: 28,
+    ...options,
+    release: {
+      baseline: {
+        version: stable.stable,
+        archive: stable.tarballSha256,
+        ...options.baseline,
+      },
+      candidate: subject,
+    },
+  });
+  const folder = join(directory, c.campaign);
+  await mkdir(folder);
+  const files = encodeEdition(
+    c.campaign,
+    projectRuns(c.paths, c.proof),
+    c.proof,
+  );
+  for (const file of files)
+    await writeFile(join(folder, file.name), file.bytes, { flag: "wx" });
+  const output = join(directory, "stage");
+  const request = {
+    archive,
+    output,
+    directory: folder,
+    campaign: c.campaign,
+    pin: c.proof.pin,
+  };
+  return { ...c, request, files, originals, output };
+}
+
+export async function qualificationFixture(
+  performanceCommand,
+  directory,
+  options = {},
+) {
+  const data = await savedRelease(directory, options);
+  await performanceCommand(
+    [
+      "qualify",
+      ...Object.entries(data.request).flatMap(([k, v]) => ["--" + k, v]),
+    ],
+    join(directory, "host.sqlite"),
+  );
+  const draft = JSON.parse(
+    await readFile(join(data.output, "benchmark-disposition.json"), "utf8"),
+  );
+  return { ...data, draft };
 }

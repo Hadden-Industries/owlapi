@@ -1,6 +1,8 @@
 /** Check every protected first-parent transition, including changes reverted
  * within a single push. The site validates the contents of the final edition. */
 import { fileURLToPath } from "node:url";
+import { lstatSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { reportGit } from "../owlapi-reference/comparison-report-git.mjs";
 import {
@@ -273,4 +275,42 @@ export async function comparisonWithdrawals(
   if (git("rev-parse", "HEAD") !== head)
     throw Error("Public withdrawal history changed during comparison");
   return withdrawn;
+}
+
+/** Before stage approval, always verify the whole committed public history.
+ * The selected edition may still be private. A closed edition cannot grow. */
+export async function releaseWithdrawals(
+  repository,
+  head,
+  campaign,
+  files,
+  records,
+) {
+  const inputs = committedPublication(repository, head, head);
+  const local = join(repository, folder, withdrawnFile);
+  const stat = lstatSync(local, { throwIfNoEntry: false });
+  const ledger = inputs.get(withdrawnFile);
+  if (stat || ledger) {
+    if (
+      !ledger ||
+      !stat?.isFile() ||
+      stat.size !== ledger.length ||
+      !readFileSync(local).equals(ledger)
+    )
+      throw Error(
+        "Resolve the pending public withdrawal ledger before qualification",
+      );
+  }
+  const published = [...inputs.keys()].filter((path) =>
+    path.startsWith(campaign + "/"),
+  );
+  if (
+    published.length &&
+    (published.length !== files.length ||
+      files.some(
+        (file) => !inputs.get(campaign + "/" + file.name)?.equals(file.bytes),
+      ))
+  )
+    throw Error("Qualification differs from the closed public campaign");
+  return comparisonWithdrawals(records, { repository, inputs });
 }

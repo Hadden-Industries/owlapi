@@ -9,7 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withComparisonHostLock } from "../../scripts/comparison-host-lock.mjs";
 import { reportGit } from "../owlapi-reference/comparison-report-git.mjs";
@@ -27,7 +27,7 @@ function localPath(path) {
 }
 
 // Reject redirected parents as well as a symlink or junction at the leaf.
-function directoryPath(path) {
+export function directoryPath(path) {
   const local = localPath(path);
   if (
     !lstatSync(local).isDirectory() ||
@@ -37,27 +37,28 @@ function directoryPath(path) {
   return local;
 }
 
-function readClearance(path) {
+export function readLocalFile(path, limit, label) {
   const local = localPath(path);
   const info = lstatSync(local);
-  // The compact receipt must fit inside the edition's final metadata row.
   if (
     !info.isFile() ||
-    info.size > runLimit ||
+    info.size > limit ||
     relative(local, realpathSync.native(local))
   )
-    throw Error("Expected a local compact clearance file");
+    throw Error("Expected a local " + label + " file");
   return readFileSync(local);
 }
 
-function requireNew(destination) {
+export function requireNew(destination, reason = "Campaign already published") {
   if (lstatSync(destination, { throwIfNoEntry: false }))
-    throw Error("Campaign already published: " + destination);
+    throw Error(reason + ": " + destination);
 }
 
 /** A sibling directory gives the whole campaign one visibility boundary.
  * Only remove an unpublished stage allocated by this invocation. */
-function writeEdition(root, destination, files) {
+export function writeEdition(destination, files) {
+  const root = directoryPath(dirname(destination));
+  requireNew(destination);
   const stage = mkdtempSync(join(root, ".publishing-"));
   try {
     for (const { name, bytes } of files)
@@ -93,7 +94,11 @@ export async function publishCampaign(
     const currentTip = () =>
       reportGit(repository, ["rev-parse", "HEAD"]).trim();
     const tip = currentTip();
-    const proof = { tip, pin, receipt: readClearance(clearance) };
+    const proof = {
+      tip,
+      pin,
+      receipt: readLocalFile(clearance, runLimit, "compact clearance"),
+    };
     const { plan, paths } = publicationInputs(
       directory.map(directoryPath),
       campaign,
@@ -109,7 +114,7 @@ export async function publishCampaign(
       throw Error("Campaign already published at the cleared revision");
     if (currentTip() !== tip)
       throw Error("Checkout changed during publication");
-    writeEdition(root, destination, files);
+    writeEdition(destination, files);
     return {
       campaign,
       files: files.map(({ name, bytes, sha256 }) => ({
