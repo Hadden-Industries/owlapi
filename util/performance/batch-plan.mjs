@@ -13,6 +13,7 @@ import {
   benchmarkColdSamples,
   benchmarkComparisonCases,
   benchmarkFixtureDigest,
+  checkBenchmarkRun,
   checkRefreshRoster,
   runBenchmarkApiSemanticsComparison,
 } from "../owlapi-reference/comparison-benchmarks.mjs";
@@ -173,7 +174,7 @@ function select(values, comparison = false) {
 }
 
 const grouped = { suite: "api-benchmarks" };
-export const batchMemoryKeys = Object.freeze([
+const batchMemoryKeys = Object.freeze([
   "envelopeName",
   "memoryBudgetMiB",
   "javaHeapMiB",
@@ -409,6 +410,80 @@ export function checkBatchParameters(entries, mode) {
   return parameters;
 }
 
+// Accept only the unexpanded comparison request, before campaignEnvironment.
+// The original comparison owners derive every identity and the consumer lock.
+export function assertGroupedRequest(request) {
+  checkBenchmarkRun(request);
+  for (const [key, value] of Object.entries(request))
+    if (value !== undefined)
+      assert.ok(
+        [
+          "action",
+          "suite",
+          "scenario",
+          "input",
+          "profile",
+          "measurements",
+        ].includes(key),
+        "Unsupported benchmark selection " + key,
+      );
+  assert.equal(request.suite ?? request.scenario, "api-benchmarks");
+  assert.ok(!request.scenario || request.scenario === "api-benchmarks");
+}
+
+function groupedOptions(request, environment) {
+  assertGroupedRequest(request);
+  const supplied = Object.fromEntries(
+    Object.entries(environment).filter(([, value]) => value !== undefined),
+  );
+  // The comparison parser always supplies this map, even without --seed.
+  if (supplied.localSeeds !== undefined) {
+    assert.ok(supplied.localSeeds instanceof Map && !supplied.localSeeds.size);
+    delete supplied.localSeeds;
+  }
+  for (const key of Object.keys(supplied))
+    assert.ok(
+      [
+        "outputDirectory",
+        "candidateDirectory",
+        "consumerLock",
+        "offline",
+        "campaignDirectory",
+        "campaignAttempt",
+        "campaignRevision",
+        "campaignPacked",
+        "campaignLock",
+        "benchmarkMode",
+        "javaBaselinePath",
+        "javaBuildCacheDirectory",
+        "javaHome",
+        "javaSelection",
+        "classpathFile",
+        "cacheDirectory",
+        "mavenDirectory",
+        "benchmarkParameters",
+        "performanceProtocol",
+        ...batchMemoryKeys,
+      ].includes(key),
+      "Unsupported benchmark option " + key,
+    );
+  const raw = structuredClone(supplied);
+  const campaign = !!(raw.campaignDirectory || raw.campaignAttempt);
+  const packed = !!(raw.candidateDirectory || raw.campaignPacked);
+  if (raw.candidateDirectory !== undefined)
+    assert.ok(
+      isAbsolute(raw.candidateDirectory),
+      "Expected absolute candidate",
+    );
+  if (raw.consumerLock !== undefined)
+    assert.ok(
+      raw.candidateDirectory && !campaign && raw.consumerLock?.packages,
+    );
+  if (raw.campaignLock !== undefined)
+    assert.ok(campaign && packed && raw.campaignLock);
+  return { raw, campaign };
+}
+
 // Check the same selection before the CLI lock and again at sealed acquisition,
 // before campaign expansion or subject installation. A Java workload is shared
 // by the profiles, but the JS profiles write separate records.
@@ -440,15 +515,23 @@ export async function checkBatchSelection(request, options, comparison) {
         { profiles, protocol: { coldSamples } },
       );
   }
-  return { intent, entries, parameters, fixture };
+  return {
+    intent,
+    entries,
+    parameters,
+    fixture,
+    ...(comparison && groupedOptions(request, options)),
+  };
 }
 
 export async function comparisonIntent(options, inputs) {
-  const raw = originalMemoryOptions(options);
-  return {
-    options: raw,
-    memory: await resolveComparisonMemory(grouped, raw, [inputs].flat()),
-  };
+  // Validate the whole original request before retaining only replayable limits.
+  const memory = await resolveComparisonMemory(
+    grouped,
+    options,
+    [inputs].flat(),
+  );
+  return { options: originalMemoryOptions(options), memory };
 }
 
 // The command obtains the original comparison observation. A portable

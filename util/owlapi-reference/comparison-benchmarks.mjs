@@ -817,6 +817,16 @@ function standaloneRow({ memory, ...row }) {
   return { ...row, memory };
 }
 
+/** Grouped acquisition only records performance observations. */
+export function checkBenchmarkRun(request) {
+  if (
+    request.action !== "run" ||
+    request.measurements?.some((measurement) => measurement !== "performance")
+  ) {
+    throw new Error("The API workload suite records performance observations");
+  }
+}
+
 export function checkRefreshRoster(request, mode) {
   if (mode === "refresh" && request.input)
     throw Error("A baseline refresh requires the complete workload roster");
@@ -879,12 +889,7 @@ export async function runBenchmarkComparison(
       memoryOptions,
     });
   }
-  if (
-    request.action !== "run" ||
-    request.measurements?.some((measurement) => measurement !== "performance")
-  ) {
-    throw new Error("The API workload suite records performance observations");
-  }
+  checkBenchmarkRun(request);
   if (!acquire) throw Error("API measurements require the performance command");
   checkRefreshRoster(request, mode);
   if (mode === "live" && baselinePath !== undefined)

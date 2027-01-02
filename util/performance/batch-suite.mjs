@@ -16,7 +16,6 @@ import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs"
 import {
   admitBatchSources,
   batchJavaValues,
-  batchMemoryKeys,
   batchSelectionParameters,
   batchRoster,
   checkBatchSelection,
@@ -24,6 +23,7 @@ import {
   validateBatchWitness,
 } from "./batch-plan.mjs";
 import {
+  historicalJavaBasis,
   prepareBaseline,
   withBaselineLock,
   readFrozenBaseline,
@@ -76,68 +76,14 @@ function runWithSelection(request, environment, run) {
   );
 }
 
-// Accept only the unexpanded comparison request, before campaignEnvironment.
-// The original comparison owners derive every identity and the consumer lock.
-export function assertGroupedRequest(request) {
-  assert.equal(request.action, "run");
-  for (const [key, value] of Object.entries(request))
-    if (value !== undefined)
-      assert.ok(
-        [
-          "action",
-          "suite",
-          "scenario",
-          "input",
-          "profile",
-          "measurements",
-        ].includes(key),
-        "Unsupported benchmark selection " + key,
-      );
-  assert.equal(request.suite ?? request.scenario, "api-benchmarks");
-  assert.ok(!request.scenario || request.scenario === "api-benchmarks");
-}
-
 async function runComparisonSuite(request, environment, owner) {
   requireMeasurementHost();
-  assertGroupedRequest(request);
-  const supplied = Object.fromEntries(
-    Object.entries(environment).filter(([, value]) => value !== undefined),
-  );
-  // The comparison parser always supplies this map, even without --seed.
-  if (supplied.localSeeds !== undefined) {
-    assert.ok(supplied.localSeeds instanceof Map && !supplied.localSeeds.size);
-    delete supplied.localSeeds;
-  }
-  for (const key of Object.keys(supplied))
-    assert.ok(
-      [
-        "outputDirectory",
-        "candidateDirectory",
-        "consumerLock",
-        "offline",
-        "campaignDirectory",
-        "campaignAttempt",
-        "campaignRevision",
-        "campaignPacked",
-        "campaignLock",
-        "benchmarkMode",
-        "javaBaselinePath",
-        "javaBuildCacheDirectory",
-        "javaHome",
-        "javaSelection",
-        "classpathFile",
-        "cacheDirectory",
-        "mavenDirectory",
-        "benchmarkParameters",
-        "performanceProtocol",
-        ...batchMemoryKeys,
-      ].includes(key),
-      "Unsupported benchmark option " + key,
-    );
-  const raw = structuredClone(supplied);
-  const campaign = !!(raw.campaignDirectory || raw.campaignAttempt);
   // Freeze intent before campaign expansion, installation or any default.
-  const { intent } = await checkBatchSelection(request, raw, true);
+  const { intent, raw, campaign } = await checkBatchSelection(
+    request,
+    environment,
+    true,
+  );
   const view = await runExpandedComparison(
     request,
     raw,
@@ -153,18 +99,6 @@ async function runComparisonSuite(request, environment, owner) {
 }
 
 async function runExpandedComparison(request, raw, owner, campaign, intent) {
-  const packed = !!(raw.candidateDirectory || raw.campaignPacked);
-  if (raw.candidateDirectory !== undefined)
-    assert.ok(
-      isAbsolute(raw.candidateDirectory),
-      "Expected absolute candidate",
-    );
-  if (raw.consumerLock !== undefined)
-    assert.ok(
-      raw.candidateDirectory && !campaign && raw.consumerLock?.packages,
-    );
-  if (raw.campaignLock !== undefined)
-    assert.ok(campaign && packed && raw.campaignLock);
   const repository = fileURLToPath(new URL("../../", import.meta.url));
   const { campaignEnvironment } =
     await import("../owlapi-reference/comparison-campaign.mjs");
@@ -388,12 +322,7 @@ async function acquire(
         directory,
       }));
     }
-    javaBasis = {
-      kind: "historical-baseline",
-      digest: baseline,
-      runtime: javaSuite.javaVersion,
-      owlapiVersion: javaSuite.owlapiVersion,
-    };
+    javaBasis = historicalJavaBasis(baseline, javaSuite);
   }
   const binding = benchmarkBinding(
     environment,

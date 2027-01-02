@@ -192,6 +192,16 @@ async function pinnedSource(path, implicit, digest) {
   return readSeed(path, digest);
 }
 
+/** Historical summaries can omit either label. Bind only the recorded facts. */
+export function historicalJavaBasis(digest, { javaVersion, owlapiVersion }) {
+  return {
+    kind: "historical-baseline",
+    digest,
+    ...(javaVersion !== undefined && { runtime: javaVersion }),
+    ...(owlapiVersion !== undefined && { owlapiVersion }),
+  };
+}
+
 /** Resolve pinned snapshots before verification can install or generate inputs.
  * Implicit frozen and seed-only comparisons have no run links. */
 export async function preflightBaselineLinks(
@@ -201,12 +211,9 @@ export async function preflightBaselineLinks(
   implicit,
 ) {
   assert.match(digest, /^[a-f0-9]{64}$/u);
-  if (path === undefined) {
-    readSeed(undefined, digest);
-    return;
-  }
-  const { selection } = await pinnedSource(path, implicit, digest);
-  if (selection) await replay(path, directory, selection);
+  if (path === undefined) return readSeed(undefined, digest).javaSuite;
+  const { selection, javaSuite } = await pinnedSource(path, implicit, digest);
+  return selection ? replay(path, directory, selection) : javaSuite;
 }
 
 async function replay(path, directory, selection) {

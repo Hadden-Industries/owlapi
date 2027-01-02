@@ -543,6 +543,19 @@ test.each([
     "Different Java baseline parameters",
   ],
   ["missing", "default repetitions", {}, "Different Java baseline parameters"],
+  [
+    "refresh",
+    "balanced protocol",
+    { balancedKind: "js-js" },
+    "Incompatible comparison memory protocols",
+  ],
+  [
+    "refresh",
+    "behavior measurement",
+    {},
+    "API workload suite records performance",
+    ["behavior"],
+  ],
   ...["refresh", "frozen"].map((mode) => [
     mode,
     "conflicting heap",
@@ -557,7 +570,13 @@ test.each([
   ],
 ])(
   "%s batch refuses %s before recovery and acquisition",
-  async (benchmarkMode, scenario, invalid, message) => {
+  async (
+    benchmarkMode,
+    scenario,
+    invalid,
+    message,
+    measurements = ["performance"],
+  ) => {
     const seed = join(directory, "seed.json");
     const id = "model.IRI.create";
     const linked = !["duplicate seed", "incompatible partial seed"].includes(
@@ -590,11 +609,12 @@ test.each([
     try {
       await jest.isolateModulesAsync(async () => {
         const { batchSuiteCommand } = await import("./cli.mjs");
-        const fill = (options) =>
+        const fill = (options, selected = ["performance"]) =>
           batchSuiteCommand(
             {
               action: "run",
               suite: "api-benchmarks",
+              measurements: selected,
               ...(benchmarkMode !== "refresh" && { input: [id] }),
             },
             { benchmarkMode, javaBaselinePath: seed, ...options },
@@ -611,7 +631,10 @@ test.each([
           javaHeapMiB: 2048,
         };
         await expect(
-          fill(invalid.envelopeName ? invalid : { ...limits, ...invalid }),
+          fill(
+            invalid.envelopeName ? invalid : { ...limits, ...invalid },
+            measurements,
+          ),
         ).rejects.toThrow(message);
         expect(acquire).not.toHaveBeenCalled();
         expect(snapshot()).toEqual(before);

@@ -1102,6 +1102,16 @@ test.each(["archive", "npm"])(
     ).rejects.toThrow("Unsupported benchmark option privateCache");
     for (const [name, options, expectedMaven = scratch] of [
       ["standalone", null],
+      ["summary", { javaBaselinePath: join(scratch, "summary.json") }],
+      [
+        "filled",
+        {
+          benchmarkMode: "missing",
+          javaHome: scratch,
+          mavenDirectory: scratch,
+          javaBaselinePath: join(scratch, "filled.json"),
+        },
+      ],
       ["frozen", { cacheDirectory, javaSelection, classpathFile }],
       [
         "classpath",
@@ -1133,7 +1143,22 @@ test.each(["archive", "npm"])(
       ["changed", {}],
     ]) {
       const comparison = !!options;
-      const frozen = name === "frozen";
+      const summary = name === "summary" || name === "filled";
+      const historical = name === "frozen" || summary;
+      if (summary)
+        await writeFile(
+          options.javaBaselinePath,
+          JSON.stringify({
+            results: [
+              {
+                id: second,
+                verificationCount: 7,
+                median: { wallMs: 1, retainedHeapDeltaBytes: 0 },
+              },
+            ],
+          }),
+          { flag: "wx" },
+        );
       reference.mockClear();
       semantics.mockClear();
       packed.mockClear();
@@ -1146,14 +1171,14 @@ test.each(["archive", "npm"])(
         input: [second],
       };
       const environment = {
-        benchmarkMode: frozen ? "frozen" : "live",
+        benchmarkMode: historical ? "frozen" : "live",
         benchmarkParameters: {
           syntaxCount: 2,
           importClosureCount: 2,
           warmupCount: 0,
           runCount: 1,
         },
-        performanceProtocol: frozen
+        performanceProtocol: historical
           ? {}
           : { coldSamples: name === "original" ? 2 : 1 },
         outputDirectory: comparison ? join(scratch, name) : outputDirectory,
@@ -1163,7 +1188,7 @@ test.each(["archive", "npm"])(
           campaignRevision: identity.candidate.sourceCommit,
         }),
         ...options,
-        ...(!frozen && { javaHome: scratch }),
+        ...(!historical && { javaHome: scratch }),
         ...(["standalone", "changed"].includes(name) && {
           mavenDirectory: scratch,
         }),
@@ -1248,12 +1273,76 @@ test.each(["archive", "npm"])(
           witness,
         ));
       } else view = await pending;
-      if (frozen) {
+      if (historical) {
         expect(stages).toEqual(["javascript", "javascript"]);
         expect(view.receipts.cold).toEqual([]);
         expect(view.javaBasis.kind).toBe("historical-baseline");
         const verify = () =>
           runComparison({ ...request, action: "verify" }, environment);
+        const header = await links.readLinkedHeader(
+          environment.outputDirectory,
+        );
+        if (summary) {
+          expect(header.javaBasis).toEqual({
+            kind: "historical-baseline",
+            digest: sha256(await readFile(options.javaBaselinePath)),
+          });
+          expect(
+            view.cases.every((row) => row.status === "diagnostic-only"),
+          ).toBe(true);
+        } else {
+          const subject = jest.fn(() => ({ identity: header.subject }));
+          const fixtureDigest = jest.fn(() => header.fixtureSha256);
+          const verifyHeader = (changed, baselinePath) =>
+            links.verifyLinkedComparison(changed, {
+              output: environment.outputDirectory,
+              entries: benchmarks.benchmarkComparisonCases(
+                request,
+                environment.benchmarkParameters,
+              ),
+              environment: {
+                ...environment,
+                javaBaselinePath: baselinePath,
+                benchmarkSubject: subject,
+              },
+              fixtureDigest,
+              mode: "frozen",
+              baselinePath,
+            });
+          const empty = join(scratch, "empty-seed.json");
+          const bytes = '{"results":[]}';
+          await writeFile(empty, bytes, { flag: "wx" });
+          const errors = [];
+          for (const [change, path] of [
+            [{ javaBasis: { ...header.javaBasis, runtime: "other" } }],
+            [{ javaBasis: { ...header.javaBasis, owlapiVersion: "other" } }],
+            [{ fixtureGeneratorSha256: sha256("other") }],
+            [
+              {
+                javaBasis: {
+                  kind: "historical-baseline",
+                  digest: sha256(bytes),
+                },
+              },
+              empty,
+            ],
+          ])
+            errors.push(
+              await verifyHeader({ ...header, ...change }, path).then(
+                () => "accepted",
+                (error) => error.message,
+              ),
+            );
+          expect(subject).not.toHaveBeenCalled();
+          expect(fixtureDigest).not.toHaveBeenCalled();
+          expect(errors).toEqual([
+            expect.stringContaining("Different historical Java basis"),
+            expect.stringContaining("Different historical Java basis"),
+            expect.stringContaining("Changed API fixture generator"),
+            expect.stringContaining("Missing worker observation"),
+          ]);
+          expect(await readFile(empty, "utf8")).toBe(bytes);
+        }
         const foreign = join(directory, "20261231T235959Z-deadbeef.jsonl");
         const original = '{"schema":2}\n';
         observed.mockClear();
@@ -1324,7 +1413,12 @@ test.each(["archive", "npm"])(
           await writeFile(path, originalRun);
           await writeFile(file, saved);
         }
-        expect(reference).not.toHaveBeenCalled();
+        if (name === "filled") {
+          expect(reference).toHaveBeenCalled();
+          await expect(
+            access(options.javaBaselinePath + ".runs.json"),
+          ).rejects.toMatchObject({ code: "ENOENT" });
+        } else expect(reference).not.toHaveBeenCalled();
         continue;
       }
       const runs = semantics.mock.calls.filter(

@@ -7,11 +7,13 @@ import { join } from "node:path";
 import {
   benchmarkBinding,
   benchmarkComparisonCases,
+  checkBaselineRows,
   memoryProtocol,
   runBenchmarkApiSemanticsComparison,
   sealedBenchmarkView,
 } from "../owlapi-reference/comparison-benchmarks.mjs";
 import {
+  historicalJavaBasis,
   preflightBaselineLinks,
   readFrozenBaseline,
   readSelectedBaseline,
@@ -23,13 +25,14 @@ import {
 } from "../owlapi-reference/comparison-evidence.mjs";
 import { replayComparisonMemory } from "../owlapi-reference/comparison-envelopes.mjs";
 import {
+  assertGroupedRequest,
   checkBatchParameters,
   originalMemoryOptions,
   validateProtocol,
 } from "./batch-plan.mjs";
 import { admitBenchmarkReference } from "../owlapi-reference/comparison-oracle.mjs";
 import { readBatchSelection } from "./batch-reader.mjs";
-import { assertGroupedRequest, coldMemorySamples } from "./batch-suite.mjs";
+import { coldMemorySamples } from "./batch-suite.mjs";
 import { runId } from "./campaign-cli.mjs";
 import {
   defaultRunDirectory,
@@ -198,21 +201,28 @@ export async function verifyLinkedComparison(
     javaInitialHeapMiB: undefined,
   };
   await openLinkedEvidence(header, directory);
-  if (mode !== "live")
-    await preflightBaselineLinks(
+  if (mode !== "live") {
+    const baseline = await preflightBaselineLinks(
       baselinePath,
       directory,
       header.javaBasis.digest,
       environment.javaBaselinePath === undefined,
     );
+    checkHistoricalSelection(javaBasis, entries, baseline);
+  }
+  async function checkGenerator() {
+    assert.equal(
+      header.fixtureGeneratorSha256,
+      sha256(await readFile(generator)),
+      "Changed API fixture generator",
+    );
+  }
+  await checkGenerator();
   const { identity: subject } = await environment.benchmarkSubject();
   const fixtureSha256 = await fixtureDigest();
   assert.deepEqual(subject, header.subject);
   assert.equal(fixtureSha256, header.fixtureSha256);
-  assert.equal(
-    header.fixtureGeneratorSha256,
-    sha256(await readFile(generator)),
-  );
+  await checkGenerator();
   const binding = benchmarkBinding(
     limits,
     { identity: subject },
@@ -260,15 +270,20 @@ export async function verifyLinkedComparison(
         reference: await admitBenchmarkReference(limits, output),
       });
     }
-    assert.deepEqual(javaBasis, {
-      kind: "historical-baseline",
-      digest: javaBasis.digest,
-      runtime: javaSuite.javaVersion,
-      owlapiVersion: javaSuite.owlapiVersion,
-    });
+    checkHistoricalSelection(javaBasis, entries, javaSuite);
   }
   const { report } = await reopenLinkedComparison(header, witness, javaSuite);
   return { ...report, action: "verify" };
+}
+
+// Even a missing-only update must already have every selected row at replay.
+function checkHistoricalSelection(javaBasis, entries, suite) {
+  assert.deepEqual(
+    javaBasis,
+    historicalJavaBasis(javaBasis.digest, suite),
+    "Different historical Java basis",
+  );
+  checkBaselineRows(entries, suite, "frozen");
 }
 
 export async function reopenLinkedComparison(header, witness, baseline) {
