@@ -3337,12 +3337,11 @@ and neither this NOTICE nor the package licence replaces those terms.
     // Keep these dependencies out of the production graph.
     const lock = readJson("./package-lock.json");
     for (const name of [
+      "@hadden-industries/markdown-quality",
       "@istanbuljs/load-nyc-config",
       "glob",
       "minimatch",
       "js-yaml",
-      "micromark-extension-math",
-      "katex",
       "node-gyp",
       "pacote",
       "source-map-js",
@@ -3385,12 +3384,6 @@ and neither this NOTICE nor the package licence replaces those terms.
         [...sharedDirect, ["source-map-js", "source-map-js"]],
         [
           archiver,
-          [
-            "micromark-extension-math@3.1.0",
-            "micromark-extension-math",
-            "3.1.0",
-            "katex",
-          ],
           [
             "@istanbuljs/load-nyc-config@1.1.0",
             "@istanbuljs/load-nyc-config",
