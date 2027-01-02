@@ -374,6 +374,8 @@ const performanceRoots = new Set([
   ...pureProtocols,
   statistics,
 ]);
+// Changes to the generated site must not change the measured harness.
+const presentation = new Set(performanceModules("publication-history"));
 const performanceTestDrivers = new Set([
   "util/performance/controller-lock-child.js",
   "util/performance/run-write-child.mjs",
@@ -394,6 +396,21 @@ const performancePolicy = () => {
         severity: "error",
         from: { path: literalSet(commands) },
         to: { path: literalSet(measurementInternals) },
+      },
+      {
+        name: "performance-site-read-only",
+        severity: "error",
+        from: { path: literalSet([...presentation]) },
+        to: {
+          path: literalSet([...commands, ...measurement]),
+          reachable: true,
+        },
+      },
+      {
+        name: "performance-harness-independent-of-site",
+        severity: "error",
+        from: { path: literalSet([...performanceRoots]) },
+        to: { path: literalSet([...presentation]), reachable: true },
       },
       {
         name: "performance-projection-read-only",
@@ -499,7 +516,7 @@ export const checkPerformance = async (root = REPOSITORY_ROOT) => {
     authored,
   );
   const inputs = authored.filter((file) => {
-    if (performanceRoots.has(file)) return true;
+    if (performanceRoots.has(file) || presentation.has(file)) return true;
     if (
       file.startsWith("util/performance/") &&
       !/\.test\.(?:js|mjs|cjs)$/u.test(file) &&
