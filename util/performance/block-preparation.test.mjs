@@ -14,9 +14,9 @@ jest.unstable_mockModule("../owlapi-reference/comparison-fixtures.mjs", () => ({
     ...fixtures.comparisonCatalogue,
     fixtures: fixtures.comparisonCatalogue.fixtures.map((fixture) =>
       fixture.id === "foaf"
-        ? { ...fixture, aliases: ["former-id"] }
+        ? { ...fixture, aliases: ["alias-former-id"] }
         : fixture.id === "obo-iceo"
-          ? { ...fixture, aliases: ["old-witness"] }
+          ? { ...fixture, aliases: ["alias-old-witness"] }
           : fixture,
     ),
   },
@@ -60,9 +60,9 @@ test("prepare binds --seed aliases before acquisition and rejects duplicate inpu
     "--profile",
     "normative-v1",
     "--input",
-    "former-id",
+    "alias-former-id",
     "--seed",
-    "former-id=" + file,
+    "alias-former-id=" + file,
   ];
   const previous = process.exitCode;
   const stdout = jest.spyOn(process.stdout, "write").mockReturnValue(true);
@@ -106,12 +106,12 @@ test("packed profile aliases select the canonical requests and keep witness rest
   };
   const expected = await select("foaf");
   expect(expected.map(({ fixture }) => fixture)).toEqual(["foaf", "foaf"]);
-  expect(await select("former-id")).toEqual(expected);
-  expect(await select("old-witness", "1")).toEqual(
+  expect(await select("alias-former-id")).toEqual(expected);
+  expect(await select("alias-old-witness", "1")).toEqual(
     await select("obo-iceo", "1"),
   );
   await expect(select("", "1")).rejects.toThrow(/nonempty profile IDs/u);
-  for (const only of ["former-id", "old-witness,obo-iceo"])
+  for (const only of ["alias-former-id", "alias-old-witness,obo-iceo"])
     await expect(select(only, "1")).rejects.toThrow(
       "requires --consumer and --only",
     );

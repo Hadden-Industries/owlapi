@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { comparisonCases } from "../owlapi-reference/comparison-cases.mjs";
 import {
   comparisonCatalogue,
+  comparisonFixtureIndex,
   resolveComparisonCatalogue,
 } from "../owlapi-reference/comparison-fixtures.mjs";
 import { prepareComparisonLoad } from "../owlapi-reference/comparison-load.mjs";
@@ -23,13 +24,13 @@ function catalogue(id = "original") {
     fixtures: [
       {
         id,
-        aliases: ["start"],
+        aliases: ["alias-start"],
         role: "root",
         syntax: "functional",
         documentIRI: "urn:root-file",
         ontologyIRI: "urn:alpha",
-        imports: ["other"],
-        verification: { expectedImports: ["other"] },
+        imports: ["alias-other"],
+        verification: { expectedImports: ["alias-other"] },
         source: {
           kind: "generated",
           text: "Ontology(<urn:alpha> Import(<urn:v>) Declaration(Class(<urn:A>)))",
@@ -40,13 +41,13 @@ function catalogue(id = "original") {
       },
       {
         id: "child",
-        aliases: ["other"],
+        aliases: ["alias-other"],
         role: "module",
         syntax: "functional",
         documentIRI: "urn:child-file",
         ontologyIRI: "urn:beta",
         declaredVersionIRI: "urn:v",
-        imports: ["start"],
+        imports: ["alias-start"],
         importIRIs: ["urn:v", "urn:beta"],
         source: {
           kind: "generated",
@@ -60,7 +61,7 @@ function catalogue(id = "original") {
   };
 }
 
-async function select(data, fixture = "start") {
+async function select(data, fixture = "alias-start") {
   return selectLoads(
     expand({
       test: "ontology.load",
@@ -72,11 +73,40 @@ async function select(data, fixture = "start") {
   );
 }
 
+test("only optional fixture aliases require the reserved spelling", () => {
+  const fixture = {
+    id: "match",
+    benchmarkId: "turtle",
+    aliases: ["alias-1-a2"],
+  };
+  const index = comparisonFixtureIndex([fixture]);
+  for (const name of ["match", "turtle", "alias-1-a2"])
+    expect(index.get(name)).toBe(fixture);
+  for (const alias of [
+    "match",
+    "turtle",
+    "alias-",
+    "alias-A",
+    "alias-a--b",
+    "alias-a-",
+    "alias-a_b",
+    "alias-\u00e9",
+    ["alias-a"],
+  ])
+    expect(() =>
+      comparisonFixtureIndex([{ id: "root", aliases: [alias] }]),
+    ).toThrow(/Invalid fixture alias/);
+  expect(() => comparisonFixtureIndex([fixture, { id: "alias-1-a2" }])).toThrow(
+    /duplicate fixture alias/,
+  );
+});
+
 test("offline seeds follow renamed roots and mapped aliases without bypassing pins", async () => {
   const cache = await mkdtemp(join(tmpdir(), "owlapi-seeds-"));
   try {
-    const data = catalogue("renamed");
-    data.fixtures[0].aliases.push("original");
+    const data = catalogue("alias-original");
+    data.fixtures[0].aliases.push(data.fixtures[0].id);
+    data.fixtures[0].id = "renamed";
     const paths = [];
     for (const fixture of data.fixtures) {
       const file = join(cache, fixture.id);
@@ -88,17 +118,20 @@ test("offline seeds follow renamed roots and mapped aliases without bypassing pi
         url: "https://example.invalid/" + fixture.id,
       };
     }
-    const { selected, catalogue: current } = await select(data, "original");
+    const { selected, catalogue: current } = await select(
+      data,
+      "alias-original",
+    );
     const resolve = (entries) =>
       resolveLoads(selected, current, cache, false, {
         offline: true,
         localSeeds: new Map(entries),
       });
     const [root, child] = paths;
-    for (const key of ["original", "renamed", "start"]) {
+    for (const key of ["alias-original", "renamed", "alias-start"]) {
       const [request] = await resolve([
         [key, root],
-        ["other", child],
+        ["alias-other", child],
       ]);
       expect(request.document.path).toBe(root);
       expect(
@@ -107,12 +140,12 @@ test("offline seeds follow renamed roots and mapped aliases without bypassing pi
     }
     await expect(
       resolve([
-        ["original", root],
+        ["alias-original", root],
         ["renamed", root],
       ]),
     ).rejects.toThrow("one --seed");
     await writeFile(root, "x".repeat(data.fixtures[0].byteLength));
-    await expect(resolve([["original", root]])).rejects.toThrow(
+    await expect(resolve([["alias-original", root]])).rejects.toThrow(
       "wrong digest for renamed",
     );
     expect((await readdir(cache)).sort()).toEqual(["child", "renamed"]);
@@ -476,7 +509,7 @@ test("measurement rejects incomplete mappings, bad aliases, unsupported inputs a
     [{ imports: ["absent"] }, /Missing mapped import/],
     [{ imports: [] }, /Invalid mapped closure/],
     [{ verification: { expectedImports: [] } }, /Invalid mapped closure/],
-    [{ aliases: ["child"] }, /duplicate fixture alias/],
+    [{ aliases: ["alias-other"] }, /duplicate fixture alias/],
     [{ importIRIs: [""] }, /Invalid import alias/],
     [
       { syntaxCoverage: { pairing: "unsupported" } },
@@ -491,7 +524,7 @@ test("measurement rejects incomplete mappings, bad aliases, unsupported inputs a
   data.fixtures.push({ ...data.fixtures[1], id: "substitute", aliases: [] });
   data.fixtures[0].imports = ["substitute"];
   await expect(select(data)).rejects.toThrow(/Invalid mapped closure/);
-  data.fixtures[0].imports = ["other"];
+  data.fixtures[0].imports = ["alias-other"];
   data.fixtures[1].sha256 = "0".repeat(64);
   const selection = await select(data);
   const cache = await mkdtemp(join(tmpdir(), "owlapi-bad-pin-"));

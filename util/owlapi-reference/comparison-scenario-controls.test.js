@@ -92,8 +92,8 @@ test("aliased pinned imports retain the declared closure and exact writer only f
     const fixture = (id) => pinned.fixtures.find((row) => row.id === id);
     const root = fixture(request.input);
     const core = fixture("universal-ontology/core");
-    core.aliases = [...(core.aliases ?? []), "core-alias"];
-    root.imports = ["core-alias"];
+    core.aliases = [...(core.aliases ?? []), "alias-core"];
+    root.imports = ["alias-core"];
     const { comparisonCases: select } = await import("./comparison-cases.mjs");
     const [aliased] = select(request);
     expect(aliased.imports.map(([iri, row]) => [iri, row.id])).toEqual(

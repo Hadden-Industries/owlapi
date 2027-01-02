@@ -62,7 +62,12 @@ function versionedFixture(fixture, version) {
   };
 }
 
-/** Selection, import edges and closure expectations share one exact name space. */
+/**
+ * Selection, import edges and closure expectations share one exact name space.
+ * Only optional selection aliases use alias- followed by lowercase ASCII
+ * alphanumeric segments separated by single dashes. This keeps them distinct
+ * from ordinary operation labels without changing IDs, benchmark names or IRIs.
+ */
 export function comparisonFixtureIndex(fixtures) {
   const index = new Map(fixtures.map((fixture) => [fixture.id, fixture]));
   if (index.size !== fixtures.length)
@@ -71,6 +76,14 @@ export function comparisonFixtureIndex(fixtures) {
     const { aliases = [] } = fixture;
     if (!Array.isArray(aliases))
       throw new Error(`Invalid fixture aliases for ${fixture.id}`);
+    for (const alias of aliases)
+      if (
+        typeof alias !== "string" ||
+        !/^alias-[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(alias)
+      )
+        throw new Error(
+          `Invalid fixture alias for ${fixture.id}: expected alias- followed by lowercase letters or digits in dash-separated segments`,
+        );
     const names =
       fixture.benchmarkId === undefined
         ? aliases
