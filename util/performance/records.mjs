@@ -4275,13 +4275,12 @@ export function readSelectedRuns(directory, ids) {
 
 /** Read the selected headers first. Only the named campaign, authenticated
  * preserve followers or pending recovery inputs can supply observations. */
-function discover(directories, campaign, operands, recovery, followers) {
+function routeRunHeaders(directories, campaign, recovery, followers) {
   const trials = new Map();
   const terminals = new Map();
   const headers = [],
-    selected = [],
-    pending = [],
-    records = new Map();
+    selected = [];
+  let selectedPlan;
   for (const directory of new Set(directories)) {
     for (const { plan, ...entry } of localRunHeaders(
       directory,
@@ -4299,14 +4298,51 @@ function discover(directories, campaign, operands, recovery, followers) {
         terminals.set(run.roster[0], undefined);
       if (!campaign) {
         if (kind !== "jsonl") selected.push(entry);
-      } else if (run.campaign === campaign) selected.push(entry);
-      else if (followers && followsPreserveCampaign(plan, campaign)) {
+      } else if (run.campaign === campaign) {
+        selected.push(entry);
+        selectedPlan ??= plan;
+      } else if (followers && followsPreserveCampaign(plan, campaign)) {
         selected.push(entry);
         if (plan.mode === "trial") trials.set(run.run, { plan, run });
       }
     }
   }
   reconcile(selected, headers);
+  return { headers, selected, selectedPlan, trials, terminals };
+}
+
+/** Under the host lock, order the sealed paths by their declared dispatch.
+ * Projection reopens the originals and validates the complete ordered set. */
+export function publicationInputs(directories, campaign) {
+  const { selected, selectedPlan: plan } = routeRunHeaders(
+    directories,
+    campaign,
+  );
+  if (!selected.length) throw Error("No saved campaign " + campaign);
+  if (selected.some(({ kind }) => kind !== "jsonl"))
+    throw Error("Unsealed campaign evidence");
+  if (!isScheduled(plan))
+    throw Error("Publication requires a scheduled JavaScript ontology load");
+  const paths = selected
+    .sort(
+      ({ run: a }, { run: b }) =>
+        a.share - b.share ||
+        a.attempt - b.attempt ||
+        a.roster.indexOf(a.run) - b.roster.indexOf(b.run),
+    )
+    .map(({ path }) => path);
+  return { plan, paths };
+}
+
+function discover(directories, campaign, operands, recovery, followers) {
+  const { headers, selected, trials, terminals } = routeRunHeaders(
+    directories,
+    campaign,
+    recovery,
+    followers,
+  );
+  const pending = [],
+    records = new Map();
   // The reconciled control ID identifies exactly one dispatch. For global
   // recovery include its sealed siblings, but never scan unrelated bodies.
   if (!campaign && terminals.size)

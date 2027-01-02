@@ -283,6 +283,7 @@ const calculations = performanceModules("calculations", "comparison");
 const commands = performanceModules(
   "cli",
   "campaign-cli",
+  "publication",
   "batch-suite",
   "batch-baseline",
   "batch-links",
@@ -343,6 +344,7 @@ const measurementInternals = performanceModules(
 // Node-only readers compose admission checks and browser-safe estimators.
 const readers = performanceModules(
   "projection",
+  "edition",
   "batch-reader",
   "block-reader",
   "preserve-reader",

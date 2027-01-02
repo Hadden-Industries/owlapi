@@ -76,6 +76,12 @@ const commands = {
     read: repeated,
     reference: repeated,
   },
+  publish: {
+    campaign: scalar,
+    directory: repeated,
+    clearance: scalar,
+    pin: scalar,
+  },
   list: { directory: scalar },
   recover: { directory: scalar },
   measure: {
@@ -109,7 +115,7 @@ const commands = {
 function argumentsFor(command, args) {
   if (!Object.hasOwn(commands, command))
     throw Error(
-      "Expected measure, list, recover, schedule, compare or profile",
+      "Expected measure, list, recover, schedule, compare, publish or profile",
     );
   const options = commands[command];
   const { tokens, values, positionals } = parseArgs({
@@ -421,6 +427,10 @@ export async function performanceCommand(
   const prompt = retryPrompt(interactive);
   const parsed = argumentsFor(command, args);
   const { values } = parsed;
+  if (command === "publish") {
+    const { publishCampaign } = await import("./publication.mjs");
+    return publishCampaign(values, { lockPath });
+  }
   const pathComparison =
     command === "compare" &&
     parsed.positionals.length === 2 &&

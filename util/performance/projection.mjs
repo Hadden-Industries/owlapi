@@ -105,7 +105,8 @@ function clearance({ receipt, pin, tip }) {
   return proof;
 }
 
-function checkText(value) {
+/** Apply the same restrictions to projected records and withdrawal reasons. */
+export function checkText(value) {
   if (typeof value === "string") {
     if (
       /[\\\p{Cc}]|(?:^|[\s=(])(?:[a-z]:|file:|~|\.\.?)?\/|[\w.+-]@[\w.-]|https?:\/\/[^/\s]*@/iu.test(
