@@ -2,6 +2,7 @@
  * index links them to jobs. Only sealed records supply observations. */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { PACKAGE_NAME } from "../../scripts/package-identity.mjs";
 import { repositoryRuntimePolicy } from "../../scripts/ubuntu-runner.mjs";
 import { WINDOWS } from "../../scripts/windows-runner.mjs";
@@ -382,8 +383,7 @@ export function readJob(receipt, plan, pin, slot, seen) {
     "Missing pilot outcome",
   );
   const { studies } = plan.jobs[slot - 1];
-  let blocked = false,
-    prior;
+  let blocked = false;
   const results = receipt.outcomes.map((outcome, index) => {
     const study = studies[index];
     assert.equal(outcome.campaign, study.campaign, "Wrong campaign order");
@@ -402,16 +402,37 @@ export function readJob(receipt, plan, pin, slot, seen) {
     }
     assert(!blocked, "Study after failed admission or control");
     const summary = readStudy(outcome, study, receipt.host, seen);
-    if (prior && summary.environment)
-      assert.deepEqual(
-        summary.environment,
-        prior,
-        "Pilot host conditions changed",
-      );
-    prior = summary.environment;
     blocked = !summary.complete;
     return summary;
   });
+  // Both independent uploads can be authentic while power or affinity
+  // changed between them. Preserve their provenance but withhold this
+  // slot's comparisons. Do not mask malformed evidence as an ordinary drift.
+  const [first, second] = results;
+  if (
+    first.environment &&
+    second.environment &&
+    !isDeepStrictEqual(first.environment, second.environment)
+  ) {
+    const failure = "environment-changed";
+    return {
+      slot,
+      host: receipt.host,
+      complete: false,
+      failure,
+      results: results.map(
+        ({ campaign, contrast, processor, environment, retained }) => ({
+          campaign,
+          contrast,
+          processor,
+          environment,
+          retained,
+          complete: false,
+          failure,
+        }),
+      ),
+    };
+  }
   return {
     slot,
     host: receipt.host,

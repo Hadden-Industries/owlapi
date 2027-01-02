@@ -135,6 +135,7 @@ export async function makeCampaign(
     tip = code,
     shares = 1,
     pilot = false,
+    power = environment.power,
     frozenStudy,
     casesPerShare = pilot ? 4 : 1,
     rightLoad = pilot ? () => [1000000, 500000] : undefined,
@@ -239,7 +240,7 @@ export async function makeCampaign(
         control: slot === 0,
         package: slot || 1,
         environment: pilot
-          ? { ...environment, release: "10.0.26100", affinity: "0xf" }
+          ? { ...environment, release: "10.0.26100", affinity: "0xf", power }
           : environment,
       };
       const path = join(directory, run.run + ".jsonl");

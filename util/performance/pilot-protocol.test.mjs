@@ -107,6 +107,50 @@ beforeAll(async () => {
 }, 30000);
 afterAll(async () => rm(dir, { recursive: true, force: true }));
 
+test("power drift withholds the affected slot without losing the other three", async () => {
+  const alt = copy(jobs.get(1));
+  const study = plan.jobs[0].studies[1];
+  const { paths } = await makeCampaign(join(dir, "power"), {
+    code: study.plan.code,
+    harness: study.plan.harness,
+    pilot: true,
+    power: "changed",
+    release: release.delay,
+    offset: 50,
+    frozenStudy: study,
+    rightLoad: () => [1300000, 650000],
+  });
+  const originals = await Promise.all(
+    paths.map(async (path) => {
+      const bytes = await readFile(path);
+      return { bytes, sha256: digest(bytes) };
+    }),
+  );
+  const packed = packStudy(study, originals, host, processor);
+  expect(packed.summary.detected).toBe(true);
+  alt.outcomes[1].files = packed.files;
+  const before = structuredClone(alt);
+  const summary = summarizePilot(plan, pin, new Map(jobs).set(1, alt));
+  expect(summary).toMatchObject({
+    planned: 4,
+    complete: 3,
+    detected: 3,
+    releaseEligible: false,
+  });
+  expect(summary.jobs[0]).toMatchObject({
+    complete: false,
+    failure: "environment-changed",
+  });
+  for (const row of summary.jobs[0].results) {
+    expect(row.retained).toBe(3);
+    expect(row.complete).toBe(false);
+    expect(row.detected).toBeUndefined();
+    expect(row.falseFailure).toBeUndefined();
+  }
+  expect(summary.jobs.slice(1).every((j) => j.complete)).toBe(true);
+  expect(alt).toEqual(before);
+});
+
 test("one job is one observation with two balanced schedules and independent controls", () => {
   expect(
     new Set(plan.jobs.flatMap((j) => j.studies.map((s) => s.campaign))).size,
