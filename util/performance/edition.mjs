@@ -9,6 +9,7 @@ import {
   captureHarnessIdentity,
   reportGit,
 } from "../owlapi-reference/comparison-report-git.mjs";
+import { preflightCampaignReport } from "./comparison.mjs";
 import { isScheduled } from "./pairing.mjs";
 import { checkText, replayProjection } from "./projection.mjs";
 import { digest, runId, runLimit } from "./records.mjs";
@@ -149,6 +150,8 @@ export function encodeEdition(campaign, parts, proof) {
   inspect(records[0].plan);
   inspect(records[0].cases);
   for (const record of records) inspect(record.run.environment);
+  // The site must be able to report every pair before we stage an edition.
+  preflightCampaignReport(records);
   return frame(campaign, parts, proof);
 }
 

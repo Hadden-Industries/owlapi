@@ -36,7 +36,8 @@ const environment = {
 };
 
 function observations(plan, rows, share, assignment, failedControl) {
-  const bodies = [[], [], []];
+  const positions = plan.packages.map((_, i) => i + 1);
+  const bodies = [0, ...positions].map(() => []);
   for (const row of rows) {
     const outcome = {
       t: "outcome",
@@ -49,7 +50,7 @@ function observations(plan, rows, share, assignment, failedControl) {
       axioms: 600,
       imports: 0,
     };
-    for (const slot of row.control ? [0, 1] : [1, 2])
+    for (const slot of row.control ? [0, 1] : positions)
       bodies[slot].push(outcome);
   }
   let n = 0;
@@ -106,6 +107,7 @@ export async function makeCampaign(
     tip = code,
     shares = 1,
     casesPerShare = 1,
+    packageCount = 2,
     failedControl = false,
     follows = null,
     offset = 0,
@@ -113,7 +115,10 @@ export async function makeCampaign(
 ) {
   const plan = {
     ...loadPlan("scheduled", await benchmarkPolicy(), { code, harness }),
-    packages: ["0.1.0", "0.2.0"].map((version) => ({
+    packages: Array.from(
+      { length: packageCount },
+      (_, i) => "0." + (i + 1) + ".0",
+    ).map((version) => ({
       name: "@hadden-industries/owlapi",
       source: "npm",
       version,
@@ -162,7 +167,9 @@ export async function makeCampaign(
   for (let share = 1; share <= shares; share++) {
     const rows = cases.filter((row) => row.share === share);
     const assignment = rows.map((row) => row.n);
-    const roster = [0, 1, 2].map((slot) => id(3 * share + slot));
+    const roster = Array.from({ length: packageCount + 1 }, (_, slot) =>
+      id((packageCount + 1) * share + slot),
+    );
     const bodies = observations(plan, rows, share, assignment, failedControl);
     for (const [slot, body] of bodies.entries()) {
       const run = {

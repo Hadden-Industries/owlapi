@@ -692,7 +692,7 @@ function checkReportSize(selections) {
 
 /** One report per package pair and contributing share attempt. Retain the
  * first terminal observation, otherwise show the latest incomplete attempt. */
-function selectAttempts(records) {
+export function preflightCampaignReport(records) {
   const states = attempts(records);
   const chosen = new Map();
   for (const state of states) {
@@ -728,15 +728,15 @@ function selectAttempts(records) {
     const state = { ...attempt, shared: attempt.plan.packages.length > 2 };
     selections.push({ state, rows });
   }
+  checkReportSize(selections);
   return selections;
 }
 
 export function compareCampaign(records, { withdrawn } = {}) {
-  return reportPairs(selectAttempts(records), withdrawn);
+  return reportPairs(preflightCampaignReport(records), withdrawn);
 }
 
 function reportPairs(selections, withdrawn, pair) {
-  checkReportSize(selections);
   const reports = [];
   for (const { state, rows } of selections) {
     applyWithdrawals(state, withdrawn);
@@ -782,14 +782,13 @@ export function comparePackages(left, right, { withdrawn } = {}) {
   if (left.records[0].run.campaign === right.records[0].run.campaign) {
     if (left.records !== right.records || left.position === right.position)
       throw Error("Select distinct packages from one verified campaign");
-    return reportPairs(selectAttempts(left.records), withdrawn, [
+    return reportPairs(preflightCampaignReport(left.records), withdrawn, [
       left.position,
       right.position,
     ]);
   }
   function selected({ records, position }) {
-    const attempts = selectAttempts(records);
-    checkReportSize(attempts);
+    const attempts = preflightCampaignReport(records);
     return attempts.flatMap(({ state, rows }) => {
       applyWithdrawals(state, withdrawn);
       return rows.map((row) => ({

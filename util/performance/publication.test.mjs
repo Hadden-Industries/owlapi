@@ -95,6 +95,27 @@ test("publish gathers all shares in roster order once, preserves input bytes and
   expect(readFileSync(paths[0]).equals(originals[0])).toBe(true);
 });
 
+test.each([3, 40])(
+  "publication checks the full site report before staging %i packages",
+  async (packageCount) => {
+    const { publish, readings, request } = await sample({
+      packageCount,
+      casesPerShare: 28,
+    });
+    if (packageCount === 40) {
+      // The 780 pairs alone require 28 cases x 3 metric series per pair.
+      await expect(publish()).rejects.toThrow(
+        /Campaign report exceeds size limit/,
+      );
+      expect(readdirSync(readings)).toEqual([]);
+    } else {
+      await publish();
+      expect(readdirSync(readings)).toEqual([request.campaign]);
+    }
+  },
+  30000,
+);
+
 test.each(["opening", "partial.jsonl"])(
   "an unsealed %s cannot be ignored or recovered by publication",
   async (kind) => {
