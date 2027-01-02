@@ -168,6 +168,16 @@ export async function supportedRelease() {
   );
 }
 
+/** Reuse the registry and release identity checks for the unmodified input
+ * of a hosted sensitivity study. Never install from a caller-selected URL. */
+export async function stableArchive(directory) {
+  const { stable } = await supportedRelease();
+  const npm = createRequire(process.env.npm_execpath);
+  const { bytes } = await registryBytes(npm, directory, PACKAGE_NAME, stable);
+  await checkRegistryDigest(stable, sha256(bytes));
+  return bytes;
+}
+
 /** Reopen a retained, already installed candidate without installing,
  * resolving or running it. Bind both its lock occurrences and actual bytes. */
 export async function retainedCandidateFiles(consumer, candidate, tarball) {

@@ -286,6 +286,7 @@ const commands = performanceModules(
   "publication",
   "pilot-treatment",
   "pilot-protocol",
+  "windows-pilot",
   "qualification/disposition",
   "batch-suite",
   "batch-baseline",

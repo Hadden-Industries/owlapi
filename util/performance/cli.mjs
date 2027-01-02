@@ -62,6 +62,7 @@ const batchOptions = {
 };
 
 const commands = {
+  "windows-pilot": { phase: scalar },
   qualify: {
     archive: scalar,
     output: scalar,
@@ -124,7 +125,7 @@ const commands = {
 function argumentsFor(command, args) {
   if (!Object.hasOwn(commands, command))
     throw Error(
-      "Expected measure, list, recover, schedule, compare, publish, qualify or profile",
+      "Expected measure, list, recover, schedule, compare, publish, qualify, windows-pilot or profile",
     );
   const options = commands[command];
   const { tokens, values, positionals } = parseArgs({
@@ -437,6 +438,10 @@ export async function performanceCommand(
   const prompt = retryPrompt(interactive);
   const parsed = argumentsFor(command, args);
   const { values } = parsed;
+  if (command === "windows-pilot") {
+    const { windowsPilot } = await import("./windows-pilot.mjs");
+    return windowsPilot(values.phase, lockPath);
+  }
   if (command === "qualify") {
     const { qualify } = await import("./qualification/disposition.mjs");
     return qualify(values, { lockPath });
@@ -810,6 +815,7 @@ export async function printPerformanceCommand(
     const result = await execute(args);
     const table = args[0] === "compare" && !args.slice(1).includes("--json");
     if (
+      (args[0] === "windows-pilot" && result.complete === false) ||
       (args[0] === "verify" &&
         result.cases?.some(
           ({ verdict, balanced }) =>
@@ -832,6 +838,13 @@ export async function printPerformanceCommand(
         "\n",
     );
   } catch (error) {
+    if (args[0] === "windows-pilot") {
+      console.error(
+        "Windows pilot refused. Check the reviewed dispatch, pinned inputs and job evidence.",
+      );
+      process.exitCode = 1;
+      return;
+    }
     console.error(error.message);
     if (error.retryFailure)
       console.error("Write retry failed:", error.retryFailure.message);

@@ -300,6 +300,7 @@ const measuredInputs = [
   "util/performance/structural-outcome.mjs",
   "util/performance/subject.mjs",
   "util/performance/verify-inputs.mjs",
+  "util/performance/windows-pilot.mjs",
   "util/performance/worker-environment.mjs",
   "util/performance/worker-guards.mjs",
   "util/performance/worker-readings.mjs",
