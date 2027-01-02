@@ -389,7 +389,7 @@ export function comparisonTable(result) {
   }
   const lines = [
     "Left → right | control",
-    "Share.try  Case  Fixture/profile/mode  Metric  Left  Right  Change  Result",
+    "Share.try  Case  Fixture/profile/mode  Metric  Left  Right  Change  Result  Unit  Advisory",
   ];
   const format = (value) => (value === null ? "-" : value.toPrecision(4));
   const participant = (position, id) =>
@@ -443,6 +443,8 @@ export function comparisonTable(result) {
               ]
             : []),
           ...(row.methods ? [row.methods.join("→")] : []),
+          row.unit,
+          row.limit === null ? row.decision : row.decision + " at " + row.limit,
         ].join("  "),
       );
     }

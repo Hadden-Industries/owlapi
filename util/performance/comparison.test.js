@@ -210,6 +210,59 @@ test("a control checks six series and a swap reverses the estimate, not the work
   expect(reverse.workers).toEqual(cold.workers);
   expect([control, a, b]).toEqual(snapshot);
 });
+test("the advisory uses the frozen limit and the whole interval at every reader", () => {
+  for (const [limit, decision] of [
+    [1.31, "pass"],
+    [1.3, "inconclusive"],
+    [1.2, "fail"],
+  ]) {
+    const records = share();
+    records[0].plan.rules = { releaseLimit: limit };
+    const [control, left, right] = records;
+    const report = compareRuns(left, right, [control]);
+    const [campaign] = compareCampaign(records);
+    expect(report.results).toEqual(campaign.results);
+    expect(campaign.results[0]).toMatchObject({ unit: "ns", limit, decision });
+    expect(campaign.results[2]).toMatchObject({
+      unit: "bytes",
+      decision: "pass",
+    });
+    expect(comparisonTable(report)).toContain(decision + " at " + limit);
+  }
+});
+
+test("withdrawal removes paired credit at either entry without changing the originals", () => {
+  const records = share();
+  records[0].plan.rules = { releaseLimit: 1.2 };
+  const saved = structuredClone(records);
+  for (const file of records) {
+    const withdrawn = new Set([file.run.run]);
+    const [control, a, b] = records;
+    for (const report of [
+      compareRuns(a, b, [control], { withdrawn }),
+      ...compareCampaign(records, { withdrawn }),
+    ]) {
+      for (const row of report.results) {
+        expect(row).toMatchObject({
+          eligibility: "context-only",
+          estimate: null,
+          decision: "not measured",
+        });
+        expect(row.reasons).toContain("withdrawn run " + file.run.run);
+      }
+    }
+  }
+  expect(records).toEqual(saved);
+  expect(compareCampaign(records)[0].results[0].decision).toBe("fail");
+  for (const input of [{ rounds: 4 }, { rounds: 6 }]) {
+    const partial = share(input);
+    partial[0].plan.rules = { releaseLimit: 1.2 };
+    if (input.rounds === 6) for (const w of partial[0].workers) w.load[0] *= 2;
+    expect(compareCampaign(partial)[0].results[0].decision).toBe(
+      "not measured",
+    );
+  }
+});
 test.each([
   ["19700101T000000Z", 0],
   ["20000229T235959Z", 951868799000],

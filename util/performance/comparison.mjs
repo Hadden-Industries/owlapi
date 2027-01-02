@@ -270,7 +270,31 @@ export function describeIndependent(leftValues, rightValues) {
     estimate: null,
   };
 }
+// A release-facing assessment belongs to the validated pair. Never infer
+// a decision from a point estimate, rounded display value or separate runs.
 function decide(a, b, row, other, metric, state, control) {
+  const result = compareSeries(a, b, row, other, metric, state, control);
+  const unit = metric === "peak" ? "bytes" : "ns";
+  const limit = state?.plan.rules?.releaseLimit ?? null;
+  const interval = result.estimate?.interval95;
+  let decision = "not measured";
+  if (
+    interval &&
+    limit > 0 &&
+    control?.status === "pass" &&
+    !state.plan.methods
+  ) {
+    decision =
+      interval.upper < limit
+        ? "pass"
+        : interval.lower > limit
+          ? "fail"
+          : "inconclusive";
+  }
+  return { ...result, unit, limit, decision };
+}
+
+function compareSeries(a, b, row, other, metric, state, control) {
   const x = precheck(a, row.n),
     y = precheck(b, other.n);
   const leftRows = a?.workers.filter((w) => w.case === row.n) ?? [];
@@ -520,9 +544,17 @@ function separate(a, b) {
     results,
   };
 }
+// Even an intact treatment depends on the control and the other original
+// participants. Keep the samples visible but never reuse a withdrawn group.
+function applyWithdrawals(state, withdrawn) {
+  if (!withdrawn?.size) return;
+  for (const id of state.run.roster ?? [])
+    if (withdrawn.has(id)) state.issues.push("withdrawn run " + id);
+}
+
 /** Compare two checked reader outputs. Only the matching attempt can
  * establish pairing. Run names and dates alone never establish an order. */
-export function compareRuns(left, right, companions = []) {
+export function compareRuns(left, right, companions = [], { withdrawn } = {}) {
   if ([left, right].some(({ plan }) => plan.protocol === "preserve-load/1"))
     throw Error("Preserve requires authenticated campaign replay");
   if (!isCurrentLoad(left.plan) || !isCurrentLoad(right.plan))
@@ -541,6 +573,7 @@ export function compareRuns(left, right, companions = []) {
   if (!sameDispatch(left.run, right.run)) return separate(left, right);
   // The left operand opens the first group.
   const state = replay(groups[0]);
+  applyWithdrawals(state, withdrawn);
   const rows = state.rows.filter((row) => !row.control);
   checkReportSize([{ state, rows, pair: [position(left), position(right)] }]);
   return pairedReport(
@@ -653,7 +686,7 @@ function checkReportSize(selections) {
 
 /** One report per package pair and contributing share attempt. Retain the
  * first terminal observation, otherwise show the latest incomplete attempt. */
-export function compareCampaign(records) {
+export function compareCampaign(records, { withdrawn } = {}) {
   const states = attempts(records);
   const chosen = new Map();
   for (const state of states) {
@@ -692,6 +725,7 @@ export function compareCampaign(records) {
   checkReportSize(selections);
   const reports = [];
   for (const { state, rows } of selections) {
+    applyWithdrawals(state, withdrawn);
     // Keep the array of pair verdicts. For larger rosters the first pair
     // owns this attempt's transcript, including losses outside either arm.
     const evidenceIndex = reports.length;
