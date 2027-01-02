@@ -6416,6 +6416,13 @@ function validateWindowsPilot(workflow, violations) {
     with: { name, path, "retention-days": 7 },
   });
   const command = "npm run performance -- windows-pilot --phase";
+  function studyUpload(number, id) {
+    const pending = `${root}/study-${number}/result.json`;
+    const final = `${root}/settled-${number}/result.json`;
+    const step = retain(result + "${{ matrix.slot }}-" + number, pending, id);
+    step.with.path = `\${{ hashFiles('${final}') && '${final}' || '${pending}' }}`;
+    return step;
+  }
   add(
     violations,
     isDeepStrictEqual(workflow, {
@@ -6477,11 +6484,7 @@ function validateWindowsPilot(workflow, violations) {
             },
             {
               id: "checkpoint",
-              ...retain(
-                result + "${{ matrix.slot }}-1",
-                `${root}/study-1/result.json`,
-                "measurement",
-              ),
+              ...studyUpload(1, "measurement"),
             },
             {
               id: "measurement2",
@@ -6489,11 +6492,7 @@ function validateWindowsPilot(workflow, violations) {
               env: { PILOT_STUDY: "2" },
               run: `${command} measure`,
             },
-            retain(
-              result + "${{ matrix.slot }}-2",
-              `${root}/study-2/result.json`,
-              "measurement2",
-            ),
+            studyUpload(2, "measurement2"),
           ],
         },
         collect: {

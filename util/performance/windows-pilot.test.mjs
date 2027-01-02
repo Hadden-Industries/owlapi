@@ -9,6 +9,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { REPOSITORY, REPOSITORY_ID } from "../../scripts/release-identity.mjs";
 import { WINDOWS } from "../../scripts/windows-runner.mjs";
@@ -185,6 +186,89 @@ const processor = {
   coreClasses: [{ efficiencyClass: 0, mask: "0xf" }],
 };
 
+test("an exit during cleanup leaves the already drained files on disk without credit", async () => {
+  const { plan, pin } = await frozen();
+  const root = await transfer(plan),
+    scratch = await fresh();
+  // Isolate a process loss after the synchronous checkpoint callback.
+  // No live schedule, acquisition or measurement runs in the child.
+  const program = `
+    import {pilotJob} from "${new URL("./windows-pilot.mjs", import.meta.url)}";
+    import {makeCampaign} from "${new URL("../../test/performance-campaign.mjs", import.meta.url)}";
+    import {readFile} from "node:fs/promises";
+    const {basis,selection,host,processor,run,pin,root,scratch,archive,code,harness}=JSON.parse(await readFile(process.argv[1]));
+    await pilotJob({run,phase:"measure",pin,slot:1,number:1},basis,root,{
+      scratch,host,derivation:async()=>({path:"diagnostic.tgz",archive}),
+      schedule:async({values},directory,checkpoint)=>{
+        const frozenStudy=JSON.parse(await readFile(values.plan));
+        const {records}=await makeCampaign(directory,{pilot:true,code,harness,release:selection.self,frozenStudy});
+        checkpoint({processor,roster:records[0].run.roster});
+        process.exit(85);
+      }
+    });
+  `;
+  const config = join(scratch, "fixture.json");
+  await writeFile(
+    config,
+    JSON.stringify({
+      basis,
+      selection,
+      host,
+      processor,
+      run,
+      pin,
+      root,
+      scratch,
+      archive,
+      code,
+      harness,
+    }),
+  );
+  const child = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", program, config],
+    { windowsHide: true, encoding: "utf8", timeout: 20000 },
+  );
+  expect({ exit: child.status, stderr: child.stderr }).toEqual({
+    exit: 85,
+    stderr: "",
+  });
+  const path = join(root, "study-1/result.json");
+  const bytes = await readFile(path),
+    receipt = JSON.parse(bytes);
+  expect(receipt.outcome.failure).toBe("dispatch");
+  expect(receipt.outcome.files).toHaveLength(3);
+  expect(await readdir(root)).not.toContain("settled-1");
+  for (const file of receipt.outcome.files) {
+    const data = Buffer.from(file.data, "base64"),
+      rows = data
+        .toString()
+        .trimEnd()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+    const run = rows.find((row) => row.t === "run");
+    const original = await readFile(
+      join(scratch, run.campaign, run.run + ".jsonl"),
+    );
+    expect(data.equals(original)).toBe(true);
+  }
+  const received = join(root, "received", "windows-result-" + run + "-1-1");
+  await mkdir(received, { recursive: true });
+  await writeFile(join(received, "result.json"), bytes);
+  expect(
+    (await pilotJob({ run, pin, phase: "collect" }, basis, root, {})).complete,
+  ).toBe(false);
+  const summary = JSON.parse(
+    await readFile(join(root, "summary/summary.json")),
+  );
+  expect(summary.jobs[0].results[0]).toMatchObject({
+    complete: false,
+    retained: 3,
+    failure: "dispatch",
+  });
+  expect(summary.jobs[0].results[0].cases).toBeUndefined();
+}, 30000);
+
 test("a lost job, a sanitized failure and two opposite order jobs survive collection", async () => {
   const { plan, pin } = await frozen();
   const output = await transfer(plan);
@@ -230,7 +314,17 @@ test("a lost job, a sanitized failure and two opposite order jobs survive collec
         },
       );
       expect(status.complete).toBe(slot !== 3);
-      const raw = await readFile(join(root, "study-" + number, "result.json"));
+      const provisional = await readFile(
+        join(root, "study-" + number, "result.json"),
+      );
+      const raw = status.complete
+        ? await readFile(join(root, "settled-" + number, "result.json"))
+        : provisional;
+      if (status.complete) {
+        const early = JSON.parse(provisional).outcome;
+        expect(early.failure).toBe("dispatch");
+        expect(early.files).toEqual(JSON.parse(raw).outcome.files);
+      }
       expect(raw.toString()).not.toContain("do not disclose");
       const folder = join(
         output,
@@ -359,7 +453,7 @@ test("loss of a second process leaves its first checkpoint independently readabl
     },
   };
   expect((await pilotJob(context, basis, root, config)).complete).toBe(true);
-  const first = join(root, "study-1/result.json");
+  const first = join(root, "settled-1/result.json");
   const saved = await readFile(first);
   const received = join(root, "received", "windows-result-" + run + "-1-1");
   await mkdir(received, { recursive: true });

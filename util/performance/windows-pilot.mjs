@@ -106,9 +106,9 @@ function output(root, name, value, limit) {
       name:
         name === "plan"
           ? "pilot.json"
-          : name.startsWith("study-")
-            ? "result.json"
-            : "summary.json",
+          : name === "summary"
+            ? "summary.json"
+            : "result.json",
       bytes: data,
     },
   ]);
@@ -254,13 +254,22 @@ async function measure(
   assert(number === 1 || number === 2, "Missing study number");
   checkPilotHost(host);
   if (number === 2) {
-    const first = readDocument(join(root, "study-1/result.json"), receiptLimit);
+    const first = readDocument(
+      join(root, "settled-1/result.json"),
+      receiptLimit,
+    );
     const previous = readCheckpoint(first, plan, pin, slot, 1);
     assert(previous.complete, "First study was not completed");
     checkSameRunner(first.host, host);
   }
   const study = plan.jobs[slot - 1].studies[number - 1];
   const { contrast, campaign } = study;
+  const checkpoint = (prefix, outcome) => {
+    const receipt = { protocol, run, slot, number, pin, host, outcome };
+    const { complete } = readCheckpoint(receipt, plan, pin, slot, number);
+    output(root, prefix + number, receipt, receiptLimit);
+    return complete;
+  };
   let committed,
     failure = "preparation";
   try {
@@ -287,7 +296,12 @@ async function measure(
       },
       directory,
       (proof) => {
-        committed = committedStudy(study, directory, host, proof);
+        const observed = committedStudy(study, directory, host, proof);
+        if (!observed) return;
+        // Flush and atomically expose the failure-only receipt while the
+        // schedule still holds its host lock, before any scratch cleanup.
+        checkpoint("study-", { campaign, ...observed, failure: "dispatch" });
+        committed = observed;
       },
     );
     failure = "readback";
@@ -308,10 +322,13 @@ async function measure(
     // Only closed failure categories and already authenticated originals
     // survive. An uncertain writer never supplies a drained callback.
   }
-  const outcome = { campaign, ...committed, ...(failure && { failure }) };
-  const receipt = { protocol, run, slot, number, pin, host, outcome };
-  const { complete } = readCheckpoint(receipt, plan, pin, slot, number);
-  output(root, "study-" + number, receipt, receiptLimit);
+  if (failure) {
+    if (!committed) checkpoint("study-", { campaign, failure });
+    return { protocol, slot, number, complete: false };
+  }
+  // Never overwrite the drained checkpoint. A separate path becomes
+  // visible to the upload only when the entire schedule has settled.
+  const complete = checkpoint("settled-", { campaign, ...committed });
   return { protocol, slot, number, complete };
 }
 

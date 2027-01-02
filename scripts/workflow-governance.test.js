@@ -78,6 +78,14 @@ describe("repository workflow governance", () => {
     [["jobs", "measure", "steps", 6, "run"], "npm run performance -- list"],
     [["jobs", "measure", "steps", 7, "if"], "success()"],
     [["jobs", "measure", "steps", 7, "with", "path"], ".release/raw"],
+    [
+      ["jobs", "measure", "steps", 7, "with", "path"],
+      ".release/windows-pilot/settled-1/result.json",
+    ],
+    [
+      ["jobs", "measure", "steps", 9, "with", "path"],
+      ".release/windows-pilot/study-2/result.json",
+    ],
     [["jobs", "measure", "steps", 7, "with", "retention-days"], 90],
     [["jobs", "measure", "steps", 6, "env", "PILOT_STUDY"], "2"],
     [["jobs", "measure", "steps", 7, "with", "compression-level"], "0"],

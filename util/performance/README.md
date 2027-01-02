@@ -376,6 +376,10 @@ Inspect peak working set as context, the six control series, log spread, worker 
 Use the per-job record to distinguish an absent slot from a refused or interrupted comparison.
 The second comparison is held if the first is incomplete.
 If a drained study fails during a final rename or cleanup, keep the verified, committed files in its failure checkpoint without awarding paired credit.
+The controller handoff writes this checkpoint to disk before schedule cleanup.
+Only after successful settlement can the upload choose the separate final receipt.
+If the power or affinity observations differ between two valid studies, keep both uploads and mark that slot incomplete.
+The remaining jobs still contribute independently.
 An uncertain controller cannot supply a checkpoint of readings.
 Never infer a missing participant or automatically recover a partial file.
 An invalid transfer cannot contribute a result.
