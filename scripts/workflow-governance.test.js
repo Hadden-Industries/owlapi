@@ -46,6 +46,56 @@ const mutateWorkflow = (fileName, mutate) => {
 
 describe("repository workflow governance", () => {
   test.each([
+    [["on", "push"], null],
+    [["on", "workflow_dispatch", "inputs", "revision", "required"], false],
+    [["on", "workflow_dispatch", "inputs", "archive"], { type: "string" }],
+    [["permissions", "id-token"], "write"],
+    [["concurrency", "group"], "${{ github.run_id }}"],
+    [["concurrency", "cancel-in-progress"], true],
+    [["env", "PILOT_REVISION"], "${{ github.sha }}"],
+    [["jobs", "prepare", "if"], "inputs.revision == github.sha"],
+    [["jobs", "prepare", "steps", 0, "run"], "echo trusted"],
+    [["jobs", "prepare", "steps", 1, "with", "ref"], "main"],
+    [["jobs", "prepare", "steps", 1, "with", "persist-credentials"], true],
+    [["jobs", "prepare", "steps", 3, "run"], "npm ci"],
+    [["jobs", "prepare", "steps", 5, "run"], "echo pin"],
+    [["jobs", "prepare", "steps", 6, "with", "path"], ".release/windows-pilot"],
+    [["jobs", "measure", "if"], "success()"],
+    [["jobs", "measure", "runs-on"], "self-hosted"],
+    [["jobs", "measure", "permissions", "contents"], "write"],
+    [
+      ["jobs", "measure", "strategy", "matrix", "slot"],
+      [1, 2, 3],
+    ],
+    [["jobs", "measure", "strategy", "max-parallel"], 5],
+    [["jobs", "measure", "strategy", "fail-fast"], true],
+    [["jobs", "measure", "env", "PILOT_SLOT"], "1"],
+    [["jobs", "measure", "env", "PILOT_PLAN_SHA256"], ""],
+    [["jobs", "measure", "steps", 0, "env", "PILOT_HOST"], "github-hosted"],
+    [["jobs", "measure", "steps", 1, "uses"], "actions/checkout@v7"],
+    [["jobs", "measure", "steps", 4, "with", "name"], "other-plan"],
+    [["jobs", "measure", "steps", 5, "run"], "echo Windows"],
+    [["jobs", "measure", "steps", 6, "run"], "npm run performance -- list"],
+    [["jobs", "measure", "steps", 7, "if"], "success()"],
+    [["jobs", "measure", "steps", 7, "with", "path"], ".release/raw"],
+    [["jobs", "measure", "steps", 7, "with", "retention-days"], 90],
+    [["jobs", "collect", "if"], "always()"],
+    [["jobs", "collect", "needs"], ["prepare"]],
+    [["jobs", "collect", "env", "PILOT_PLAN_SHA256"], ""],
+    [["jobs", "collect", "steps", 5, "with", "pattern"], "*"],
+    [["jobs", "collect", "steps", 6, "if"], "success()"],
+    [["jobs", "collect", "steps", 7, "with", "path"], ".release/raw"],
+    [["jobs", "collect", "steps", 8], { run: "echo extra" }],
+  ])("rejects Windows pilot drift at %j", (path, value) => {
+    const violations = mutateWorkflow("performance-windows-pilot.yml", (doc) =>
+      doc.setIn(path, value),
+    );
+    expect(violations).toContain(
+      "performance-windows-pilot.yml: preserve the manual read-only Windows pilot",
+    );
+  });
+
+  test.each([
     [["on", "push", "branches", 0], "topic"],
     [["on", "workflow_dispatch"], null],
     [["jobs", "build", "permissions", "contents"], "write"],

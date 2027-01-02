@@ -864,6 +864,7 @@
       "role": "delegate",
       "paths": [
         "package.json",
+        ".github/workflows/performance-windows-pilot.yml",
         "util/performance.mjs",
         "docs/development/npm-scripts.md",
         "docs/performance/performance-report-maintenance.md",

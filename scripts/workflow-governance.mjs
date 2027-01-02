@@ -87,6 +87,7 @@ const candidateRetentionWorkflow = "candidate-retention.yml";
 const performanceSiteWorkflow = "performance-site.yml";
 const contentsRead = { contents: "read" };
 const performanceLinuxWorkflow = "qualify-performance-linux.yml";
+const windowsPilotWorkflow = "performance-windows-pilot.yml";
 const jsonSourceWorkflow = "qualify-source-json.yml";
 const portableSourceWorkflow = "qualify-source-portable.yml";
 const browserWorkflow = "qualify-browser.yml";
@@ -122,6 +123,7 @@ const EXPECTED_WORKFLOWS = [
   "installed-diagnostic.yml",
   "installed-qualification.yml",
   performanceSiteWorkflow,
+  windowsPilotWorkflow,
   "maintenance.yml",
   browserWorkflow,
   "qualify-package.yml",
@@ -6075,13 +6077,16 @@ const validateArtifactTransportControls = (
             Object.values(standalonePortabilityRuntimes).filter(
               (runtime) => runtime.platform.os === "darwin",
             ).length) +
-        9,
+        9 +
+        3, // Windows pilot plan, per-slot result and cohort summary.
     "Artifact transport must cover the complete producer recovery inventory, including support verification, browser proofs, public observations, material decisions, and the signed advisory decision",
   );
   add(
     violations,
-    operations.filter((step) => step.uses === COLLECT_ARTIFACTS).length === 10,
-    "Artifact transport must cover the complete ten-collector inventory",
+    // Both downstream jobs collect the plan. The last job also collects results.
+    operations.filter((step) => step.uses === COLLECT_ARTIFACTS).length ===
+      10 + 3,
+    "Artifact transport must cover all collectors including the three Windows pilot selections",
   );
 };
 const isDisabled = (condition) =>
@@ -6355,6 +6360,152 @@ function validatePerformanceLinux(workflow, violations) {
       },
     }),
     `${performanceLinuxWorkflow}: preserve the dedicated read-only Linux qualification`,
+  );
+}
+
+// Close the complete job and step shapes, including failure paths. A new
+// dispatch option, environment override or second upload changes disclosure.
+function validateWindowsPilot(workflow, violations) {
+  const guard = `github.repository == '${REPOSITORY}' && github.run_attempt == '1' && inputs.revision == github.sha`;
+  const job = (minutes) => ({
+    if: guard,
+    "runs-on": WINDOWS.label,
+    "timeout-minutes": minutes,
+    permissions: contentsRead,
+    defaults: { run: { shell: "pwsh" } },
+  });
+  const setup = [
+    {
+      name: "Require the exact hosted dispatch",
+      env: { PILOT_HOST: "${{ runner.environment }}" },
+      run: [
+        "if ($env:PILOT_HOST -cne 'github-hosted') { throw 'Expected a GitHub-hosted runner' }",
+        "if ($env:PILOT_REVISION -cnotmatch '\\A[0-9a-f]{40}\\z' -or $env:PILOT_REVISION -cne $env:GITHUB_SHA) { throw 'Expected the full dispatch SHA' }",
+        "",
+      ].join("\n"),
+    },
+    {
+      uses: actionReference("actions/checkout"),
+      with: {
+        ref: "${{ github.sha }}",
+        "fetch-depth": 0,
+        "persist-credentials": false,
+      },
+    },
+    { uses: SHARED_SETUP },
+    {
+      run: "npm ci --ignore-scripts --no-audit --no-fund",
+      "timeout-minutes": 20,
+    },
+  ];
+  const root = ".release/windows-pilot";
+  const plan = "windows-plan-${{ github.run_id }}";
+  const result = "windows-result-${{ github.run_id }}-";
+  const pin = { PILOT_PLAN_SHA256: "${{ needs.prepare.outputs.pin }}" };
+  const download = {
+    uses: COLLECT_ARTIFACTS,
+    with: { name: plan, path: `${root}/plan` },
+  };
+  const attempted = (id) =>
+    `!cancelled() && (steps.${id}.outcome == 'success' || steps.${id}.outcome == 'failure')`;
+  const retain = (name, path, id) => ({
+    uses: RETAIN_ARTIFACT,
+    ...(id && {
+      if: `\${{ ${attempted(id)} && hashFiles('${path}') != '' }}`,
+    }),
+    with: { name, path, "retention-days": 7 },
+  });
+  const command = "npm run performance -- windows-pilot --phase";
+  add(
+    violations,
+    isDeepStrictEqual(workflow, {
+      name: "Windows performance pilot",
+      on: {
+        workflow_dispatch: {
+          inputs: {
+            revision: {
+              description: "Full commit SHA of the reviewed dispatch",
+              type: "string",
+              required: true,
+            },
+          },
+        },
+      },
+      permissions: {},
+      concurrency: {
+        group: "performance-windows-pilot",
+        "cancel-in-progress": false,
+      },
+      env: { PILOT_REVISION: "${{ inputs.revision }}" },
+      jobs: {
+        prepare: {
+          ...job(45),
+          outputs: { pin: "${{ steps.plan.outputs.pin }}" },
+          steps: [
+            ...setup,
+            { run: `${command} prepare` },
+            {
+              id: "plan",
+              run: [
+                `$pin = (Get-FileHash -LiteralPath '${root}/plan/pilot.json' -Algorithm SHA256).Hash.ToLowerInvariant()`,
+                '"pin=$pin" >> $env:GITHUB_OUTPUT',
+                "",
+              ].join("\n"),
+            },
+            retain(plan, `${root}/plan/pilot.json`),
+          ],
+        },
+        measure: {
+          ...job(180),
+          needs: "prepare",
+          strategy: {
+            "fail-fast": false,
+            "max-parallel": 4,
+            matrix: { slot: [1, 2, 3, 4] },
+          },
+          env: { ...pin, PILOT_SLOT: "${{ matrix.slot }}" },
+          steps: [
+            ...setup,
+            download,
+            {
+              run: `npm run record:runner -- --expected-os Windows --expected-arch X64 --label ${WINDOWS.label} --shell pwsh --output "$env:RUNNER_TEMP/runner.json"`,
+            },
+            { id: "measurement", run: `${command} measure` },
+            retain(
+              result + "${{ matrix.slot }}",
+              `${root}/result/result.json`,
+              "measurement",
+            ),
+          ],
+        },
+        collect: {
+          ...job(45),
+          needs: ["prepare", "measure"],
+          if: `\${{ !cancelled() && needs.prepare.result == 'success' && ${guard} }}`,
+          env: pin,
+          steps: [
+            ...setup,
+            download,
+            {
+              id: "results",
+              uses: COLLECT_ARTIFACTS,
+              with: { pattern: result + "*", path: `${root}/received` },
+            },
+            {
+              id: "summary",
+              if: `\${{ ${attempted("results")} }}`,
+              run: `${command} collect`,
+            },
+            retain(
+              "windows-summary-${{ github.run_id }}",
+              `${root}/summary/summary.json`,
+              "summary",
+            ),
+          ],
+        },
+      },
+    }),
+    `${windowsPilotWorkflow}: preserve the manual read-only Windows pilot`,
   );
 }
 
@@ -6667,6 +6818,7 @@ export const auditRepositoryControls = ({
   validateScannerDiagnostic(workflows[scannerDiagnosticWorkflow], violations);
   validatePerformanceSite(workflows[performanceSiteWorkflow], violations);
   validatePerformanceLinux(workflows[performanceLinuxWorkflow], violations);
+  validateWindowsPilot(workflows[windowsPilotWorkflow], violations);
   validateQualityTooling(workflows, violations);
   const ci = workflows["ci.yml"] ?? {};
   add(violations, ci.name === "CI", "ci.yml: wrong workflow name");

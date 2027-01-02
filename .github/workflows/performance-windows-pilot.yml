@@ -1,0 +1,149 @@
+name: Windows performance pilot
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full commit SHA of the reviewed dispatch
+        type: string
+        required: true
+
+permissions: {}
+concurrency:
+  group: performance-windows-pilot
+  cancel-in-progress: false
+
+env:
+  PILOT_REVISION: ${{ inputs.revision }}
+
+jobs:
+  prepare:
+    if: github.repository == 'Hadden-Industries/owlapi' && github.run_attempt == '1' && inputs.revision == github.sha
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    outputs:
+      pin: ${{ steps.plan.outputs.pin }}
+    steps:
+      - name: Require the exact hosted dispatch
+        env:
+          PILOT_HOST: ${{ runner.environment }}
+        run: |
+          if ($env:PILOT_HOST -cne 'github-hosted') { throw 'Expected a GitHub-hosted runner' }
+          if ($env:PILOT_REVISION -cnotmatch '\A[0-9a-f]{40}\z' -or $env:PILOT_REVISION -cne $env:GITHUB_SHA) { throw 'Expected the full dispatch SHA' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-producer
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        timeout-minutes: 20
+      - run: npm run performance -- windows-pilot --phase prepare
+      - id: plan
+        run: |
+          $pin = (Get-FileHash -LiteralPath '.release/windows-pilot/plan/pilot.json' -Algorithm SHA256).Hash.ToLowerInvariant()
+          "pin=$pin" >> $env:GITHUB_OUTPUT
+      - uses: ./.github/actions/retain-artifact
+        with:
+          name: windows-plan-${{ github.run_id }}
+          path: .release/windows-pilot/plan/pilot.json
+          retention-days: 7
+
+  measure:
+    needs: prepare
+    if: github.repository == 'Hadden-Industries/owlapi' && github.run_attempt == '1' && inputs.revision == github.sha
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        slot: [1, 2, 3, 4]
+    env:
+      PILOT_PLAN_SHA256: ${{ needs.prepare.outputs.pin }}
+      PILOT_SLOT: ${{ matrix.slot }}
+    steps:
+      - name: Require the exact hosted dispatch
+        env:
+          PILOT_HOST: ${{ runner.environment }}
+        run: |
+          if ($env:PILOT_HOST -cne 'github-hosted') { throw 'Expected a GitHub-hosted runner' }
+          if ($env:PILOT_REVISION -cnotmatch '\A[0-9a-f]{40}\z' -or $env:PILOT_REVISION -cne $env:GITHUB_SHA) { throw 'Expected the full dispatch SHA' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-producer
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        timeout-minutes: 20
+      - uses: ./.github/actions/collect-artifacts
+        with:
+          name: windows-plan-${{ github.run_id }}
+          path: .release/windows-pilot/plan
+      - run: npm run record:runner -- --expected-os Windows --expected-arch X64 --label windows-2025-vs2026 --shell pwsh --output "$env:RUNNER_TEMP/runner.json"
+      - id: measurement
+        run: npm run performance -- windows-pilot --phase measure
+      - uses: ./.github/actions/retain-artifact
+        if: ${{ !cancelled() && (steps.measurement.outcome == 'success' || steps.measurement.outcome == 'failure') && hashFiles('.release/windows-pilot/result/result.json') != '' }}
+        with:
+          name: windows-result-${{ github.run_id }}-${{ matrix.slot }}
+          path: .release/windows-pilot/result/result.json
+          retention-days: 7
+
+  collect:
+    needs: [prepare, measure]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && github.repository == 'Hadden-Industries/owlapi' && github.run_attempt == '1' && inputs.revision == github.sha }}
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PILOT_PLAN_SHA256: ${{ needs.prepare.outputs.pin }}
+    steps:
+      - name: Require the exact hosted dispatch
+        env:
+          PILOT_HOST: ${{ runner.environment }}
+        run: |
+          if ($env:PILOT_HOST -cne 'github-hosted') { throw 'Expected a GitHub-hosted runner' }
+          if ($env:PILOT_REVISION -cnotmatch '\A[0-9a-f]{40}\z' -or $env:PILOT_REVISION -cne $env:GITHUB_SHA) { throw 'Expected the full dispatch SHA' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-producer
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        timeout-minutes: 20
+      - uses: ./.github/actions/collect-artifacts
+        with:
+          name: windows-plan-${{ github.run_id }}
+          path: .release/windows-pilot/plan
+      - id: results
+        uses: ./.github/actions/collect-artifacts
+        with:
+          pattern: windows-result-${{ github.run_id }}-*
+          path: .release/windows-pilot/received
+      # An empty selection fails transport. Still account for every missing slot.
+      - id: summary
+        if: ${{ !cancelled() && (steps.results.outcome == 'success' || steps.results.outcome == 'failure') }}
+        run: npm run performance -- windows-pilot --phase collect
+      - uses: ./.github/actions/retain-artifact
+        if: ${{ !cancelled() && (steps.summary.outcome == 'success' || steps.summary.outcome == 'failure') && hashFiles('.release/windows-pilot/summary/summary.json') != '' }}
+        with:
+          name: windows-summary-${{ github.run_id }}
+          path: .release/windows-pilot/summary/summary.json
+          retention-days: 7
