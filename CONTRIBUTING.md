@@ -45,6 +45,7 @@ A later policy or CLA does not apply retroactively without the actual rights hol
 
 Development dependencies use stable `>=` minimums; `package-lock.json` records the exact dependency graph.
 Use `npm ci` to reproduce it and deliberately refresh the root lock only when upgrading tools.
+
 <!-- runtime-policy:start -->
 
 **Consumer support policy:**
@@ -131,7 +132,7 @@ Generated API views, upstream fixtures, and historical evidence retain their own
 
 Use the Node and npm development versions declared in [the package manifest](package.json).
 Install the locked tools with `npm ci --ignore-scripts`.
-Markdown Quality 4.0.0 includes the Snapper WebAssembly formatter in its core package.
+The lockfile selects Markdown Quality 5.0.0, which uses JavaScript and Node.js built-ins without runtime npm dependencies.
 Canonical checks use the installed dependencies.
 JavaScript development, linting, formatting and unit tests use the npm installation.
 Older checkouts can remove the root `.development-tools/` and the Ruff-only `.venv/`.
@@ -185,9 +186,9 @@ Use `check:markdown` for full read-only Markdown checking, including formatting 
 Use `lint:js` to check JavaScript and `format:source:check` to check source formatting.
 
 For selected Markdown files, use `npm run check:markdown -- -- "docs/guide.md"` or `npm run check:markdown -- --files-json "[\"docs/guide.md\"]"`; the canonical CLI requires a literal `--` boundary or JSON selection.
-`npm run format:markdown -- -- "docs/guide.md"` explicitly writes repairs; preview with `npm exec -- markdown-quality format --dry-run --root . -- docs/guide.md`.
+`npm exec -- markdown-quality format --write -- "docs/guide.md"` explicitly writes repairs; preview with `npm exec -- markdown-quality format --dry-run --root . -- docs/guide.md`.
 Do not append `--dry-run` to the write wrapper: physical repairs require exactly one of `--write` or `--dry-run`.
-For machine-readable output, use `npm run --silent check:markdown -- --json -- README.md`; diagnostics for people use stderr.
+For machine-readable output, use `npm run --silent check:markdown -- --ndjson -- README.md`; diagnostics for people use stderr.
 From another directory, use `npm --prefix <absolute-repository-root> run check:markdown`; each root script declares `--root .`.
 `inspect:markdown` reports selection and `inspect:markdown:profile` reports effective limits; complete `check:markdown` establishes the repository check verdict.
 `lint:files` remains available for existing JavaScript callers.
@@ -221,11 +222,11 @@ The policy uses schema version 4.
 The package's contract cohort binds source contracts, event schemas and the native protocol together.
 The former JSON aggregate checking APIs and Base64 document request envelopes are retired.
 
-Markdown tooling uses the root registry package and its bundled Snapper WebAssembly formatter.
+Markdown tooling uses the JavaScript formatter in the root registry package.
 Historical archive evidence and its original author values retain their provenance ownership; the current development inventory is generated from the installed root graph.
 
 Consumer runtime qualification remains separate from repository development tooling; run repository quality commands under the declared development runtime.
-The shared Markdown selector includes `.github/` and eligible untracked files, honours repository ignore rules, and rejects symlink and outside paths.
+The shared Markdown selector includes `.github/` and eligible untracked files, uses the Markdown policy independently of Git ignore rules, and rejects symlink and outside paths.
 
 Trailing whitespace is trimmed in every authored file, including Markdown.
 Write a hard line break with a backslash at the end of the source line.
@@ -235,7 +236,7 @@ Do not add a Markdown trimming exception.
 [Dependency version ownership](docs/development/dependency-versions.md) names the one file that declares each version and the command that projects it into the other files.
 For tool updates, review the package manifest, `util/scancode-runtime/pyproject.toml`, `.python-version`, and the [uv version and archive digests](docs/release/development-tools.json).
 For scanner updates, run `node scripts/sync-python-target.mjs --write`, regenerate the scanner lock with `uv lock --project util/scancode-runtime`, then qualify it on Windows and Linux.
-The shared package owns Markdown formatter compatibility; verify the consumer CLI and SDK behavior when updating its core and native packages.
+The shared package owns Markdown formatter compatibility; verify the consumer CLI and SDK behavior when updating Markdown Quality.
 Existing CI and release source lanes run complete authored Markdown checks from the root development graph alongside their required status checks.
 The archive-specific manual trusted Markdown dispatch is retired because no downstream receipt consumer remains.
 `npm run inspect:markdown:profile` reports the effective ordinary resource policy; it does not produce a hosted immutable qualification receipt.

@@ -22,6 +22,7 @@
     "util/owlapi-reference/fixtures/**",
     "docs/Deep Review of Phase 19 and Phase 20 of the owlapi Implementation Plan [[]2026-08-24T1130[]].md",
     "docs/Deep Review of Phase 19 and Phase 20 of the owlapi Implementation Plan [[]2026-08-25T0020[]].md",
+    "docs/designs/java-rdf-traversal/review-antigravity.md",
     "docs/reviews/Targeted Rights Review for the Pinned Java CI Reference.md",
     "reports/**",
     "research_notes/**"

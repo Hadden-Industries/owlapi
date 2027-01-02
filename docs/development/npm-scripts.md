@@ -71,7 +71,7 @@ If the tracked bytes match neither the starting map nor the staged generated map
 | Check all authored Markdown           | `npm run check:markdown`                                                   |
 | Check one Markdown file               | `npm run check:markdown -- -- README.md`                                   |
 | Preview Markdown formatting           | `npm exec -- markdown-quality format --dry-run --root . -- README.md`      |
-| Apply Markdown formatting             | `npm run format:markdown -- -- README.md`                                  |
+| Apply Markdown formatting             | `npm exec -- markdown-quality format --write -- README.md`                 |
 | Check the complete JSON corpus        | `npm run check:json`                                                       |
 | Read JSON check events as NDJSON      | `npm run --silent inspect:json`                                            |
 | Preview JSON formatting               | `node scripts/run-json-quality.mjs format --dry-run -- package.json`       |
@@ -88,15 +88,12 @@ Use normalization when you intend to convert strings to Unicode NFC.
 The normalizer rejects key collisions.
 
 The root lockfile selects the exact Markdown Quality and JSON Quality releases within their development ranges.
-The Markdown Quality development minimum is `>=4.0.1`.
+The Markdown Quality development minimum is `>=5.0.0`.
 The JSON Quality development minimum is `>=2.0.0`.
-The lockfile records the npm resolutions for ESLint, ESLint Markdown, and their transitive dependencies.
 `package-lock.json` pins the SHA-512 integrity of the published JSON Quality core package tarball (which bundles both Linux and Windows x64 native trees).
 The matching [JSON Quality release](https://github.com/Hadden-Industries/json-quality/releases) records their SHA-256 digests.
 OwlAPI records registry signatures, provenance and archive contents in its [npm package evidence](../provenance/npm-package-evidence.json).
-`npm ci --ignore-scripts` installs Markdown Quality with its bundled Snapper WebAssembly formatter.
-The 4.0.0 migration guide covers configuration schema 4, execution schema 3 and the worker controls.
-[Migration guide](https://github.com/Hadden-Industries/markdown-quality/blob/v4.0.0/docs/migration-guide.md#from-304-to-400)
+See the [5.0.0 migration guide](https://github.com/Hadden-Industries/markdown-quality/blob/v5.0.0/docs/migration-guide.md#from-401-to-500) for CLI changes and file selection.
 
 See the [contributor checks](../../CONTRIBUTING.md#check-your-changes) for the full gates and workflow-specific checks.
 
@@ -160,7 +157,7 @@ The default 2 GiB temporary limit was exhausted while indexing retained package 
 
 Use a temporary volume with sufficient free space for complete checking; per-source checks alone do not establish repository closure.
 `check:markdown` and `format:markdown` both declare `--root .` and accept literal paths after `--`.
-Use `npm run --silent check:markdown -- --json -- README.md` for one JSON stdout document.
+Use `npm run --silent check:markdown -- --ndjson -- README.md` for one JSON stdout document.
 `inspect:markdown` reports selection; `inspect:markdown:profile` reports the effective ordinary execution limits.
 Neither inspection nor selected-file checking establishes a complete repository check or a hosted trusted qualification receipt.
 External-directory callers use `npm --prefix <absolute-repository-root> run check:markdown` to retain the intended root.
