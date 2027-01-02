@@ -284,6 +284,7 @@ const commands = performanceModules(
   "cli",
   "campaign-cli",
   "publication",
+  "pilot-treatment",
   "qualification/disposition",
   "batch-suite",
   "batch-baseline",
@@ -344,6 +345,7 @@ const measurementInternals = performanceModules(
 );
 // Node-only readers compose admission checks and browser-safe estimators.
 const readers = performanceModules(
+  "pilot-analysis",
   "projection",
   "edition",
   "publication-history",

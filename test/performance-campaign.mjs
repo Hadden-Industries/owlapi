@@ -40,7 +40,7 @@ function observations(
   rows,
   share,
   assignment,
-  { failedControl, regression, inconclusive, refusal },
+  { failedControl, regression, inconclusive, refusal, rightLoad },
 ) {
   const refused = (slot, n) => refusal && slot === 2 && n === 1;
   const positions = plan.packages.map((_, i) => i + 1);
@@ -77,7 +77,7 @@ function observations(
     for (const slot of group.positions) {
       if (refused(slot, group.case)) continue;
       // Separate synthetic treatment and control alternatives.
-      const cold =
+      const defaultCold =
         slot === 2
           ? regression && group.case === 1
             ? 1300000
@@ -87,6 +87,10 @@ function observations(
           : slot === 0 && failedControl
             ? 1250000
             : 1000000;
+      const [cold, reload] =
+        slot === 2 && rightLoad
+          ? rightLoad(group.case, group.round)
+          : [defaultCold, 500000];
       n++;
       bodies[slot].push(
         {
@@ -98,8 +102,8 @@ function observations(
           ms: 120.125,
           status: "loaded",
           peak: [134217728, 150994944],
-          load: [cold, 500000],
-          manager: [cold - 100000, 400000],
+          load: [cold, reload],
+          manager: [cold - 100000, reload - 100000],
         },
         { t: "activity", n, outside: [0.125, 1.625, 100] },
       );
@@ -130,7 +134,9 @@ export async function makeCampaign(
     harness = "a".repeat(64),
     tip = code,
     shares = 1,
-    casesPerShare = 1,
+    pilot = false,
+    casesPerShare = pilot ? 4 : 1,
+    rightLoad = pilot ? () => [1000000, 500000] : undefined,
     packageCount = 2,
     failedControl = false,
     regression = false,
@@ -167,10 +173,19 @@ export async function makeCampaign(
   const rosterCases = plan.rules.releaseSet;
   const first = rosterCases.findIndex((row) => row.fixture === "goodrelations");
   const { selected } = await selectLoads(
-    Array.from({ length: shares * casesPerShare }, (_, i) => ({
-      ...rosterCases[(first + i) % rosterCases.length],
-      metric: "both",
-    })),
+    pilot
+      ? ["sosa", "wine", "geonames", "universal-ontology/extended"].map(
+          (fixture) => ({
+            fixture,
+            profile: "normative-v1",
+            parsingMode: "compatible",
+            metric: "both",
+          }),
+        )
+      : Array.from({ length: shares * casesPerShare }, (_, i) => ({
+          ...rosterCases[(first + i) % rosterCases.length],
+          metric: "both",
+        })),
     plan.rules,
   );
   const cases = [];
@@ -207,6 +222,7 @@ export async function makeCampaign(
       regression,
       inconclusive,
       refusal,
+      rightLoad,
     });
     for (const [slot, body] of bodies.entries()) {
       const run = {

@@ -1997,6 +1997,23 @@
       "retirement": "Remove tracked profile after links point to original Git revision. Fold index into guide."
     },
     {
+      "id": "windows-pilot",
+      "role": "shared",
+      "paths": [
+        "util/performance/pilot-analysis.mjs",
+        "util/performance/pilot-treatment.mjs"
+      ],
+      "callers": "Windows pilot cohort collection",
+      "subject": "Independent public 0.1.0, unchanged and controlled delay comparisons",
+      "operation": "Describe within-job sensitivity, losses and control results using the campaign reader",
+      "metrics": "Paired cold and reload ns, contextual peak bytes and log spread",
+      "output": "Diagnostic per-job observations without release or platform approval",
+      "readers": "Owner considering Windows hosting",
+      "replacement": "Use the existing comparison and scheduling lifecycle",
+      "parity": "pilot-analysis.test.mjs checks known ratios, false signals, incomplete observations and controls.",
+      "retirement": "Retire the experiment after the owner settles the Windows hosting question, preserving its original evidence and revision."
+    },
+    {
       "id": "release-qualification",
       "role": "shared",
       "paths": [

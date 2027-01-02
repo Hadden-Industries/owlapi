@@ -268,6 +268,8 @@ const measuredInputs = [
   "util/performance/parser-contract.mjs",
   "util/performance/parser-plan.mjs",
   "util/performance/parser-worker.mjs",
+  "util/performance/pilot-analysis.mjs",
+  "util/performance/pilot-treatment.mjs",
   "util/performance/plan.mjs",
   "util/performance/preserve-confirmation.mjs",
   "util/performance/preserve-observation.mjs",
