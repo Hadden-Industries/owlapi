@@ -1997,6 +1997,22 @@
       "retirement": "Remove tracked profile after links point to original Git revision. Fold index into guide."
     },
     {
+      "id": "release-qualification",
+      "role": "shared",
+      "paths": [
+        "util/performance/qualification/archive.mjs"
+      ],
+      "callers": "Performance qualification for a release candidate",
+      "subject": "Measured and candidate archive bytes and authenticated dependency occurrences",
+      "operation": "Verify packed runtime continuity under DEC-177",
+      "metrics": "No measurements",
+      "output": "Exact archive and file digests with reviewed metadata differences or a refusal",
+      "readers": "Release maintainer preparing the signed benchmark disposition",
+      "replacement": "Use the shared release tar reader, measured installation identity and comparison decisions",
+      "parity": "archive.test.mjs checks the sole allowed provider field and refuses changed runtime or dependency bytes.",
+      "retirement": "Keep with the version 2 disposition while its release contract is active."
+    },
+    {
       "id": "public-report",
       "role": "gate",
       "paths": [

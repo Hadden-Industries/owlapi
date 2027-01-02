@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { readGzipTarEntries } from "./release-artifacts.mjs";
+import {
+  embeddedProviderRoot as provider,
+  embeddedBuildManifest,
+  readGzipTarEntries,
+} from "./release-artifacts.mjs";
 import { sha256Buffer } from "./release-file-utils.mjs";
 
 /** Check native problem diagnostics before selecting a subtree; npm can exit zero for extras. */
@@ -138,7 +142,6 @@ function assertLockedRelationships(sbom, { graph, tarball }) {
       e.content,
     ]),
   );
-  const provider = "internal/parsing/jsonld/provider/";
   const providerBytes = entries.get(provider + "jsonld.js");
   assert.equal(
     embedded.length,
@@ -152,7 +155,7 @@ function assertLockedRelationships(sbom, { graph, tarball }) {
     assert.deepEqual(component.hashes, [{ alg: "SHA-256", content: digest }]);
     const ref = requireRef(component);
     assert.equal(ref, "owlapi:embedded-jsonld:sha256:" + digest);
-    const manifestBytes = entries.get(provider + "build-manifest.json");
+    const manifestBytes = entries.get(embeddedBuildManifest);
     assert.deepEqual(component.properties, [
       {
         name: "owlapi:embedded-provider-manifest-sha256",

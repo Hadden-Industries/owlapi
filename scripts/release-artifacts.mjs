@@ -19,6 +19,10 @@ const readNullTerminatedText = (buffer, start, length) => {
 const compareCodeUnits = (left, right) =>
   left < right ? -1 : left > right ? 1 : 0;
 
+// Packed member names are shared by release inventory, SBOM and continuity checks.
+export const embeddedProviderRoot = "internal/parsing/jsonld/provider/";
+export const embeddedBuildManifest =
+  embeddedProviderRoot + "build-manifest.json";
 const REQUIRED_PACKED_PATHS = Object.freeze([
   "API.md",
   "CHANGELOG.md",
@@ -41,8 +45,8 @@ const REQUIRED_PACKED_PATHS = Object.freeze([
   "index.js",
   "io/index.js",
   "io/node/index.js",
-  "internal/parsing/jsonld/provider/build-manifest.json",
-  "internal/parsing/jsonld/provider/jsonld.js",
+  embeddedBuildManifest,
+  embeddedProviderRoot + "jsonld.js",
   "model/index.js",
   "model/parameters/index.js",
   "model/addAxiom.js",

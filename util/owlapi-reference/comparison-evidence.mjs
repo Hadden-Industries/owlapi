@@ -283,6 +283,7 @@ const measuredInputs = [
   "util/performance/projection.mjs",
   "util/performance/publication-history.mjs",
   "util/performance/publication.mjs",
+  "util/performance/qualification/archive.mjs",
   "util/performance/records.mjs",
   "util/performance/resolution-probe.mjs",
   "util/performance/resolution.mjs",

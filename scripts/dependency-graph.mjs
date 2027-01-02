@@ -346,6 +346,7 @@ const readers = performanceModules(
   "projection",
   "edition",
   "publication-history",
+  "qualification/archive",
   "batch-reader",
   "block-reader",
   "preserve-reader",
