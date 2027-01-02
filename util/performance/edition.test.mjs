@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { hostname } from "node:os";
 import { makeCampaign } from "../../test/performance-campaign.mjs";
 import { projectRuns } from "./projection.mjs";
-import { compareCampaign } from "./comparison.mjs";
+import { compareCampaign, comparePackages } from "./comparison.mjs";
 import { readSealedRun, digest } from "./records.mjs";
 import {
   encodeEdition,
@@ -23,6 +23,41 @@ beforeEach(async () => {
 afterEach(async () => rm(dir, { recursive: true, force: true }));
 const encode = ({ campaign, paths, proof }) =>
   encodeEdition(campaign, projectRuns(paths, proof), proof);
+
+test("direction follows the selected packages and never creates pairs between campaigns", async () => {
+  const a = await makeCampaign(dir);
+  const b = await makeCampaign(dir, { offset: 1 });
+  const left = { records: a.records, position: 1 };
+  const right = { records: a.records, position: 2 };
+  expect(comparePackages(left, right)).toEqual(compareCampaign(a.records));
+  const [reverse] = comparePackages(right, left);
+  expect(reverse.left).toBe(a.records[2].run.run);
+  expect(reverse.results[0].estimate.ratios[0]).toBe(1000000 / 900000);
+  expect(reverse.results[0].pairedRounds).toEqual([
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+  ]);
+  const other = { records: b.records, position: 2 };
+  const [separate] = comparePackages(left, other);
+  expect(separate.right).toBe(b.records[2].run.run);
+  expect(separate.results[0]).toMatchObject({
+    left: 1000000,
+    right: 1000000,
+    decision: "not measured",
+    estimate: null,
+    eligibility: "context-only",
+    reasons: ["separate measurements"],
+  });
+  expect(() => comparePackages(left, left)).toThrow(/distinct/);
+  expect(() => comparePackages(left, { ...other, position: 3 })).toThrow(
+    /package/,
+  );
+  const withdrawn = new Set([a.records[0].run.run]);
+  for (const candidate of [right, other]) {
+    const [report] = comparePackages(left, candidate, { withdrawn });
+    expect(report.results[0].estimate).toBeNull();
+    expect(report.results[0].reasons.join(" ")).toContain("withdrawn");
+  }
+});
 
 test.each([false, true])(
   "reopen exact scheduled originals and independent estimates, failed control %s",

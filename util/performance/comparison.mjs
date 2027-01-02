@@ -246,7 +246,7 @@ const metrics = (row) =>
     : row.metric === "ontology.load"
       ? ["cold", "reload"]
       : ["peak"];
-const reading = (worker, metric) =>
+export const reading = (worker, metric) =>
   metric === "peak"
     ? worker.peak?.[1]
     : worker.load?.[Number(metric === "reload")];
@@ -440,6 +440,7 @@ function compareSeries(a, b, row, other, metric, state, control) {
     ...result,
     eligibility: "comparable",
     reasons: [],
+    pairedRounds: groups.map((group) => group.get(position(a)).round),
     estimate,
     percentDelta: estimate.percentDelta,
   };
@@ -520,23 +521,28 @@ const ordinary = ({ cases, run, plan }) =>
       row.share === run.share &&
       (!isScheduled(plan) || run.assignment.includes(row.n)),
   );
-function separate(a, b) {
-  const remaining = ordinary(b);
-  const results = [];
-  function add(left, right, row, other) {
-    for (const metric of new Set([...metrics(row), ...metrics(other)]))
-      results.push(decide(left, right, row, other, metric));
-  }
-  for (const row of ordinary(a)) {
+function align(left, right, add) {
+  const remaining = [...right];
+  for (const item of left) {
     const index = remaining.findIndex((other) =>
       ["fixture", "profile", "parsingMode"].every(
-        (key) => row[key] === other[key],
+        (key) => item.row[key] === other.row[key],
       ),
     );
-    if (index < 0) add(a, null, row, row);
-    else add(a, b, row, remaining.splice(index, 1)[0]);
+    if (index < 0) add(item, null);
+    else add(item, remaining.splice(index, 1)[0]);
   }
-  for (const row of remaining) add(null, b, row, row);
+  for (const item of remaining) add(null, item);
+}
+function separate(a, b) {
+  const results = [];
+  const entries = (file) => ordinary(file).map((row) => ({ row, file }));
+  align(entries(a), entries(b), (x, y) => {
+    const row = (x ?? y).row;
+    const other = (y ?? x).row;
+    for (const metric of new Set([...metrics(row), ...metrics(other)]))
+      results.push(decide(x?.file, y?.file, row, other, metric));
+  });
   return {
     left: a.run.run,
     right: b.run.run,
@@ -686,7 +692,7 @@ function checkReportSize(selections) {
 
 /** One report per package pair and contributing share attempt. Retain the
  * first terminal observation, otherwise show the latest incomplete attempt. */
-export function compareCampaign(records, { withdrawn } = {}) {
+function selectAttempts(records) {
   const states = attempts(records);
   const chosen = new Map();
   for (const state of states) {
@@ -722,6 +728,14 @@ export function compareCampaign(records, { withdrawn } = {}) {
     const state = { ...attempt, shared: attempt.plan.packages.length > 2 };
     selections.push({ state, rows });
   }
+  return selections;
+}
+
+export function compareCampaign(records, { withdrawn } = {}) {
+  return reportPairs(selectAttempts(records), withdrawn);
+}
+
+function reportPairs(selections, withdrawn, pair) {
   checkReportSize(selections);
   const reports = [];
   for (const { state, rows } of selections) {
@@ -737,13 +751,15 @@ export function compareCampaign(records, { withdrawn } = {}) {
     };
     for (let i = 1; i < state.plan.packages.length; i++) {
       for (let j = i + 1; j <= state.plan.packages.length; j++) {
+        if (pair && (!pair.includes(i) || !pair.includes(j))) continue;
+        const [left, right] = pair ?? [i, j];
         const report = pairedReport(
           state,
-          state.roster.get(i),
-          state.roster.get(j),
+          state.roster.get(left),
+          state.roster.get(right),
           rows,
-          i,
-          j,
+          left,
+          right,
           state.shared ? { status: control.status } : control,
         );
         if (state.shared) {
@@ -754,5 +770,67 @@ export function compareCampaign(records, { withdrawn } = {}) {
       }
     }
   }
+  return reports;
+}
+
+/** Select packages from authenticated editions. Select each campaign's
+ * attempts independently, even when its plan matches another byte for byte. */
+export function comparePackages(left, right, { withdrawn } = {}) {
+  for (const { records, position } of [left, right])
+    if (!Number.isInteger(position) || !records[0]?.plan.packages[position - 1])
+      throw Error("Unknown package position");
+  if (left.records[0].run.campaign === right.records[0].run.campaign) {
+    if (left.records !== right.records || left.position === right.position)
+      throw Error("Select distinct packages from one verified campaign");
+    return reportPairs(selectAttempts(left.records), withdrawn, [
+      left.position,
+      right.position,
+    ]);
+  }
+  function selected({ records, position }) {
+    const attempts = selectAttempts(records);
+    checkReportSize(attempts);
+    return attempts.flatMap(({ state, rows }) => {
+      applyWithdrawals(state, withdrawn);
+      return rows.map((row) => ({
+        row,
+        state,
+        file: state.roster.get(position),
+      }));
+    });
+  }
+  const reports = [];
+  align(selected(left), selected(right), (a, b) => {
+    const { row, state } = a ?? b;
+    const other = (b ?? a).row;
+    const results = [];
+    for (const metric of new Set([...metrics(row), ...metrics(other)])) {
+      // When both shares are missing, retain a location without creating
+      // a participant or an observation.
+      const empty = !a?.file && !b?.file;
+      const result = decide(
+        a?.file,
+        b?.file,
+        row,
+        other,
+        metric,
+        empty ? state : undefined,
+      );
+      for (const issue of new Set([
+        ...(a?.state.issues ?? []),
+        ...(b?.state.issues ?? []),
+      ]))
+        if (!result.reasons.includes(issue)) result.reasons.push(issue);
+      results.push(result);
+    }
+    reports.push({
+      left: a?.file?.run.run ?? null,
+      right: b?.file?.run.run ?? null,
+      leftPosition: 1,
+      rightPosition: 2,
+      control: { status: "unavailable", results: [] },
+      results,
+    });
+  });
   return reports;
 }
