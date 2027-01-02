@@ -305,6 +305,50 @@ Use a new campaign with `--follows` for repeats.
 To withdraw a run, append one compact LF-terminated [withdrawal](../../docs/performance/readings/publication-1.schema.json) to `docs/performance/readings/withdrawn.jsonl` with its campaign, run ID, end seal and public reason.
 Never edit a published part, withdrawal or schema.
 
+## Draft a benchmark disposition
+
+Only the release owner can accept a disposition.
+The [stage procedure](../../docs/release/staged-operations.md#stage-and-inspect) explains when to sign the checkpoint and how to carry its exact files into the release archive.
+
+Use the qualified candidate tarball and an up-to-date full Git checkout.
+Prepare the cleared local edition above, keeping it off `main` until the release is complete.
+Supply the campaign ID, its **numbered parts folder** and the same independently reviewed clearance SHA-256.
+Choose a fresh absolute output directory under an existing local folder.
+
+```sh
+npm run performance -- qualify --archive CANDIDATE.tgz --campaign ID --directory ABSOLUTE_PARTS_FOLDER --pin SHA256 --output ABSOLUTE_STAGE_FOLDER
+```
+
+Qualification starts no measurement, acquires no packages and never recovers unfinished runs.
+It checks the original files, method, controls, release selection, reference platform, Node line, designated stable npm baseline, candidate and withdrawal history.
+Use the complete 28-case standard schedule with all three measures per case, baseline first.
+Campaigns can retain incomplete or failed attempts and declared missing shares.
+Only original, eligible paired observations can support an advisory decision.
+Reconfirm the host, the chosen precision and all open issues affecting the evidence before relying on it.
+If there are no measurements to submit, state that explicitly by omitting the campaign, directory and pin together.
+
+```sh
+npm run performance -- qualify --archive CANDIDATE.tgz --output ABSOLUTE_STAGE_FOLDER
+```
+
+The output contains a pending version 2 `benchmark-disposition.json` and the selected campaign parts under flat checkpoint names.
+Counts cover individual case and measure combinations.
+Review every exception, including refusals, inconclusive changes and missing measurements, before the decision fields.
+No measurements means all 84 combinations are marked as not measured.
+Compare unrounded ratios, intervals, units, controls and thresholds with the [public field guide](../../docs/performance/performance-results.md).
+The SHA-256 printed for the pending draft changes when the owner completes the decision.
+
+### When the measured archive differs
+
+Use the measured archive directly whenever possible.
+For equivalent runtime evidence, supply both `--measured-archive ORIGINAL.tgz` and `--consumer ABSOLUTE_FOLDER` in addition to the measured command above.
+The consumer must already contain the candidate under `node_modules/owlapi`, both npm lockfiles and the installed dependency tree from the verified installation.
+Keep that private installation outside the stage files.
+The measured archive must match the sealed digest.
+All packed members, dependency occurrences and installed files must match, apart from the one reviewed change to `builder.packageLockSha256` in the embedded JSON-LD provider build manifest.
+This is the exception used in the [0.1.0 decision](https://github.com/Hadden-Industries/owlapi/blob/9a95a18062ed473fd49ae411c74742bb3ae34184/evidence/benchmark-disposition.json).
+It does not cover README changes or a new runtime, measurement method or reference host.
+
 ## Check the generated site
 
 Use the exact predecessor commit on the protected branch and a fresh absolute output directory.

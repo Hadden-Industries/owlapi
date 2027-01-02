@@ -1,6 +1,17 @@
 import { expect, test } from "@jest/globals";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+import { qualificationFixture } from "../test/performance-campaign.mjs";
+import { performanceCommand } from "../util/performance.mjs";
+import { canonicalJson } from "./canonical-json.mjs";
+import { checkpointPayloads } from "./release-history-checkpoint.mjs";
+import {
+  appendQualificationDisclosure,
+  readStagedArchive,
+} from "./staged-release-followup.mjs";
 import { REVIEW_DIGEST_ALGORITHM, reviewFactsDigest } from "./review-facts.mjs";
 import {
   assertPrivateStageInventory,
@@ -59,6 +70,121 @@ function stageAuthorityFixture() {
     benchmark,
   };
 }
+
+function checkpointReader(payloads, corrupt) {
+  const inventory = new Map([["checkpoint.json", {}]]);
+  const blobs = new Map();
+  const files = [...payloads].map(([name, bytes]) => {
+    const oid = sha(bytes).slice(0, 40);
+    inventory.set(name, { mode: "100644", oid, bytes: bytes.length });
+    const blob = Buffer.from(bytes);
+    if (name === corrupt) blob[0] = (blob[0] + 1) % 256;
+    blobs.set(oid, blob);
+    return {
+      name,
+      bytes: bytes.length,
+      sha256: sha(bytes),
+      disclosure: "PUBLIC",
+    };
+  });
+  return checkpointPayloads({ schemaVersion: 2, files }, inventory, (oid) =>
+    blobs.get(oid),
+  );
+}
+
+test("a failed campaign requires explicit acceptance and reaches the release archive through checkpoints alone", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "owlapi-stage-campaign-"));
+  try {
+    const { output, draft } = await qualificationFixture(
+      performanceCommand,
+      directory,
+      {
+        regression: true,
+      },
+    );
+    const disposition = "benchmark-disposition.json";
+    const args = stageAuthorityFixture();
+    args.manifest.assets.tarball.sha256 = draft.tarballSha256;
+    args.benchmark = readFileSync(join(output, disposition));
+    args.intent.benchmarkEvidenceSha256 = sha(args.benchmark);
+    expect(JSON.parse(args.benchmark)).toEqual(draft);
+    expect(draft.decision).toBe("PENDING");
+    expect(draft.counts.fail).toBeGreaterThan(0);
+    expect(draft.files.length).toBeGreaterThan(0);
+    expect(() => assertStageAuthority(args)).toThrow(/PENDING/u);
+
+    // Model only the owner's decision in this fixture, without signing anything.
+    const accepted = Buffer.from(
+      JSON.stringify({ ...draft, decision: "ACCEPTED" }),
+    );
+    const members = new Map([[disposition, accepted]]);
+    for (const { name, sha256, size } of draft.files) {
+      expect(name).toMatch(/^benchmark-[\w.-]+-\d{3}\.jsonl$/u);
+      const bytes = readFileSync(join(output, name));
+      expect(bytes.length).toBe(size);
+      expect(sha(bytes)).toBe(sha256);
+      members.set(name, bytes);
+    }
+    expect(members.size).toBe(draft.files.length + 1);
+    const stage = checkpointReader(members);
+    args.benchmark = stage.get(disposition);
+    expect(() => assertStageAuthority(args)).toThrow(/not bound/u);
+    args.intent.benchmarkEvidenceSha256 = sha(accepted);
+    expect(() => assertStageAuthority(args)).not.toThrow();
+    const first = draft.files[0].name;
+    expect(() => checkpointReader(members, first).get(first)).toThrow(
+      /strictly equal/u,
+    );
+
+    const manifest = { ...args.manifest, schemaVersion: 1, artifacts: [] };
+    const publicIndex = {
+      manifestSha256: sha(canonicalJson(manifest)),
+      files: [disposition, ...draft.files.map(({ name }) => name)],
+    };
+    const recovery = new Map();
+    for (const name of publicIndex.files) recovery.set(name, stage.get(name));
+    recovery.set(
+      "public-inventory.json",
+      Buffer.from(canonicalJson(publicIndex)),
+    );
+    recovery.set("unrelated.json", Buffer.from("{}"));
+    const { get: read } = checkpointReader(recovery);
+    const entries = new Map();
+    appendQualificationDisclosure(entries, {
+      manifest,
+      publicIndex: JSON.parse(read("public-inventory.json")),
+      read,
+      projections: new Map(),
+    });
+    entries.set("public-inventory.json", read("public-inventory.json"));
+    const archive = gzipSync(
+      Buffer.from(
+        canonicalJson({
+          schemaVersion: 2,
+          checkpoint: "1".repeat(40),
+          files: [...entries].map(([name, bytes]) => ({
+            name,
+            bytes: bytes.length,
+            sha256: sha(bytes),
+            base64: bytes.toString("base64"),
+          })),
+        }),
+      ),
+    );
+    const sealed = readStagedArchive(archive).files;
+    expect([...sealed.keys()]).toEqual([
+      ...members.keys(),
+      "public-inventory.json",
+    ]);
+    expect(JSON.parse(sealed.get("public-inventory.json"))).toEqual(
+      publicIndex,
+    );
+    for (const [name, bytes] of members)
+      expect(sealed.get(name).equals(bytes)).toBe(true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}, 30000);
 
 test("a signed version decision needs no per-version enabling commit", () => {
   const args = stageAuthorityFixture();

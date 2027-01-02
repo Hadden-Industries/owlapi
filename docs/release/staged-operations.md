@@ -211,6 +211,27 @@ These refs survive removal of Actions history.
 A skipped run consumes its reservation.
 Owner-reviewed managed CodeQL analyses must be at most seven days old, and the stage writer rechecks them before submission.
 
+## Prepare the performance evidence
+
+After qualification and before stage authorization, use [the benchmark disposition command](../../util/performance/README.md#draft-a-benchmark-disposition) on the exact candidate archive.
+Keep the cleared campaign off `main` during the release.
+The version 2 draft identifies the tarball, policy and original evidence by SHA-256, with no future publication commit to guess.
+The first line reports when no measurements are supplied or none qualify.
+Read `counts` per case and measure, then `exceptions` and the full `results`.
+The 1.20 limit is advisory.
+A failed, missing or inconclusive result does not authorize or prohibit a release on its own.
+Resolve or explicitly accept each issue affecting the evidence before using it.
+Resource, package, browser, rights and all other release gates remain in force.
+
+The command only writes `PENDING`.
+The owner reviews the measurements, reason, reviewer and date, and changes `decision` to `ACCEPTED` only if accepting the exact tarball.
+Preserve the measurements, digests and exception list.
+Recompute the digest of the final decision bytes for the signed intent.
+Include those bytes and every `benchmark-CAMPAIGN-NNN.jsonl` named by `files` as separate disclosure-cleared members in the signed stage checkpoint.
+Verify each size and SHA-256 against the disposition before signing.
+With no measurements, the list is empty.
+Do not include local paths, private installations, logs or uncleared observations.
+
 ## Stage and inspect
 
 1. Prepare the successor with packed `publishConfig.tag=pilot` and project its version.
@@ -343,6 +364,11 @@ The timed reader is limited to the recorded pre-cutover workflow fingerprints.
 Successful lanes from earlier attempts keep their original timed job execution and artifact identity when other lanes rerun.
 After expiry the reader checks those original identities and bytes in the owner-signed checkpoint.
 Include a disclosure-reviewed `public-inventory.json` with `manifestSha256` and a `files` list containing the cleared qualification evidence, rights dispositions and corresponding source material approved for public distribution.
+For a version 2 benchmark decision, carry the exact accepted disposition and all its named campaign parts from the signed stage checkpoint into the seal checkpoint.
+List each of them explicitly in the public inventory.
+Verify the released evidence archive contains the same names, sizes and digests before relying on the published result.
+Only after release completion may the owner add those same numbered parts under `docs/performance/readings/CAMPAIGN/` on `main`, restoring the original `NNN.jsonl` names without changing their bytes.
+Do not remeasure, reserialize or substitute the campaign while moving between checkpoints.
 For a qualification manifest carrying `npmMeasurement`, include the original compact `artifact-ID.zip` in `files`.
 Keep the matching `origin-RUN-ATTEMPT-npm-measurement-RUN-ATTEMPT.json` with the signed seal recovery inputs so the reader can recover the same artifact identity and digest across expiry.
 For fresh candidate qualification, also preserve the original `ontology-comparison-proof-RUN-ATTEMPT` ZIP listed by the manifest.
