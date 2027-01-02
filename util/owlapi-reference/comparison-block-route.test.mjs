@@ -289,13 +289,16 @@ jest.unstable_mockModule("../performance/subject.mjs", () => ({
     };
   },
 }));
+const fixtureReads = [];
 jest.unstable_mockModule("./comparison-fixtures.mjs", () => ({
   ...fixtures,
   resolveComparisonFixture: async (pin) => join(root, pin.sha256),
-  verifyPinnedFile: async (path, pin) =>
-    path === join(root, pin.sha256)
-      ? fault !== "missing-input"
-      : fixtures.verifyPinnedFile(path, pin),
+  async verifyPinnedFile(path, pin) {
+    if (path !== join(root, pin.sha256))
+      return fixtures.verifyPinnedFile(path, pin);
+    fixtureReads.push(path);
+    return fault !== "missing-input";
+  },
 }));
 const metadata = { version: PACKAGE_VERSION, integrity: "fixture" };
 jest.unstable_mockModule("../../scripts/public-registry-consumer.mjs", () => ({
@@ -906,8 +909,15 @@ windows(
         join(root, "records"),
       );
       const input = { runs, output, pin };
+      fixtureReads.length = 0;
       const view = await reopenProtectedBlock(runs, output, pin);
       expect(view.cases).toHaveLength(4);
+      const { document } = await read(
+        join(output, view.cases[0].caseId, "js-request.json"),
+      );
+      expect(fixtureReads).toEqual([document.path]);
+      await reopenProtectedBlock(runs, output, pin);
+      expect(fixtureReads).toEqual([document.path, document.path]);
       const mixed = join(dirname(runs[0]), "older.jsonl");
       const witness = '{"t":"plan","schema":2}\n';
       await writeFile(mixed, witness);

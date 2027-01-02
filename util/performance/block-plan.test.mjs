@@ -30,8 +30,11 @@ jest.unstable_mockModule("../owlapi-reference/comparison-oracle.mjs", () => ({
 jest.unstable_mockModule("./block-packed.mjs", () => ({
   admitBlockPacked: reopen,
 }));
+const inputsModule = await import("./verify-inputs.mjs");
+const readPin = jest.fn(() => true);
 jest.unstable_mockModule("./verify-inputs.mjs", () => ({
-  verifyInputs: async () => {},
+  inputVerificationPass: () => inputsModule.inputVerificationPass(readPin),
+  verifyInputs: (requests) => inputsModule.verifyInputs(requests, readPin),
 }));
 const { admitBlock, bindTimedCase, selectBlock } =
   await import("./block-plan.mjs");
@@ -488,7 +491,14 @@ windows(
       };
       const requests = {
         jsRequest: { sourceTransport: "stream" },
-        nativeRequest: { sourceTransport: "file-stream" },
+        nativeRequest: {
+          sourceTransport: "file-stream",
+          document: controls[0].document,
+          imports: [controls[1].document],
+          originalRdfXml: {
+            document: { ...controls[0].document, path: join(output, "xml") },
+          },
+        },
       };
       const pins = {
         js: { name: "js-load.json" },
@@ -509,15 +519,48 @@ windows(
         prepareTimedCase: jest.fn(async () => receipt),
         replayTimedCase: jest.fn(async () => receipt),
       };
+      const expectedReads = [
+        ...new Set(
+          controls.flatMap(({ document, imports }) =>
+            [document, ...imports].map(({ path }) => path),
+          ),
+        ),
+        join(output, "xml"),
+      ];
+      const reads = () => readPin.mock.calls.map(([path]) => path);
+      readPin.mockClear();
       const original = await admitBlock(input, owners);
+      expect(reads()).toEqual(expectedReads);
+      readPin.mockClear();
       expect(original.environment.localSeeds.get(request.input)).toBe(
         join(output, "seed"),
       );
       await original.verify();
       expect(verify).toHaveBeenCalledTimes(1);
+      expect(reads()).toEqual(expectedReads);
+      readPin.mockClear();
       const replay = await admitBlock(input, owners, original.pins);
+      expect(reads()).toEqual(expectedReads);
       expect(replay.block).toEqual(original.block);
       expect(owners.prepareTimedCase).toHaveBeenCalledTimes(1);
+      for (const change of [
+        { sha256: comparisonIdentity("other") },
+        { byteLength: controls[0].document.byteLength + 1 },
+      ]) {
+        const altered = structuredClone(requests);
+        altered.nativeRequest.originalRdfXml.document = {
+          ...controls[0].document,
+          ...change,
+        };
+        owners.prepareTimedCase.mockResolvedValueOnce({
+          ...receipt,
+          ...altered,
+          pins: { ...pins, requestsSha256: comparisonIdentity(altered) },
+        });
+        await expect(admitBlock(input, owners)).rejects.toThrow(
+          "Conflicting input pins",
+        );
+      }
       const { plan, cases } = replay.block;
       expect(plan.packages.map(({ source }) => source)).toEqual([
         "archive",

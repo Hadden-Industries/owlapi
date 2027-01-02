@@ -1400,22 +1400,17 @@ async function observeCaseSemantics({
   return { js, native, jsEvidence, nativeEvidence };
 }
 
+async function verifyComparisonDocument(path, pin) {
+  if (!(await verifyPinnedFile(path, pin)))
+    throw Error(`Comparison input disappeared: ${pin.id}`);
+  return true;
+}
+
 async function verifyCaseInputs(input) {
-  const { originalRdfXml } = input;
-  const documents = [
-    input.document,
-    ...(input.imports ?? []),
-    originalRdfXml?.document,
-  ].filter(Boolean);
-  const verifiedPaths = new Set();
-  for (const document of documents) {
-    if (!verifiedPaths.has(document.path)) {
-      if (!(await verifyPinnedFile(document.path, document))) {
-        throw new Error(`Comparison input disappeared: ${document.id}`);
-      }
-      verifiedPaths.add(document.path);
-    }
-  }
+  // Built-in semantic operations have no ontology documents.
+  if (!input.document) return;
+  const { verifyInputs } = await import("../performance/verify-inputs.mjs");
+  await verifyInputs([input], verifyComparisonDocument);
 }
 
 async function observeCase(
@@ -1541,7 +1536,15 @@ async function timedAttempt(entry, directory, attempt, environment) {
 
 // Private receipts and paths stay with the controller. No sampled worker or
 // subject state is retained between semantic preparation and a timed launch.
-export async function prepareTimedCase(
+export async function prepareTimedCase(...args) {
+  const observation = await prepareTimedObservation(...args);
+  if (observation.status !== "interrupted")
+    await verifyCaseInputs(observation.nativeRequest);
+  return observation;
+}
+
+// Only the private block callbacks defer document checks to admitBlock.
+async function prepareTimedObservation(
   entry,
   environment,
   directory,
@@ -1584,10 +1587,16 @@ export async function prepareTimedCase(
       javaFailure:
         native.javaLoad?.status === "failed" ? native.javaLoad : null,
     });
-  return replayTimedCase(entry, directory, recorded, pins, environment);
+  return timedObservation(entry, directory, recorded, pins, environment);
 }
 
 export async function replayTimedCase(...args) {
+  const observation = await timedObservation(...args);
+  await verifyCaseInputs(observation.nativeRequest);
+  return observation;
+}
+
+async function timedObservation(...args) {
   return (await replayTimedEvidence(...args)).observation;
 }
 
@@ -1650,7 +1659,6 @@ async function replayTimedEvidence(
   );
   if (comparisonIdentity(javaRequest) !== comparisonIdentity(expectedNative))
     throw Error("Timed case request differs from the selected workload");
-  await verifyCaseInputs(requests.nativeRequest);
   const native = await readEvidence(
     directory,
     pins.native,
@@ -1970,6 +1978,9 @@ async function replayBlockView(
   if (matchedHost)
     assert.deepEqual(retained.javaEvidence.jdk, attempt.oracle.jdk);
 
+  const { inputVerificationPass } =
+    await import("../performance/verify-inputs.mjs");
+  const checkInputs = inputVerificationPass(verifyComparisonDocument);
   const views = [];
   for (const [i, row] of replay.cases.entries()) {
     const {
@@ -1990,6 +2001,7 @@ async function replayBlockView(
       pins[i],
       environment,
     );
+    await checkInputs([observation.nativeRequest]);
     assert.equal(observation.executionId, executionId);
     assert.equal(
       observation.semanticSha256,
@@ -3311,9 +3323,9 @@ function blockOwners() {
     captureInstalledIdentity,
     checkPilotHost,
     nativeHostObservations,
-    prepareTimedCase,
+    prepareTimedCase: prepareTimedObservation,
     replayBalancedPilot,
-    replayTimedCase,
+    replayTimedCase: timedObservation,
   };
 }
 
@@ -3464,7 +3476,11 @@ async function prepareBlockWorkload(block, attempt, options, java, confirm) {
       ...blockOwners(),
       java,
       prepareTimedCase(entry, settings, ...rest) {
-        return prepareTimedCase(entry, { ...settings, jsRuntime }, ...rest);
+        return prepareTimedObservation(
+          entry,
+          { ...settings, jsRuntime },
+          ...rest,
+        );
       },
     },
   );

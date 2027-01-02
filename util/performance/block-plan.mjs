@@ -42,7 +42,7 @@ import {
   selectLoads,
 } from "./plan.mjs";
 import { planDigest } from "./records.mjs";
-import { verifyInputs } from "./verify-inputs.mjs";
+import { inputVerificationPass } from "./verify-inputs.mjs";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const json = async (path) => JSON.parse(await readFile(path, "utf8"));
@@ -450,7 +450,8 @@ export async function admitBlock(input, owners, priorPins) {
       expected,
     );
   }
-  await verifyInputs(controls);
+  const checkInputs = inputVerificationPass();
+  await checkInputs(controls);
   for (const [index, entry] of entries.entries()) {
     const { caseId, definition } = entry;
     const observation = await bindTimedCase(
@@ -461,6 +462,7 @@ export async function admitBlock(input, owners, priorPins) {
       owners,
       prior?.[index],
     );
+    await checkInputs([observation.nativeRequest]);
     observations.push(observation);
     const { semanticSha256: semantic, jsRequest } = observation;
     assert.equal(jsRequest.sourceTransport ?? "auto", transport);
@@ -491,7 +493,8 @@ export async function admitBlock(input, owners, priorPins) {
     await checkLaunch();
     await admitted.verify();
     assert.equal(await checkJava(frozen), javaVmName);
-    await verifyInputs(controls);
+    const recheck = inputVerificationPass();
+    await recheck(controls);
     for (const [i, entry] of entries.entries()) {
       const current = await bindTimedCase(
         entry,
@@ -501,6 +504,7 @@ export async function admitBlock(input, owners, priorPins) {
         owners,
         pins[i],
       );
+      await recheck([current.nativeRequest]);
       assert.equal(current.semanticSha256, observations[i].semanticSha256);
     }
   }
