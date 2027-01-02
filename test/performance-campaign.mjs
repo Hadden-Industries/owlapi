@@ -107,6 +107,7 @@ export async function makeCampaign(
     shares = 1,
     casesPerShare = 1,
     failedControl = false,
+    follows = null,
     offset = 0,
   } = {},
 ) {
@@ -170,7 +171,7 @@ export async function makeCampaign(
         plan: pin,
         roster,
         campaign,
-        follows: null,
+        follows,
         share,
         attempt: 1,
         assignment,

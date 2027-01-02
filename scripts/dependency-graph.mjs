@@ -375,7 +375,9 @@ const performanceRoots = new Set([
   statistics,
 ]);
 // Changes to the generated site must not change the measured harness.
-const presentation = new Set(performanceModules("publication-history"));
+const presentation = new Set(
+  performanceModules("publication-history", "site-data", "page/results"),
+);
 const performanceTestDrivers = new Set([
   "util/performance/controller-lock-child.js",
   "util/performance/run-write-child.mjs",

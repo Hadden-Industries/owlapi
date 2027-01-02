@@ -1999,7 +1999,9 @@
       "id": "public-report",
       "role": "gate",
       "paths": [
-        "util/performance/publication-history.mjs"
+        "util/performance/publication-history.mjs",
+        "util/performance/site-data.mjs",
+        "util/performance/page/results.mjs"
       ],
       "callers": "Performance site build",
       "subject": "Protected first-parent history and closed public campaigns",
