@@ -91,6 +91,22 @@ export function checkPublicationRange(
   return prior.files;
 }
 
+/** A previous push can have failed validation or not run at all. Never let
+ * its endpoint silently become a new baseline for immutable public files. */
+export function protectedRange(history, before, firstPublication) {
+  const index = (id) =>
+    history.findIndex((line) => line.split(" ", 1)[0] === id);
+  const previous = index(before);
+  const first = index(firstPublication);
+  if (previous < 0 || first < 0)
+    throw Error("Missing first-parent publication boundary");
+  const start = Math.min(previous, first);
+  return {
+    start: history[start].split(" ", 1)[0],
+    rows: history.slice(start + 1),
+  };
+}
+
 /** The workflow supplies the trusted push predecessor. Return only pinned Git
  * bytes keyed relative to the readings directory, never worktree substitutes. */
 export function verifyPublicationHistory(repository, before, head) {
@@ -108,19 +124,33 @@ export function verifyPublicationHistory(repository, before, head) {
     throw Error("Publication needs complete first-parent history");
   if (git("cat-file", "-t", before).trim() !== "commit")
     throw Error("Expected a publication predecessor commit");
+  const first = git(
+    "log",
+    "--first-parent",
+    "--reverse",
+    "--format=%H",
+    head,
+    "--",
+    folder + "/" + policy,
+  )
+    .trim()
+    .split("\n")[0];
   const history = git(
     "rev-list",
     "--first-parent",
     "--reverse",
     "--parents",
-    before + ".." + head,
-  ).trim();
+    head,
+  )
+    .trim()
+    .split("\n");
+  const { start, rows } = protectedRange(history, before, first);
   const read = (commit, path) =>
     readControllerBlob(commit, folder + "/" + path, repository);
   const files = checkPublicationRange(
-    before,
+    start,
     head,
-    history ? history.split("\n") : [],
+    rows,
     (commit) => git("ls-tree", "-rz", "--full-tree", commit, "--", folder),
     (commit) => read(commit, withdrawn),
   );

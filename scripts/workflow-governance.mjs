@@ -84,6 +84,8 @@ const SCANCODE_SETUP = "./.github/actions/setup-scancode";
 const RETAIN_ARTIFACT = "./.github/actions/retain-artifact";
 const COMPARE_ONTOLOGY_FIXTURES = "./.github/actions/compare-ontology-fixtures";
 const candidateRetentionWorkflow = "candidate-retention.yml";
+const performanceSiteWorkflow = "performance-site.yml";
+const contentsRead = { contents: "read" };
 const performanceLinuxWorkflow = "qualify-performance-linux.yml";
 const jsonSourceWorkflow = "qualify-source-json.yml";
 const portableSourceWorkflow = "qualify-source-portable.yml";
@@ -119,6 +121,7 @@ const EXPECTED_WORKFLOWS = [
   "github-release.yml",
   "installed-diagnostic.yml",
   "installed-qualification.yml",
+  performanceSiteWorkflow,
   "maintenance.yml",
   browserWorkflow,
   "qualify-package.yml",
@@ -835,7 +838,6 @@ const qualificationTarget = (file, id) =>
     : undefined;
 
 function validateQualificationCalls(workflows, violations) {
-  const contentsRead = { contents: "read" };
   for (const [id, file] of entries(sourceQualificationWorkflows)) {
     const workflow = workflows[file];
     add(
@@ -1109,6 +1111,7 @@ function validateAdvisoryWorkload(workflows, violations) {
     "release-labels.yml": ["npm"],
     "release-classification.yml": ["verify"],
     "release-registry.yml": ["advisory"],
+    [performanceSiteWorkflow]: ["deploy"],
     [advisoryWorkflow]: ["evaluate"],
   };
   for (const [fileName, value] of entries(workflows)) {
@@ -6103,6 +6106,16 @@ function validateCallGraph(workflows, actionOverrides, violations) {
         !ancestors.length || !step.uses?.startsWith("actions/upload-artifact@"),
         `${location}: official artifact uploads belong in reviewed diagnostic steps`,
       );
+      // A catalog pin does not authorize Pages transport in other jobs or composites.
+      if (
+        /^actions\/(?:upload-pages-artifact|deploy-pages)[@/]/iu.test(step.uses)
+      )
+        add(
+          violations,
+          !ancestors.length &&
+            location.startsWith(`${performanceSiteWorkflow}:`),
+          `${location}: unexpected Pages action`,
+        );
       if (!step.uses?.startsWith("./")) continue;
       const match =
         /^\.\/(?:approval-tools\/)?\.github\/actions\/([a-z0-9-]+)$/u.exec(
@@ -6179,6 +6192,66 @@ function validateCallGraph(workflows, actionOverrides, violations) {
     }
   };
   for (const file of Object.keys(workflows)) visit(file, null, []);
+}
+
+// The deploy job consumes only the artifact. It must never check out or run project code.
+function validatePerformanceSite(workflow, violations) {
+  add(
+    violations,
+    isDeepStrictEqual(workflow, {
+      name: "Performance results",
+      on: { push: { branches: ["main"] } },
+      permissions: {},
+      concurrency: { group: "performance-site", "cancel-in-progress": false },
+      jobs: {
+        build: {
+          "runs-on": UBUNTU.label,
+          "timeout-minutes": 30,
+          permissions: contentsRead,
+          defaults: { run: { shell: "bash" } },
+          steps: [
+            {
+              uses: actionReference("actions/checkout"),
+              with: {
+                ref: "${{ github.sha }}",
+                "fetch-depth": 0,
+                "persist-credentials": false,
+              },
+            },
+            { uses: SHARED_SETUP },
+            {
+              run: "npm ci --ignore-scripts --no-audit --no-fund",
+              "timeout-minutes": 20,
+            },
+            {
+              name: "Validate the readings against the previous main revision and build the site",
+              env: { BEFORE: "${{ github.event.before }}" },
+              run: 'node util/performance/build-site.mjs --before "$BEFORE" --output "$RUNNER_TEMP/performance-site"',
+            },
+            {
+              uses: actionReference("actions/upload-pages-artifact"),
+              with: { path: "${{ runner.temp }}/performance-site" },
+            },
+          ],
+        },
+        deploy: {
+          needs: "build",
+          "runs-on": UBUNTU.label,
+          "timeout-minutes": 10,
+          permissions: { pages: "write", "id-token": "write" },
+          environment: {
+            name: "github-pages",
+            url: "${{ steps.deployment.outputs.page_url }}",
+          },
+          defaults: { run: { shell: "bash" } },
+          steps: [
+            { id: "deployment", uses: actionReference("actions/deploy-pages") },
+          ],
+        },
+      },
+    }),
+    `${performanceSiteWorkflow}: require a read-only main build and isolated Pages deployment`,
+  );
 }
 
 // A separate qualification must never become a measurement or publishing job.
@@ -6548,6 +6621,12 @@ export const auditRepositoryControls = ({
           (fileName === candidateRetentionWorkflow && jobId === "retire"),
         `${fileName}:${jobId} has Actions write authority outside candidate retirement`,
       );
+      add(
+        violations,
+        job?.permissions?.pages !== "write" ||
+          (fileName === performanceSiteWorkflow && jobId === "deploy"),
+        `${fileName}:${jobId}: unexpected Pages write authority`,
+      );
       for (const step of actionSteps(job, "actions/setup-java")) {
         const corpusShadow =
           fileName === "release.yml" && jobId === "corpus_shard";
@@ -6573,6 +6652,7 @@ export const auditRepositoryControls = ({
   validateEvidenceWorkflows(workflows, violations);
   validateNativeProducerOutputs(workflows, violations);
   validateScannerDiagnostic(workflows[scannerDiagnosticWorkflow], violations);
+  validatePerformanceSite(workflows[performanceSiteWorkflow], violations);
   validatePerformanceLinux(workflows[performanceLinuxWorkflow], violations);
   validateQualityTooling(workflows, violations);
   const ci = workflows["ci.yml"] ?? {};

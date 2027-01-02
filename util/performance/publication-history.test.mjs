@@ -3,6 +3,7 @@ import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import {
   verifyPublicationHistory,
   checkPublicationRange,
+  protectedRange,
 } from "./publication-history.mjs";
 
 const schema = "run-3.schema.json";
@@ -14,6 +15,22 @@ const second = campaign + "/002.jsonl";
 const before = "a".repeat(40);
 const middle = "b".repeat(40);
 const head = "c".repeat(40);
+
+test("a skipped or failed push cannot reset the original public boundary", () => {
+  const history = [before, middle + " " + before, head + " " + middle];
+  for (const [prior, first] of [
+    [middle, before],
+    [before, middle],
+  ]) {
+    expect(protectedRange(history, prior, first)).toEqual({
+      start: before,
+      rows: history.slice(1),
+    });
+  }
+  expect(() => protectedRange(history, "d".repeat(40), before)).toThrow(
+    /first-parent/,
+  );
+});
 
 test("read the actual checkout's committed publication bytes", () => {
   const repository = process.cwd();

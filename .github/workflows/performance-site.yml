@@ -1,0 +1,54 @@
+name: Performance results
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: performance-site
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-producer
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        timeout-minutes: 20
+      - name: Validate the readings against the previous main revision and build the site
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: node util/performance/build-site.mjs --before "$BEFORE" --output "$RUNNER_TEMP/performance-site"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/performance-site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

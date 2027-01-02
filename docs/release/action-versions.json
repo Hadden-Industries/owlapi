@@ -9,6 +9,10 @@
       "tag": "v5.0.1",
       "revision": "bbc44d14a204704ccc493733616cd1e93a0321ec"
     },
+    "actions/deploy-pages": {
+      "tag": "v5.0.1",
+      "revision": "368f82528645a54fb793d4d04e342629a3f51346"
+    },
     "actions/download-artifact": {
       "tag": "v8.0.2",
       "revision": "9000827ccba6bdab643e8b6fd33ac0654aef8333"
@@ -28,6 +32,10 @@
     "actions/upload-artifact": {
       "tag": "v7.0.2",
       "revision": "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+    },
+    "actions/upload-pages-artifact": {
+      "tag": "v5.0.1",
+      "revision": "184611a949513b20f61dfa428290541c8711cfdf"
     }
   }
 }

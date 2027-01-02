@@ -46,6 +46,57 @@ const mutateWorkflow = (fileName, mutate) => {
 
 describe("repository workflow governance", () => {
   test.each([
+    [["on", "push", "branches", 0], "topic"],
+    [["on", "workflow_dispatch"], null],
+    [["jobs", "build", "permissions", "contents"], "write"],
+    [["jobs", "build", "steps", 0, "with", "ref"], "main"],
+    [["jobs", "build", "steps", 0, "with", "fetch-depth"], 1],
+    [["jobs", "build", "steps", 0, "with", "persist-credentials"], true],
+    [["jobs", "build", "steps", 2, "run"], "npm ci"],
+    [["jobs", "build", "steps", 3, "env", "BEFORE"], "${{ github.sha }}"],
+    [["jobs", "build", "steps", 3, "run"], "echo ${{ github.event.before }}"],
+    [["jobs", "build", "steps", 4, "with", "path"], "."],
+    [["jobs", "build", "steps", 4, "uses"], "actions/upload-pages-artifact@v5"],
+    [["jobs", "deploy", "needs"], []],
+    [["jobs", "deploy", "permissions", "contents"], "read"],
+    [["jobs", "deploy", "permissions", "pages"], "read"],
+    [["jobs", "deploy", "permissions", "id-token"], "none"],
+    [["jobs", "deploy", "environment", "name"], "other"],
+    [["jobs", "deploy", "steps", 0, "uses"], "actions/deploy-pages@v5"],
+    [["jobs", "deploy", "steps", 1], { run: "node index.js" }],
+  ])("rejects performance site drift at %j", (path, value) => {
+    const violations = mutateWorkflow("performance-site.yml", (doc) =>
+      doc.setIn(path, value),
+    );
+    expect(violations).toContain(
+      "performance-site.yml: require a read-only main build and isolated Pages deployment",
+    );
+  });
+
+  test("keeps Pages authority and actions out of other workflows", () => {
+    const upload = parseDocument(workflowSource("performance-site.yml")).getIn([
+      "jobs",
+      "build",
+      "steps",
+      4,
+      "uses",
+    ]);
+    const violations = mutateWorkflow(
+      "qualify-performance-linux.yml",
+      (doc) => {
+        doc.setIn(["jobs", "linux", "permissions", "pages"], "write");
+        doc.setIn(["jobs", "linux", "steps", 4], { uses: upload });
+      },
+    );
+    expect(violations).toContain(
+      "qualify-performance-linux.yml:linux: unexpected Pages write authority",
+    );
+    expect(violations).toContain(
+      "qualify-performance-linux.yml:linux: unexpected Pages action",
+    );
+  });
+
+  test.each([
     [["on", "push", "branches", 0], "main"],
     [["on", "push", "paths", 1], "**"],
     [["on", "workflow_call"], { secrets: { token: { required: true } } }],
