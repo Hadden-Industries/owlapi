@@ -10,6 +10,7 @@ import {
   withComparisonHostLock,
 } from "../../scripts/comparison-host-lock.mjs";
 import { isCurrentLoad } from "./pairing.mjs";
+import { comparisonWithdrawals } from "./publication-history.mjs";
 import {
   newRunId,
   missingSelection,
@@ -54,7 +55,11 @@ function campaignRecords(directories, campaign, operands) {
 }
 
 /** Read committed evidence directly, even on a host that cannot measure. */
-export async function savedComparison({ values, positionals }, directory) {
+export async function savedComparison(
+  { values, positionals },
+  directory,
+  publication,
+) {
   if (values.campaign) {
     const records = campaignRecords([directory], values.campaign);
     if (!records.length)
@@ -66,7 +71,8 @@ export async function savedComparison({ values, positionals }, directory) {
       const { readPreserveComparison } = await import("./preserve-reader.mjs");
       return readPreserveComparison({ directory, campaign: values.campaign });
     }
-    return compareCampaign(records);
+    const withdrawn = await comparisonWithdrawals(records, publication);
+    return compareCampaign(records, { withdrawn });
   }
   const local = positionals.map((value) => runId.test(value));
   if (local[0] !== local[1])
@@ -92,7 +98,11 @@ export async function savedComparison({ values, positionals }, directory) {
         companions.push(record);
     }
   }
-  return compareRuns(left, right, companions);
+  const withdrawn = await comparisonWithdrawals(
+    [left, right, ...companions],
+    publication,
+  );
+  return compareRuns(left, right, companions, { withdrawn });
 }
 
 function remaining(plan, cases, records, requested) {

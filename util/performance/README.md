@@ -202,6 +202,11 @@ Supply two regular run IDs from `list`, two sealed file paths, or one campaign I
 Keep companion files including the control alongside the runs under their original names.
 For a distributed campaign, collect the sealed files in one directory and pass its absolute path with `--directory`.
 Comparison reads saved evidence without recovery, installation or workers.
+For public campaigns, compare from an up-to-date full checkout.
+The CLI checks withdrawals at the local Git revision, verifies their original campaign, run and seal, and withholds paired credit for an affected dispatch.
+It refuses an uncommitted withdrawal ledger.
+It cannot see withdrawals published after that revision.
+Check the current protected revision before using evidence for a release.
 Campaign discovery validates headers within the 1 MB limit and checks matching records in full.
 Comparison checks sealed files in both operand directories.
 It counts copies of a run once when the verified plan and closing digests agree.

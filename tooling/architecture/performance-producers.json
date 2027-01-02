@@ -1615,14 +1615,15 @@
       "paths": [
         "util/performance/projection.mjs",
         "util/performance/edition.mjs",
+        "util/performance/publication-history.mjs",
         "util/performance/publication.mjs"
       ],
-      "callers": "performance publish and validated edition replay",
+      "callers": "performance publish, savedComparison and validated edition replay",
       "subject": "Original sealed runs, independently pinned inventory, clearance and private evidence",
       "operation": "Verify run identities, controls, dispatch order and required attachments. Pack whole runs under one byte-exact prefix.",
       "metrics": "Original clocks, units and ordered observations without derived results",
       "output": "Cleared JSONL parts up to 1 MB, checked against each original digest. Only scheduled JS ontology campaigns can enter the first public edition.",
-      "readers": "Private specialist replay and the public edition reader. Comparison owns eligibility.",
+      "readers": "Private specialist replay and shared campaign, seal and withdrawal checks for the CLI and public edition. Comparison owns eligibility.",
       "replacement": "Reuse decodeJavaObservation and pinnedJavaSettings in checkJava to avoid duplicating receipt and pin rules. Keep independent clearance, privacy, request order, membership, attachment budgets and exact reconstruction in projection.mjs.",
       "parity": "records.test.mjs and projection.test.mjs cover round trips, controls, unsupported inputs, interruptions, missing shares, privacy and trace substitution. Compare valid launch, changed original and retained refusal pin without settings credit.",
       "retirement": "Retain the public reader while a supported edition exists. Retire a private attachment path only when its final evidence obligation moves."
@@ -1999,7 +2000,6 @@
       "id": "public-report",
       "role": "gate",
       "paths": [
-        "util/performance/publication-history.mjs",
         "util/performance/site-data.mjs",
         "util/performance/page/results.mjs",
         "util/performance/build-site.mjs",

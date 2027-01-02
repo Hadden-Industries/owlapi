@@ -345,6 +345,7 @@ const measurementInternals = performanceModules(
 const readers = performanceModules(
   "projection",
   "edition",
+  "publication-history",
   "batch-reader",
   "block-reader",
   "preserve-reader",
@@ -377,7 +378,6 @@ const performanceRoots = new Set([
 // Changes to the generated site must not change the measured harness.
 const presentation = new Set(
   performanceModules(
-    "publication-history",
     "site-data",
     "build-site",
     "page/results",

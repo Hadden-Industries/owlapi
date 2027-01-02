@@ -281,6 +281,7 @@ const measuredInputs = [
   "util/performance/profile-selection.mjs",
   "util/performance/profile-trial.mjs",
   "util/performance/projection.mjs",
+  "util/performance/publication-history.mjs",
   "util/performance/publication.mjs",
   "util/performance/records.mjs",
   "util/performance/resolution-probe.mjs",

@@ -1,24 +1,12 @@
 /** Materialize public data independently of browsers, styles and templates. */
 import { isDeepStrictEqual } from "node:util";
 import { compareCampaign } from "./comparison.mjs";
-import {
-  decodeEdition,
-  editionSchema,
-  editionSchemaDigest,
-  verifyEditionHistory,
-  withdrawals,
-} from "./edition.mjs";
+import { readPublications } from "./publication-history.mjs";
 import { recordsAt } from "./page/results.mjs";
-import { digest, runId } from "./records.mjs";
+import { digest } from "./records.mjs";
 
 const encode = (value) => Buffer.from(JSON.stringify(value) + "\n");
 const identity = (bytes) => ({ size: bytes.length, sha256: digest(bytes) });
-const schemas = new Map([
-  ["publication-1.schema.json", editionSchemaDigest],
-  ["run-3.schema.json", editionSchema],
-]);
-const ledger = "withdrawn.jsonl";
-
 function summary(reports) {
   const counts = { pass: 0, fail: 0, inconclusive: 0, "not measured": 0 };
   const changes = [];
@@ -75,55 +63,16 @@ function indexRuns(records, originals) {
 }
 
 export async function siteData(repository, inputs) {
-  const output = new Map(),
-    grouped = new Map(),
-    known = new Map();
-  for (const [name, sha] of schemas) {
-    if (!inputs.has(name) || digest(inputs.get(name)) !== sha)
-      throw Error("Unexpected schema " + name);
-    output.set("data/" + name, inputs.get(name));
-  }
-  for (const [path, bytes] of inputs) {
-    if (schemas.has(path) || path === ledger) continue;
-    const [id, name, extra] = path.split("/");
-    if (
-      !runId.test(id) ||
-      extra !== undefined ||
-      !/^\d{3,}\.jsonl$/u.test(name)
-    )
-      throw Error("Unknown publication path " + path);
-    if (!grouped.has(id)) grouped.set(id, []);
-    grouped.get(id).push({ name, bytes, sha256: digest(bytes) });
-    output.set("data/campaigns/" + path, bytes);
-  }
-  const editions = [];
-  for (const id of [...grouped.keys()].sort().reverse()) {
-    const files = grouped
-      .get(id)
-      .sort((a, b) => parseInt(a.name, 10) - parseInt(b.name, 10));
-    try {
-      const replay = decodeEdition(id, files);
-      await verifyEditionHistory(
-        replay.records[0].plan,
-        replay.tip,
-        repository,
-      );
-      for (const record of replay.records) {
-        if (known.has(record.run.run))
-          throw Error("Repeated public run identity");
-        known.set(record.run.run, record);
-      }
-      editions.push({ id, files, ...replay });
-    } catch (cause) {
-      throw Error(
-        id + " [" + files.map((f) => f.name).join(", ") + "] " + cause.message,
-        { cause },
-      );
-    }
-  }
-  const entries = withdrawals(inputs.get(ledger) ?? Buffer.alloc(0), known);
-  if (inputs.has(ledger)) output.set("data/" + ledger, inputs.get(ledger));
-  const withdrawn = new Set(entries.map((row) => row.run));
+  const { editions, entries, withdrawn } = await readPublications(
+    repository,
+    inputs,
+  );
+  const output = new Map();
+  for (const [path, bytes] of inputs)
+    output.set(
+      (path.includes("/") ? "data/campaigns/" : "data/") + path,
+      bytes,
+    );
   const campaigns = [];
   for (const { id, files, records, originals, missing, pin, tip } of editions) {
     const [{ plan, run }] = records;

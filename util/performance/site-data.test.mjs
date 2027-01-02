@@ -81,34 +81,83 @@ test.each([true, false])(
     } else expect(row.estimate).toBeNull();
   },
 );
-test("the first edition survives a linked repeat and an exact withdrawal removes only its decision", async () => {
-  const a = await add();
-  const b = await add({ offset: 1, follows: a.campaign });
-  const [control] = a.records;
+function withdraw(record, seal = record.end.sha256) {
   inputs.set(
     "withdrawn.jsonl",
     Buffer.from(
       JSON.stringify({
         t: "withdrawal",
-        campaign: a.campaign,
-        run: control.run.run,
-        seal: control.end.sha256,
-        reason: "Operator withdrew the control",
+        campaign: record.run.campaign,
+        run: record.run.run,
+        seal,
+        reason: "Operator withdrew the run",
       }) + "\n",
     ),
   );
-  const output = await siteData(root, inputs);
-  const { campaigns } = json(output, "data/campaigns.json");
-  expect(campaigns.map((c) => c.id)).toEqual([b.campaign, a.campaign]);
-  expect(campaigns[0].follows).toBe(a.campaign);
-  expect(campaigns[0].summary.counts.pass).toBe(3);
-  expect(campaigns[1].summary.counts["not measured"]).toBe(3);
-  expect(campaigns[1].withdrawals[0].reason).toContain("withdrew");
-  expect(
-    output
-      .get("data/campaigns/" + a.campaign + "/001.jsonl")
-      .equals(a.files[0].bytes),
-  ).toBe(true);
+}
+function comparisons(c) {
+  return [
+    { values: { campaign: c.campaign } },
+    { values: {}, positionals: c.records.slice(1).map((r) => r.run.run) },
+    { values: {}, positionals: c.paths.slice(1) },
+  ];
+}
+test.each([0, 2])(
+  "the first edition survives a linked repeat and withdrawing slot %i removes only its decision",
+  async (slot) => {
+    const a = await add();
+    const b = await add({ offset: 1, follows: a.campaign });
+    withdraw(a.records[slot]);
+    const output = await siteData(root, inputs);
+    const { campaigns } = json(output, "data/campaigns.json");
+    expect(campaigns.map((c) => c.id)).toEqual([b.campaign, a.campaign]);
+    expect(campaigns[0].follows).toBe(a.campaign);
+    expect(campaigns[0].summary.counts.pass).toBe(3);
+    expect(campaigns[1].summary.counts["not measured"]).toBe(3);
+    expect(campaigns[1].withdrawals[0].reason).toContain("withdrew");
+    expect(
+      output
+        .get("data/campaigns/" + a.campaign + "/001.jsonl")
+        .equals(a.files[0].bytes),
+    ).toBe(true);
+    for (const c of [a, b]) {
+      const reports = json(output, "data/results/" + c.campaign + ".json");
+      for (const parsed of comparisons(c)) {
+        const cli = await savedComparison(parsed, dir, {
+          repository: root,
+          inputs,
+        });
+        expect(cli).toEqual(parsed.values.campaign ? reports : reports[0]);
+        expect(comparisonTable(cli)).toContain(
+          c === a ? "not measured" : "pass",
+        );
+      }
+    }
+  },
+);
+test("reject a false ledger seal and a different private copy of a withdrawn control", async () => {
+  const c = await add();
+  const [control, other] = c.records;
+  const source = { repository: root, inputs };
+  withdraw(control, other.end.sha256);
+  for (const parsed of comparisons(c))
+    await expect(savedComparison(parsed, dir, source)).rejects.toThrow(
+      /withdrawal/i,
+    );
+
+  withdraw(control);
+  const local = join(dir, "private");
+  const changed = await makeCampaign(local, {
+    code,
+    harness,
+    failedControl: true,
+  });
+  expect(changed.records[0].run.run).toBe(control.run.run);
+  expect(changed.records[0].end.sha256).not.toBe(control.end.sha256);
+  for (const parsed of comparisons(changed))
+    await expect(savedComparison(parsed, local, source)).rejects.toThrow(
+      /withdraw|public|seal/i,
+    );
 });
 test("require the original schemas, identified parts and a recorded method", async () => {
   expect(

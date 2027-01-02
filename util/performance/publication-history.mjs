@@ -1,14 +1,22 @@
 /** Check every protected first-parent transition, including changes reverted
  * within a single push. The site validates the contents of the final edition. */
+import { fileURLToPath } from "node:url";
 import { readControllerBlob } from "../../scripts/release-controller-blob.mjs";
 import { reportGit } from "../owlapi-reference/comparison-report-git.mjs";
-import { partName } from "./edition.mjs";
-import { runId } from "./records.mjs";
+import {
+  partName,
+  decodeEdition,
+  editionSchema,
+  editionSchemaDigest,
+  verifyEditionHistory,
+  withdrawals,
+} from "./edition.mjs";
+import { digest, runId } from "./records.mjs";
 
 const folder = "docs/performance/readings";
 const schema = "run-3.schema.json";
 const policy = "publication-1.schema.json";
-const withdrawn = "withdrawn.jsonl";
+const withdrawnFile = "withdrawn.jsonl";
 const oid = /^[a-f0-9]{40}$/u;
 
 function inventory(listing) {
@@ -24,7 +32,7 @@ function inventory(listing) {
     const path = fullPath.slice(folder.length + 1);
     if (files.has(path)) throw Error("Duplicate publication path");
     files.set(path, id);
-    if ([schema, policy, withdrawn].includes(path)) continue;
+    if ([schema, policy, withdrawnFile].includes(path)) continue;
     const [campaign, name, extra] = path.split("/");
     if (!runId.test(campaign) || extra !== undefined || !name)
       throw Error("Unsupported publication path");
@@ -61,14 +69,14 @@ export function checkPublicationRange(
       for (const [path, id] of prior.files)
         if (
           !current.files.has(path) ||
-          (path !== withdrawn && current.files.get(path) !== id)
+          (path !== withdrawnFile && current.files.get(path) !== id)
         )
           throw Error("Changed immutable publication file: " + path);
       for (const [campaign, count] of prior.campaigns)
         if (current.campaigns.get(campaign) !== count)
           throw Error("Cannot extend a closed campaign: " + campaign);
     }
-    if (current.files.get(withdrawn) !== prior?.files.get(withdrawn)) {
+    if (current.files.get(withdrawnFile) !== prior?.files.get(withdrawnFile)) {
       const bytes = readWithdrawals(commit);
       const suffix = bytes.subarray(lines.length);
       if (
@@ -117,6 +125,10 @@ export function verifyPublicationHistory(repository, before, head) {
     (before === head || head !== process.env.GITHUB_SHA)
   )
     throw Error("Invalid publication push range");
+  return committedPublication(repository, before, head);
+}
+
+function committedPublication(repository, before, head) {
   const git = (...args) => reportGit(repository, args);
   if (git("rev-parse", "HEAD").trim() !== head)
     throw Error("Publication HEAD mismatch");
@@ -152,7 +164,113 @@ export function verifyPublicationHistory(repository, before, head) {
     head,
     rows,
     (commit) => git("ls-tree", "-rz", "--full-tree", commit, "--", folder),
-    (commit) => read(commit, withdrawn),
+    (commit) => read(commit, withdrawnFile),
   );
   return new Map(Array.from(files.keys(), (path) => [path, read(head, path)]));
+}
+
+const schemas = new Map([
+  [policy, editionSchemaDigest],
+  [schema, editionSchema],
+]);
+
+/** Resolve each public withdrawal against the same authenticated original for
+ * CLI, release and site consumers. Only the site writes the data downloads. */
+export async function readPublications(repository, inputs) {
+  const grouped = new Map(),
+    known = new Map();
+  for (const [name, sha] of schemas) {
+    if (!inputs.has(name) || digest(inputs.get(name)) !== sha)
+      throw Error("Unexpected schema " + name);
+  }
+  for (const [path, bytes] of inputs) {
+    if (schemas.has(path) || path === withdrawnFile) continue;
+    const [id, name, extra] = path.split("/");
+    if (
+      !runId.test(id) ||
+      extra !== undefined ||
+      !/^\d{3,}\.jsonl$/u.test(name)
+    )
+      throw Error("Unknown publication path " + path);
+    if (!grouped.has(id)) grouped.set(id, []);
+    grouped.get(id).push({ name, bytes, sha256: digest(bytes) });
+  }
+  const editions = [];
+  for (const id of [...grouped.keys()].sort().reverse()) {
+    const files = grouped
+      .get(id)
+      .sort((a, b) => parseInt(a.name, 10) - parseInt(b.name, 10));
+    try {
+      const replay = decodeEdition(id, files);
+      await verifyEditionHistory(
+        replay.records[0].plan,
+        replay.tip,
+        repository,
+      );
+      for (const record of replay.records) {
+        if (known.has(record.run.run))
+          throw Error("Repeated public run identity");
+        known.set(record.run.run, record);
+      }
+      editions.push({ id, files, ...replay });
+    } catch (cause) {
+      throw Error(
+        id + " [" + files.map((f) => f.name).join(", ") + "] " + cause.message,
+        { cause },
+      );
+    }
+  }
+  const entries = withdrawals(
+    inputs.get(withdrawnFile) ?? Buffer.alloc(0),
+    known,
+  );
+
+  const withdrawn = new Set(entries.map((row) => row.run));
+  return { entries, withdrawn, editions, known };
+}
+
+/** A local comparison reflects the checked-out Git snapshot. Never infer a
+ * withdrawal from a file name or accept a divergent copy of a public run. */
+export async function comparisonWithdrawals(
+  records,
+  {
+    repository = fileURLToPath(new URL("../../", import.meta.url)),
+    inputs,
+  } = {},
+) {
+  if (!records.some(({ run }) => run.campaign)) return new Set();
+  const git = (...args) => reportGit(repository, args).trim();
+  const head = git("rev-parse", "HEAD");
+  if (!inputs) {
+    const file = folder + "/" + withdrawnFile;
+    if (git("status", "--porcelain", "--", file))
+      throw Error(
+        "Commit or resolve the pending public withdrawal ledger before comparison",
+      );
+    if (!git("log", "--first-parent", "-1", "--format=%H", head, "--", file)) {
+      if (git("rev-parse", "HEAD") !== head)
+        throw Error("Public withdrawal history changed during comparison");
+      return new Set();
+    }
+    inputs = committedPublication(repository, head, head);
+  }
+  const { withdrawn, known, editions } = await readPublications(
+    repository,
+    inputs,
+  );
+  const published = new Set(editions.map((e) => e.id));
+  for (const { run, end } of records) {
+    const original = known.get(run.run);
+    if (!original && !published.has(run.campaign)) continue;
+    if (
+      !original ||
+      original.run.campaign !== run.campaign ||
+      original.run.plan !== run.plan ||
+      original.end.sha256 !== end.sha256
+    )
+      throw Error("Comparison input conflicts with public run seal " + run.run);
+  }
+  if (git("rev-parse", "HEAD") !== head)
+    throw Error("Public withdrawal history changed during comparison");
+  return withdrawn;
 }
