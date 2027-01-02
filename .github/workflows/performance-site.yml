@@ -32,12 +32,19 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: node util/performance/build-site.mjs --before "$BEFORE" --output "$RUNNER_TEMP/performance-site"
+      - name: Require this push to remain the main tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |-
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          test "$tip" = "$GITHUB_SHA"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: ${{ runner.temp }}/performance-site
 
   deploy:
     needs: build
+    if: github.run_attempt == '1'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
@@ -51,4 +58,5 @@ jobs:
         shell: bash
     steps:
       - id: deployment
+        if: github.run_attempt == '1'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

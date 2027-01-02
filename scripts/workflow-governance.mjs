@@ -6229,6 +6229,14 @@ function validatePerformanceSite(workflow, violations) {
               run: 'node util/performance/build-site.mjs --before "$BEFORE" --output "$RUNNER_TEMP/performance-site"',
             },
             {
+              name: "Require this push to remain the main tip",
+              env: { GH_TOKEN: "${{ github.token }}" },
+              run: [
+                'tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)',
+                'test "$tip" = "$GITHUB_SHA"',
+              ].join("\n"),
+            },
+            {
               uses: actionReference("actions/upload-pages-artifact"),
               with: { path: "${{ runner.temp }}/performance-site" },
             },
@@ -6236,6 +6244,7 @@ function validatePerformanceSite(workflow, violations) {
         },
         deploy: {
           needs: "build",
+          if: "github.run_attempt == '1'",
           "runs-on": UBUNTU.label,
           "timeout-minutes": 10,
           permissions: { pages: "write", "id-token": "write" },
@@ -6245,7 +6254,11 @@ function validatePerformanceSite(workflow, violations) {
           },
           defaults: { run: { shell: "bash" } },
           steps: [
-            { id: "deployment", uses: actionReference("actions/deploy-pages") },
+            {
+              id: "deployment",
+              if: "github.run_attempt == '1'",
+              uses: actionReference("actions/deploy-pages"),
+            },
           ],
         },
       },
