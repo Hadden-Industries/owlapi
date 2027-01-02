@@ -1272,6 +1272,69 @@ test("standalone grouped Java requires a proof marker even for failed launches",
   expect(() => replay(failed)).toThrow(/jvmProof/);
 });
 
+async function signedProjection() {
+  const { header, receipt } = await batchExample("javascript");
+  tagComparison(header, "grouped");
+  const { plan, run } = header;
+  const files = [
+    { path: "index.js", sha256: digest("stub") },
+    { path: "package-lock.json", sha256: digest("lock") },
+    { path: "package.json", sha256: digest("manifest") },
+  ];
+  const identity = {
+    harnessSha256: plan.harness,
+    candidate: {
+      mode: "SOURCE",
+      head: plan.code,
+      files,
+      contentSha256: digest(json(files)),
+    },
+  };
+  plan.comparisonSubjectSha256 = comparisonIdentity(identity);
+  const subject = {
+    source: "signed-source",
+    commit: plan.code,
+    tree: "c".repeat(40),
+    sourceSha256: digest("Git inventory"),
+    name: "@hadden-industries/owlapi",
+    version: "0.1.0",
+    node: "26.15.1",
+    sourceNode: "26.15.1",
+    packageLockSha256: digest("lock"),
+    developmentPinsSha256: digest("development pins"),
+    dependencies: [],
+    patches: [],
+    installed: comparisonIdentity([
+      ["node_modules/owlapi/index.js", digest("stub")],
+      ["node_modules/owlapi/package-lock.json", digest("lock")],
+      ["node_modules/owlapi/package.json", digest("manifest")],
+    ]),
+  };
+  plan.packages = [subject];
+  const replay = () => {
+    run.subject = comparisonIdentity(subject);
+    receipt.binding.subject = run.subject;
+    receipt.binding.installed = subject.installed;
+    return single(plan, seal(header, [receipt, programPoll], 1), [
+      [run.run, "subject", json(identity)],
+    ]);
+  };
+  expect(replay().records[0].workers[0].phases).toEqual(receipt.phases);
+  return { replay, plan, subject };
+}
+
+test("grouped projection binds the measured harness to SOURCE", async () => {
+  const { replay, plan } = await signedProjection();
+  plan.harness = digest("other harness");
+  expect(replay).toThrow(/attachments/u);
+});
+
+test("grouped projection binds installed bytes to SOURCE", async () => {
+  const { replay, subject } = await signedProjection();
+  subject.installed = digest("substituted installation");
+  expect(replay).toThrow(/attachments/u);
+});
+
 test("grouped Java checks independently pinned intent before projection", async () => {
   const { header, receipt } = await batchExample("java");
   tagComparison(header, "grouped");

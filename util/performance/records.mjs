@@ -93,7 +93,10 @@ import {
   validOpenWork,
   validWebVowlProfile,
 } from "../owlapi-reference/profiling/results.mjs";
-import { comparisonIdentity } from "../owlapi-reference/comparison-evidence.mjs";
+import {
+  comparisonIdentity,
+  signedInstallationFiles,
+} from "../owlapi-reference/comparison-evidence.mjs";
 const schemaPath = "../../docs/performance/readings/run-3.schema.json";
 const schemaUrl = new URL(schemaPath, import.meta.url);
 const schemaBytes = readFileSync(schemaUrl);
@@ -567,6 +570,16 @@ export function* batchMemoryDispatch({ cases: [{ definition, memory }] }) {
   }
 }
 
+/** Java has its own classpath. All JS profiles must use the exact same
+ * installation and every role must agree on the rest of the plan. */
+export function verifyBatchPlan(plan, javascript) {
+  const expected =
+    plan.engine === "java"
+      ? { ...javascript, engine: "java", packages: plan.packages }
+      : javascript;
+  assert.deepEqual(plan, expected, "Different batch plans");
+}
+
 // The compact pin binds the complete comparison identity without copying
 // private checkout inventories into the portable run.
 export function verifyBatchSubject(plan, identity) {
@@ -578,6 +591,7 @@ export function verifyBatchSubject(plan, identity) {
   assert.equal(comparisonIdentity(identity), plan.comparisonSubjectSha256);
   const { candidate, harnessSha256, reportCampaign } = identity;
   assert.match(harnessSha256, /^[a-f0-9]{64}$/u);
+  assert.equal(plan.harness, harnessSha256, "Different batch harness");
   if (reportCampaign) {
     assert.match(reportCampaign.sourceCommit, /^[a-f0-9]{40}$/u);
     assert.equal(reportCampaign.harnessCommit, plan.code);
@@ -588,6 +602,11 @@ export function verifyBatchSubject(plan, identity) {
     assert.equal(candidate.mode, "SOURCE");
     assert.equal(candidate.head, subject.commit);
     assert.equal(subject.commit, plan.code);
+    assert.equal(
+      subject.installed,
+      comparisonIdentity(signedInstallationFiles(candidate.files)),
+      "Different signed batch installation",
+    );
     if (reportCampaign) {
       assert.equal(candidate.sourceCommit, subject.commit);
       assert.equal(candidate.sourceLockSha256, subject.packageLockSha256);

@@ -18,7 +18,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertPackageIdentity } from "../../scripts/package-identity.mjs";
 import { currentResolutionPlatform } from "../../scripts/release-consumer-resolution.mjs";
 import { bindRetainedConsumerLock } from "./comparison-release-evidence.mjs";
-import { comparisonIdentity, sha256 } from "./comparison-evidence.mjs";
+import {
+  comparisonIdentity,
+  sha256,
+  sortedInstallation,
+} from "./comparison-evidence.mjs";
 
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -72,8 +76,7 @@ export async function installedContentFiles(
   if (locations) {
     for (const location of locations) await visit(location, location);
   } else await visit("node_modules");
-  files.sort(([left], [right]) => (left < right ? -1 : left === right ? 0 : 1));
-  return files;
+  return sortedInstallation(files);
 }
 
 export async function installedContentDigest(consumerDirectory, locations) {

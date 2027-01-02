@@ -281,7 +281,7 @@ function packedIdentity(method) {
       ]),
       sourceCommit,
     },
-    harnessSha256: sha256("comparison harness"),
+    harnessSha256: method.harness,
     reportCampaign: { sourceCommit, harnessCommit: method.code },
   };
 }
@@ -315,6 +315,9 @@ test("packed campaign provenance binds a private role without copying a consumer
     expect(() =>
       verifyBatchSubject(trial.plan, { ...identity, ...change }),
     ).toThrow();
+  expect(() =>
+    verifyBatchSubject({ ...trial.plan, harness: sha256("other") }, identity),
+  ).toThrow("Different batch harness");
   const changed = structuredClone(trial.plan);
   changed.packages[0].archive = sha256("other");
   expect(() => verifyBatchSubject(changed, identity)).toThrow();
@@ -1266,6 +1269,61 @@ test.each(["archive", "npm"])(
         }
         expect(await verify()).toEqual({ ...view, action: "verify" });
         expect(observed).toHaveBeenCalled();
+        // Keep the packed bytes fixed. A changed dependency pin on only the
+        // second profile must disagree even after resealing the entire view.
+        const file = join(environment.outputDirectory, "api-batch-links.json");
+        const saved = await readFile(file);
+        const changed = JSON.parse(saved);
+        const link = changed.receipts.timed[1];
+        const path = join(directory, link.run + ".jsonl");
+        const originalRun = await readFile(path, "utf8");
+        const rows = originalRun
+          .trimEnd()
+          .split("\n")
+          .map((line) => JSON.parse(line));
+        const [plan, , run] = rows;
+        const [subject] = plan.packages;
+        subject.dependencies.push({
+          slots: ["other"],
+          version: "1.0.0",
+          integrity: "sha512-" + "A".repeat(86) + "==",
+        });
+        run.subject = comparisonIdentity(subject);
+        rows.find((row) => row.t === "worker").binding.subject = run.subject;
+        const bytes = (part) =>
+          part.map((row) => JSON.stringify(row) + "\n").join("");
+        run.plan = sha256(bytes(rows.slice(0, 2)));
+        link.digest = run.plan;
+        const end = rows.at(-1);
+        delete end.sha256;
+        end.sha256 = sha256(bytes(rows.slice(2)));
+        link.sha256 = end.sha256;
+        changed.viewSha256 = comparisonIdentity({
+          ...view,
+          receipts: changed.receipts,
+        });
+        observed.mockClear();
+        try {
+          await writeFile(path, bytes(rows));
+          await writeFile(file, JSON.stringify(changed));
+          expect((await reopenRun(path)).end).toEqual(end);
+          // Check replay itself before the campaign's older verification
+          // record could independently reject the replaced view.
+          const { readFrozenBaseline } = await import("./batch-baseline.mjs");
+          const { javaSuite } = await readFrozenBaseline({
+            directory,
+            path: environment.javaBaselinePath,
+            digest: changed.javaBasis.digest,
+          });
+          await expect(
+            links.reopenLinkedComparison(changed, undefined, javaSuite),
+          ).rejects.toThrow("Different batch plans");
+          await expect(verify()).rejects.toThrow("Different batch plans");
+          expect(observed).not.toHaveBeenCalled();
+        } finally {
+          await writeFile(path, originalRun);
+          await writeFile(file, saved);
+        }
         expect(reference).not.toHaveBeenCalled();
         continue;
       }
@@ -1650,7 +1708,9 @@ async function checkBaselineReceipts(
   const sealed = join(directory, link.run + ".jsonl");
   const record = await readRun(sealed);
   const path = join(scratch, "partial-seed.json");
+  const { platform, arch } = record.run.environment;
   const runtime = {
+    platform: platform + "-" + arch,
     provenance: { jdk, classpathLockSha256: native.lockSha256 },
     javaVersion: jdk.version,
     javaVmName,
@@ -1686,6 +1746,30 @@ async function checkBaselineReceipts(
   expect((await read()).javaSuite.results.map((row) => row.id)).toEqual([
     second,
   ]);
+  // Pin the same substitution in the seed and snapshot. Only the original
+  // sealed Java link can disprove the resulting, internally consistent claim.
+  for (const key of ["platform", "classpathLockSha256"]) {
+    const changed = JSON.parse(snapshot);
+    if (key === "platform") changed.runtime.platform = "other-x64";
+    else changed.runtime.provenance[key] = sha256("other classpath");
+    const replacement = JSON.stringify({
+      ...changed.runtime,
+      environment: { platform: changed.runtime.platform },
+      results: [],
+    });
+    changed.seed.digest = sha256(replacement);
+    const bytes = JSON.stringify(changed);
+    const pin = sha256(bytes);
+    await writeFile(path + ".runs." + pin + ".json", bytes, { flag: "wx" });
+    await writeFile(path, replacement);
+    try {
+      await expect(
+        readFrozenBaseline({ directory, path, digest: pin }),
+      ).rejects.toThrow("Different Java baseline " + key);
+    } finally {
+      await writeFile(path, seed);
+    }
+  }
   const frozen = await links.readLinkedHeader(join(scratch, "frozen"));
   frozen.javaBasis.digest = digest;
   const outputDirectory = join(scratch, "baseline-replay");

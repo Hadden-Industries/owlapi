@@ -241,9 +241,20 @@ async function replay(path, directory, selection) {
         },
       )
     : [];
-  for (const { suite } of selected) {
-    // The pointer authenticates snapshot bytes, not the labels of a released
-    // Java observation. The sealed batch reader derives both without a JVM.
+  for (const { record, suite } of selected) {
+    // The pointer authenticates snapshot bytes. Derive provenance from
+    // every sealed link independently of the seed and the replay machine.
+    const { platform, arch } = record.run.environment;
+    assert.equal(
+      runtime.platform,
+      platform + "-" + arch,
+      "Different Java baseline platform",
+    );
+    assert.equal(
+      runtime.provenance.classpathLockSha256,
+      record.plan.packages[0].lockSha256,
+      "Different Java baseline classpathLockSha256",
+    );
     for (const key of ["javaVersion", "owlapiVersion"])
       assert.equal(runtime[key], suite[key], "Different Java baseline " + key);
     for (const row of suite.results) {

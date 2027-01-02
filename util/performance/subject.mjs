@@ -34,6 +34,8 @@ import {
 import {
   comparisonIdentity,
   sha256,
+  signedInstallationFiles,
+  signedPackageLocation,
 } from "../owlapi-reference/comparison-evidence.mjs";
 import {
   captureSourceIdentity,
@@ -558,17 +560,14 @@ async function signedInstallation(coordinate, directory, prior, reopen) {
       entries.some(({ path }) => path === required),
       "Missing source entry " + required,
     );
-  const location = "node_modules/owlapi";
+  const location = signedPackageLocation;
   const packageDirectory = join(consumerDirectory, location);
   if (!reopen) await mkdir(consumerDirectory);
   const files = await exportBlobs(
     entries,
     reopen ? undefined : packageDirectory,
   );
-  const expected = files.map(({ path, sha256 }) => [
-    location + "/" + path,
-    sha256,
-  ]);
+  const expected = signedInstallationFiles(files);
   const retained = reopen && (await readConsumerControls(consumerDirectory));
   if (retained)
     assertInstalledCampaignFiles(

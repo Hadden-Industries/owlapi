@@ -477,14 +477,26 @@ async function linkedJavaSeed(seed) {
     runCount,
     fixtureSha256,
   } = header.cases[0].definition;
+  const { platform, arch } = record.run.environment;
   const runtime = {
     parameters: { syntaxCount, importClosureCount, warmupCount, runCount },
-    provenance: { jdk },
+    platform: platform + "-" + arch,
+    provenance: {
+      jdk,
+      classpathLockSha256: header.plan.packages[0].lockSha256,
+    },
     javaVmName,
     javaVersion: jdk.version,
     owlapiVersion: header.plan.packages[0].version,
   };
-  writeFileSync(seed, JSON.stringify({ ...runtime, results: [] }));
+  writeFileSync(
+    seed,
+    JSON.stringify({
+      ...runtime,
+      environment: { platform: runtime.platform },
+      results: [],
+    }),
+  );
   const schema = "java-batch-links/1";
   const selection = JSON.stringify({
     schema,

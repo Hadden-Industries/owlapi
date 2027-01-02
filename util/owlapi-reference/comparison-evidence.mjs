@@ -9,6 +9,25 @@ export const sha256 = (bytes) =>
 
 export const comparisonIdentity = (value) => sha256(canonicalJson(value));
 
+/** Order freshly collected path/hash pairs by installed path, independently
+ * of filesystem traversal order or Git tree ordering. */
+export function sortedInstallation(files) {
+  return files.sort(([a], [b]) => (a < b ? -1 : a === b ? 0 : 1));
+}
+
+export const signedPackageLocation = "node_modules/owlapi";
+
+/** Signed exports have no runtime dependencies. Rebuild the same installed
+ * path/hash pairs from Git entries at admission or SOURCE files at replay. */
+export function signedInstallationFiles(files) {
+  return sortedInstallation(
+    files.map(({ path, sha256 }) => [
+      signedPackageLocation + "/" + path,
+      sha256,
+    ]),
+  );
+}
+
 /** Read the literal method roster from its own Git revision without executing historical JS. */
 export function measuredMethodPaths(source) {
   const match =

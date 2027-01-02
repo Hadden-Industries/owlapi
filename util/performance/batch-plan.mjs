@@ -39,6 +39,7 @@ import {
   checkBatchCounts,
   checkBatchMemorySize,
   planDigest,
+  verifyBatchPlan,
   verifyBatchSubject,
 } from "./records.mjs";
 import { verifiedRuntimeFiles } from "./runtime-index.mjs";
@@ -683,12 +684,7 @@ export async function admitBatchSources({
     assert.equal(row.fixtureSha256, fixtureSha256);
     for (const [key, count] of Object.entries(benchmarkParameters))
       assert.equal(row[key], count);
-    assert.deepEqual(
-      source.plan,
-      source === java
-        ? { ...first.plan, engine: "java", packages: source.plan.packages }
-        : first.plan,
-    );
+    verifyBatchPlan(source.plan, first.plan);
   }
   assert.equal(!!comparisonSubject, !!first.plan.comparisonSubjectSha256);
   if (comparisonSubject)

@@ -35,6 +35,7 @@ import {
   defaultRunDirectory,
   verifyBatchMemoryLinks,
   verifyBatchReceiptLinks,
+  verifyBatchPlan,
   verifyBatchSubject,
 } from "./records.mjs";
 
@@ -356,7 +357,7 @@ async function openLinkedEvidence(header, directory, replay) {
   const jsSuites = new Map();
   const workers = new Map();
   const workloadIds = [...request.input].sort();
-  let first;
+  const javascriptPlan = selected[live ? 1 : 0].record.plan;
   for (const [index, role] of roles.entries()) {
     const engine = role === "java" ? "java" : "javascript";
     const { record, suite, memory } = selected[index];
@@ -369,8 +370,7 @@ async function openLinkedEvidence(header, directory, replay) {
     assert.equal(plan.comparisonSubjectSha256, comparisonIdentity(subject));
     verifyBatchSubject(plan, subject);
     assert.equal(record.run.environment.jobMiB, windowsJobMiB);
-    first ??= plan;
-    assert.deepEqual(plan, { ...first, engine, packages: plan.packages });
+    verifyBatchPlan(plan, javascriptPlan);
     assert.deepEqual([...definition.workloadIds].sort(), workloadIds);
     assert.equal(definition.fixtureSha256, fixtureSha256);
     for (const [key, value] of Object.entries(parameters))

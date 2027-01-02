@@ -22,7 +22,7 @@ const parameters = {
   warmupCount: 2,
   runCount: 5,
 };
-const subject = { version: oracleVersion };
+const subject = { version: oracleVersion, lockSha256: oracle.lockSha256 };
 const settings = {
   engine: "java",
   ...parameters,
@@ -60,6 +60,12 @@ jest.unstable_mockModule("./batch-reader.mjs", () => ({
   readBatchSelection: async (directory, links, cold, reference) =>
     Promise.all(
       links.map(async (link) => ({
+        record: {
+          plan: { packages: [subject] },
+          run: {
+            environment: { platform: process.platform, arch: process.arch },
+          },
+        },
         suite: {
           javaVersion: jdk.version,
           owlapiVersion: oracleVersion,
@@ -336,7 +342,7 @@ test("refresh selects every group and never merges the seed", async () => {
   expect(await readFile(path, "utf8")).toBe(seed);
 });
 
-test.each(["javaVersion", "owlapiVersion"])(
+test.each(["javaVersion", "owlapiVersion", "platform", "classpathLockSha256"])(
   "seedless frozen replay checks %s against the sealed suite without Java",
   async (key) => {
     const results = roster.map((id) => ({ id, verificationCount: 3 }));
@@ -349,7 +355,9 @@ test.each(["javaVersion", "owlapiVersion"])(
       await readFile(path + ".runs." + view.baseline + ".json", "utf8"),
     );
     expect(snapshot.seed).toBeNull();
-    snapshot.runtime[key] = "changed";
+    if (key === "classpathLockSha256")
+      snapshot.runtime.provenance[key] = "changed";
+    else snapshot.runtime[key] = "changed";
     // json-identity-contract: bytes; owner: Java batch baseline; reason: The replacement pointer must hash exactly the altered snapshot bytes.
     const bytes = JSON.stringify(snapshot);
     const digest = createHash("sha256").update(bytes).digest("hex");
